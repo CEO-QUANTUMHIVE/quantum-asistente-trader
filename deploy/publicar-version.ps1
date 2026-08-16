@@ -44,7 +44,15 @@ Write-Host ("Instalador: {0:N1} MB, compilado {1}" -f ($info.Length/1MB), $info.
 $copiaFija = Join-Path $env:TEMP $nombreFijo
 Copy-Item $instalador $copiaFija -Force
 
-if (gh release view $tag --repo $repoDescargas 2>$null) {
+# gh escribe en stderr cuando el release no existe, y con ErrorActionPreference
+# 'Stop' eso aborta el script. Miramos el codigo de salida en vez del stream.
+$previo = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+gh release view $tag --repo $repoDescargas *> $null
+$existe = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = $previo
+
+if ($existe) {
   Write-Host "El release $tag ya existe: reemplazo los archivos."
   gh release upload $tag $copiaFija $instalador --repo $repoDescargas --clobber
 } else {
