@@ -38,7 +38,15 @@ venv/
 # Nunca deben salir de la maquina sin consentimiento explicito.
 .qh-data/
 *.log
-graphify-out/
+
+# El grafo de conocimiento SI viaja en el repo (graph.json, graph.html,
+# GRAPH_REPORT.md) para que otro agente entienda la arquitectura sin
+# reconstruirlo. Se excluye solo el estado local de la maquina:
+# manifest.json y .graphify_root llevan rutas absolutas.
+graphify-out/.graphify_*
+graphify-out/manifest.json
+graphify-out/cost.json
+graphify-out/cache/
 
 .DS_Store
 Thumbs.db

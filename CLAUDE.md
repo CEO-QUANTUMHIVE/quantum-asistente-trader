@@ -1,5 +1,27 @@
 # Quantum Asistente Trader — reglas del repo
 
+## Empezá por el grafo, no por los archivos
+
+`graphify-out/` trae un grafo de conocimiento del repo ya construido: 605 nodos,
+973 aristas, 38 comunidades. Antes de explorar a mano, consultalo:
+
+```
+graphify query "como conecta la app con TradingView Desktop"
+graphify explain "TradingViewDesktop"
+graphify path "ConexionesTrader" "AdaptadorMt5"
+```
+
+- `GRAPH_REPORT.md` — informe legible con god nodes y conexiones no obvias
+- `graph.html` — grafo interactivo, se abre en el navegador sin servidor
+- `graph.json` — datos crudos para GraphRAG
+
+Reconstruir tras cambios grandes: `graphify . --update`.
+
+Comunidades clave para el trabajo de conexiones: *Servicio Trader y MT5* (63
+nodos), *Canales IPC y conexiones* (47), *Puente MT5 Python* (28), *Cliente CDP
+TradingView* (17) y *Copia local de TradingView*.
+
+
 Objetivo del producto: **el usuario final no configura nada**. Instala, aprieta
 Conectar y funciona. Cualquier cambio que agregue un paso manual para el usuario
 va en contra del producto.
