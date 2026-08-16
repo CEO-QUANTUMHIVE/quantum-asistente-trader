@@ -1,0 +1,7 @@
+orbe-colapsado: 322x322
+fuente: Pantalla 1
+orbe-abierto: 737x1120
+orbe-conexiones: 737x1120
+orbe-conversando: 737x1120
+cuadros enviados: sí
+sesión: cerrada

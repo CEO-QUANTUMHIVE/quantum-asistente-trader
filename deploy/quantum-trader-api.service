@@ -1,0 +1,16 @@
+[Unit]
+Description=Quantum Asistente Trader - API de acceso
+After=network-online.target quantum-trader-worker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sergio
+WorkingDirectory=/home/sergio/quantum-trader-worker
+EnvironmentFile=/home/sergio/quantum-trader-worker/.env
+ExecStart=/home/sergio/quantum-trader-worker/.venv/bin/python -m motor_de_voz.api
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

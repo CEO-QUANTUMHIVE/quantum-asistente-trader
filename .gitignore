@@ -1,0 +1,44 @@
+node_modules/
+dist/
+dist-electron/
+out/
+build/
+release/
+
+# Excepcion deliberada: el puente MT5 compilado SI viaja en el repo.
+# El instalador lo empaqueta como extraResources y quien clone no deberia
+# necesitar Python ni PyInstaller para armar una version funcional.
+# El build lo valida contra el .py (apps/desktop/scripts/verificar-puente-mt5.mjs).
+!apps/mt5-bridge/dist/
+!apps/mt5-bridge/dist/quantum-mt5-bridge.exe
+.vite/
+.packager/
+.npm-cache/
+*.tsbuildinfo
+
+# Cachés de herramientas: se rebajan solas y pesan cientos de archivos
+# (7zip, NSIS y el pnpm vendorizado). No van al repo.
+.corepack/
+.electron-builder-cache/
+
+__pycache__/
+*.py[cod]
+.venv/
+.venv-build/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+.env
+.env.*
+!.env.example
+
+# Datos locales del usuario: capturas, sesiones, diario.
+# Nunca deben salir de la maquina sin consentimiento explicito.
+.qh-data/
+*.log
+graphify-out/
+
+.DS_Store
+Thumbs.db

@@ -1,0 +1,24 @@
+{
+  "name": "quantum-asistente-trader",
+  "version": "0.1.1",
+  "private": true,
+  "description": "Asistente Trader de escritorio con voz, herramientas MCP y percepcion local de Windows",
+  "author": {
+    "name": "QuantumHive"
+  },
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "corepack pnpm -r build",
+    "typecheck": "corepack pnpm -r typecheck",
+    "test": "corepack pnpm -r test",
+    "dev": "corepack pnpm --filter @quantumhive/trader-desktop dev",
+    "dist:win": "corepack pnpm --filter @quantumhive/trader-desktop dist:win"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

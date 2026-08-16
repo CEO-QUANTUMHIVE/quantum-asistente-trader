@@ -1,0 +1,16 @@
+[Unit]
+Description=Quantum Asistente Trader - agente LiveKit
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sergio
+WorkingDirectory=/home/sergio/quantum-trader-worker
+EnvironmentFile=/home/sergio/quantum-trader-worker/.env
+ExecStart=/home/sergio/quantum-trader-worker/.venv/bin/python -m motor_de_voz.agente start
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

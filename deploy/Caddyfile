@@ -1,0 +1,11 @@
+34.26.24.27.nip.io {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8082
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+        -Server
+    }
+}

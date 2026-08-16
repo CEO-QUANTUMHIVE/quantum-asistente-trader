@@ -1,0 +1,102 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ServicioTrader } from '../electron/main/trader/servicio.js';
+
+function dependencias() {
+  const mcp = {
+    estaConfigurado: vi.fn(() => true),
+    llamarHerramienta: vi.fn(async () => ({ origen: 'mcp' })),
+  };
+  const memoria = { guardar: vi.fn(), buscar: vi.fn() };
+  const desktop = {
+    disponible: vi.fn(async () => true),
+    estadoGrafico: vi.fn(async () => ({ symbol: 'NASDAQ:AAPL', resolution: '15' })),
+    cambiarSimbolo: vi.fn(async (symbol: string) => ({ symbol })),
+    cambiarTemporalidad: vi.fn(async (resolution: string) => ({ resolution })),
+    dibujarNivel: vi.fn(),
+    crearAlerta: vi.fn(),
+  };
+  return { mcp, memoria, desktop };
+}
+
+describe('ServicioTrader con TradingView Desktop local', () => {
+  it('lee el grafico local sin depender de un MCP remoto', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
+
+    await expect(servicio.estadoGrafico()).resolves.toEqual({
+      symbol: 'NASDAQ:AAPL',
+      resolution: '15',
+    });
+    expect(desktop.estadoGrafico).toHaveBeenCalledOnce();
+    expect(mcp.llamarHerramienta).not.toHaveBeenCalled();
+  });
+
+  it('normaliza simbolo y temporalidad antes de controlar la aplicacion', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
+
+    await servicio.cambiarSimbolo(' nasdaq:aapl ');
+    await servicio.cambiarTemporalidad(' 15 ');
+
+    expect(desktop.cambiarSimbolo).toHaveBeenCalledWith('NASDAQ:AAPL');
+    expect(desktop.cambiarTemporalidad).toHaveBeenCalledWith('15');
+    expect(mcp.llamarHerramienta).not.toHaveBeenCalled();
+  });
+
+  it('controla TradingView Web local sin pedir una URL MCP', async () => {
+    const { mcp, memoria } = dependencias();
+    const desktop = { disponible: vi.fn(async () => false) };
+    const web = {
+      tradingViewDisponible: vi.fn(async () => true),
+      estadoTradingView: vi.fn(async () => ({ symbol: 'NASDAQ:AAPL' })),
+      cambiarSimboloTradingView: vi.fn(async (symbol: string) => ({ symbol })),
+      cambiarTemporalidadTradingView: vi.fn(async (resolution: string) => ({ resolution })),
+    };
+    const servicio = new ServicioTrader(
+      mcp as never, memoria as never, 'paper', desktop as never, undefined, web as never,
+    );
+
+    await expect(servicio.estadoGrafico()).resolves.toEqual({ symbol: 'NASDAQ:AAPL' });
+    await servicio.cambiarSimbolo('US30');
+    await servicio.cambiarTemporalidad('15');
+
+    expect(web.cambiarSimboloTradingView).toHaveBeenCalledWith('TVC:DJI');
+    expect(web.cambiarTemporalidadTradingView).toHaveBeenCalledWith('15');
+    expect(mcp.llamarHerramienta).not.toHaveBeenCalled();
+  });
+
+  it('consulta MT5 local sin depender de QH_TRADER_MCP_URL', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const mt5 = {
+      disponible: vi.fn(async () => true),
+      estado: vi.fn(async () => ({ conectado: true, cuentas: ['1001'], cuentaActiva: '1001', demo: true })),
+    };
+    const servicio = new ServicioTrader(
+      mcp as never, memoria as never, 'paper', desktop as never, mt5 as never,
+    );
+
+    await expect(servicio.estadoMt5()).resolves.toMatchObject({
+      source: 'mt5_local', conectado: true, cuentaActiva: '1001', demo: true,
+    });
+    expect(mcp.llamarHerramienta).not.toHaveBeenCalled();
+  });
+
+  it('revisa la orden en el MT5 local cuando está conectado', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const mt5 = {
+      disponible: vi.fn(async () => true),
+      prepararOrden: vi.fn(async () => ({ revision: { retcode: 0 } })),
+    };
+    const servicio = new ServicioTrader(
+      mcp as never, memoria as never, 'paper', desktop as never, mt5 as never,
+    );
+
+    const orden = await servicio.prepararOrden({
+      simbolo: 'EURUSD', lado: 'compra', tipo: 'mercado', cantidad: 0.1,
+    });
+
+    expect(mt5.prepararOrden).toHaveBeenCalledOnce();
+    expect(orden.vistaPrevia).toEqual({ revision: { retcode: 0 } });
+    expect(mcp.llamarHerramienta).not.toHaveBeenCalled();
+  });
+});

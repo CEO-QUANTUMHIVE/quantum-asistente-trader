@@ -1,0 +1,355 @@
+import { execFile, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { hostname } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import type { ConexionTrader, EstadoConexionesTrader } from '../../canales.js';
+import type { NavegadorQuantum } from '../navegador.js';
+import type { Mt5Local } from './mt5-local.js';
+import { ARGUMENTOS_CDP, asegurarCopiaLocal, ubicacionPaqueteTradingView } from './tradingview-copia-local.js';
+
+const ejecutarArchivo = promisify(execFile);
+
+type Dependencias = {
+  navegador: NavegadorQuantum;
+  fetchImpl?: typeof fetch;
+  iniciarProceso?: (archivo: string, args: string[]) => void;
+  listarProcesos?: () => Promise<string>;
+  detectarTerminalMt5?: () => Promise<string | null>;
+  buscarTerminalesMt5Instalados?: () => Promise<string[]>;
+  candidatosTradingView?: string[];
+  buscarCandidatosStore?: () => Promise<string[]>;
+  prepararEjecutableTradingView?: (ruta: string) => Promise<string>;
+  mt5BridgeUrl?: string;
+  mt5Local?: Mt5Local;
+};
+
+type ObjetivoCdp = { type?: string; url?: string };
+
+function conexion(titulo: string): ConexionTrader {
+  return { estado: 'desconectado', titulo, detalle: 'Todavía no conectado.' };
+}
+
+function candidatosPorDefecto(): string[] {
+  const local = process.env['LOCALAPPDATA'] ?? '';
+  const programas = process.env['ProgramFiles'] ?? '';
+  return [
+    join(local, 'TradingView', 'TradingView.exe'),
+    join(local, 'Programs', 'TradingView', 'TradingView.exe'),
+    join(programas, 'TradingView', 'TradingView.exe'),
+  ].filter(Boolean);
+}
+
+async function buscarCandidatosMicrosoftStore(): Promise<string[]> {
+  const candidatos: string[] = [];
+  try {
+    const { stdout } = await ejecutarArchivo('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command',
+      '(Get-AppxPackage -Name "*TradingView*").InstallLocation',
+    ]);
+    const rutas = stdout
+      .split(/\r?\n/)
+      .map((r) => r.trim())
+      .filter(Boolean);
+    for (const ruta of rutas) {
+      candidatos.push(join(ruta, 'TradingView.exe'));
+    }
+  } catch {}
+  return candidatos;
+}
+
+function esAppMicrosoftStore(ruta: string): boolean {
+  return ruta.includes('\\WindowsApps\\');
+}
+
+/**
+ * Un MSIX ignora los argumentos por AppsFolder, así que para la app de la Store
+ * devolvemos una copia ejecutable hecha fuera de WindowsApps.
+ * Ver tradingview-copia-local.ts.
+ */
+async function prepararEjecutableTradingView(ruta: string): Promise<string> {
+  if (!esAppMicrosoftStore(ruta)) return ruta;
+  const paquete = await ubicacionPaqueteTradingView()
+    ?? ruta.replace(/\\TradingView\.exe$/i, '');
+  return asegurarCopiaLocal(paquete);
+}
+
+async function lanzarTradingViewConDebugPort(ruta: string, deps: Dependencias): Promise<void> {
+  // Matar procesos existentes primero
+  try {
+    await ejecutarArchivo('taskkill.exe', ['/F', '/IM', 'TradingView.exe']);
+  } catch {}
+  await esperar(2000);
+
+  const preparar = deps.prepararEjecutableTradingView ?? prepararEjecutableTradingView;
+  const ejecutable = await preparar(ruta);
+
+  const iniciar = deps.iniciarProceso ?? ((archivo: string, args: string[]) => {
+    spawn(archivo, args, { detached: true, stdio: 'ignore' }).unref();
+  });
+  iniciar(ejecutable, ARGUMENTOS_CDP);
+}
+
+function esperar(ms: number): Promise<void> {
+  return new Promise((resolver) => setTimeout(resolver, ms));
+}
+
+async function buscarTerminalesMt5Instalados(): Promise<string[]> {
+  const terminales: string[] = [];
+  const programas = process.env['ProgramFiles'] ?? '';
+  const programasX86 = process.env['ProgramFiles(x86)'] ?? '';
+  const carpetas = [programas, programasX86].filter(Boolean);
+
+  for (const carpeta of carpetas) {
+    try {
+      const { stdout } = await ejecutarArchivo('cmd.exe', [
+        '/c', `dir /s /b "${carpeta}\\terminal64.exe" 2>nul`,
+      ]);
+      const rutas = stdout
+        .split(/\r?\n/)
+        .map((r) => r.trim())
+        .filter((r) => r && existsSync(r));
+      terminales.push(...rutas);
+    } catch {}
+  }
+  return [...new Set(terminales)];
+}
+
+async function detectarTerminalMt5Corriendo(): Promise<string | null> {
+  try {
+    const { stdout } = await ejecutarArchivo('wmic.exe', [
+      'process', 'where', 'name="terminal64.exe"', 'get', 'ExecutablePath', '/format:list',
+    ]);
+    const match = stdout.match(/ExecutablePath=(.+)/i);
+    if (match?.[1]?.trim()) {
+      const ruta = match[1].trim();
+      if (existsSync(ruta)) return ruta;
+    }
+  } catch {}
+  return null;
+}
+
+export class ConexionesTrader {
+  private readonly fetchImpl: typeof fetch;
+  private readonly estado: EstadoConexionesTrader = {
+    vm: hostname(),
+    tradingViewWeb: conexion('TradingView Web'),
+    tradingViewDesktop: conexion('TradingView Desktop'),
+    mt5: { ...conexion('MetaTrader 5'), cuentas: [] },
+  };
+
+  constructor(private readonly deps: Dependencias) {
+    this.fetchImpl = deps.fetchImpl ?? fetch;
+  }
+
+  actual(): EstadoConexionesTrader {
+    return structuredClone(this.estado);
+  }
+
+  async conectarTradingViewWeb(): Promise<EstadoConexionesTrader> {
+    this.estado.tradingViewWeb = {
+      estado: 'conectando',
+      titulo: 'TradingView Web',
+      detalle: 'Abriendo el gráfico en el Navegador Quantum…',
+    };
+    try {
+      await this.deps.navegador.abrir('https://www.tradingview.com/chart/');
+      this.estado.tradingViewWeb = {
+        estado: 'conectado',
+        titulo: 'TradingView Web',
+        detalle: 'Conectado localmente. No requiere URL ni MCP. Iniciá sesión manualmente si TradingView te la pide.',
+      };
+    } catch (error) {
+      this.estado.tradingViewWeb = {
+        estado: 'error',
+        titulo: 'TradingView Web',
+        detalle: error instanceof Error ? error.message : String(error),
+      };
+    }
+    return this.actual();
+  }
+
+  async conectarTradingViewDesktop(): Promise<EstadoConexionesTrader> {
+    this.estado.tradingViewDesktop = {
+      estado: 'conectando',
+      titulo: 'TradingView Desktop',
+      detalle: 'Comprobando el control local…',
+    };
+    if (await this.cdpDisponible()) {
+      this.estado.tradingViewDesktop = {
+        estado: 'conectado',
+        titulo: 'TradingView Desktop',
+        detalle: 'Aplicación conectada por el canal local de Quantum.',
+      };
+      return this.actual();
+    }
+
+    const candidatosEstaticos = this.deps.candidatosTradingView ?? candidatosPorDefecto();
+    const buscarStore = this.deps.buscarCandidatosStore ?? buscarCandidatosMicrosoftStore;
+    const candidatosDinamicos = await buscarStore();
+    const todosLosCandidatos = [...candidatosEstaticos, ...candidatosDinamicos];
+    const ejecutable = todosLosCandidatos.find((ruta) => existsSync(ruta));
+    if (!ejecutable) {
+      this.estado.tradingViewDesktop = {
+        estado: 'requiere_accion',
+        titulo: 'TradingView Desktop',
+        detalle: 'No encontré TradingView Desktop instalado. Instalalo y volvé a intentar.',
+      };
+      return this.actual();
+    }
+
+    try {
+      await lanzarTradingViewConDebugPort(ejecutable, this.deps);
+      for (let intento = 0; intento < 15; intento += 1) {
+        await esperar(1000);
+        if (await this.cdpDisponible()) {
+          this.estado.tradingViewDesktop = {
+            estado: 'conectado',
+            titulo: 'TradingView Desktop',
+            detalle: 'Aplicación abierta y conectada por el canal local de Quantum.',
+          };
+          return this.actual();
+        }
+      }
+      this.estado.tradingViewDesktop = {
+        estado: 'requiere_accion',
+        titulo: 'TradingView Desktop',
+        detalle: 'TradingView ya estaba abierto sin el canal local. Cerralo por completo y tocá Conectar otra vez.',
+      };
+    } catch (error) {
+      this.estado.tradingViewDesktop = {
+        estado: 'error',
+        titulo: 'TradingView Desktop',
+        detalle: error instanceof Error ? error.message : String(error),
+      };
+    }
+    return this.actual();
+  }
+
+  async conectarMt5(): Promise<EstadoConexionesTrader> {
+    this.estado.mt5 = {
+      estado: 'conectando',
+      titulo: 'MetaTrader 5',
+      detalle: `Comprobando el puente local en ${this.estado.vm}…`,
+      cuentas: [],
+    };
+    if (this.deps.mt5Local) {
+      try {
+        // No exigimos que MT5 ya este abierto: el puente lo levanta solo
+        // (mt5.initialize() lanza el terminal). Solo le pasamos la ruta,
+        // priorizando el terminal en uso para no abrir una segunda instancia.
+        const detectar = this.deps.detectarTerminalMt5 ?? detectarTerminalMt5Corriendo;
+        const buscarInstalados = this.deps.buscarTerminalesMt5Instalados ?? buscarTerminalesMt5Instalados;
+        const ruta = await detectar() ?? (await buscarInstalados())[0];
+        if (!ruta) {
+          this.estado.mt5 = {
+            estado: 'requiere_accion',
+            titulo: 'MetaTrader 5',
+            detalle: 'No encontré MetaTrader 5 instalado. Instalalo, iniciá sesión una vez y volvé a tocar Conectar.',
+            cuentas: [],
+          };
+          return this.actual();
+        }
+        const datos = await this.deps.mt5Local.iniciar(ruta);
+        const cuentas = Array.isArray(datos.cuentas) ? datos.cuentas.map(String) : [];
+        const cuentaActiva = datos.cuentaActiva === undefined ? undefined : String(datos.cuentaActiva);
+        this.estado.mt5 = {
+          estado: 'conectado',
+          titulo: 'MetaTrader 5',
+          detalle: `${datos.demo ? 'Cuenta demo' : 'Cuenta real bloqueada'} ${cuentaActiva ?? ''} conectada en ${this.estado.vm}.`.replace(/\s+/g, ' ').trim(),
+          cuentas,
+          ...(cuentaActiva ? { cuentaActiva } : {}),
+        };
+        return this.actual();
+      } catch (error) {
+        this.estado.mt5 = {
+          estado: 'requiere_accion',
+          titulo: 'MetaTrader 5',
+          detalle: error instanceof Error ? error.message : String(error),
+          cuentas: [],
+        };
+        return this.actual();
+      }
+    }
+    const bridgeUrl = (this.deps.mt5BridgeUrl ?? process.env['QH_MT5_BRIDGE_URL'] ?? '').replace(/\/$/, '');
+    if (bridgeUrl) {
+      try {
+        const respuesta = await this.fetchImpl(`${bridgeUrl}/health`, {
+          signal: AbortSignal.timeout(2500),
+        });
+        if (!respuesta.ok) throw new Error(`El puente respondió ${respuesta.status}.`);
+        const datos = (await respuesta.json()) as { cuentas?: unknown; cuentaActiva?: unknown };
+        const cuentas = Array.isArray(datos.cuentas) ? datos.cuentas.map(String) : [];
+        const cuentaActiva = datos.cuentaActiva === undefined ? undefined : String(datos.cuentaActiva);
+        this.estado.mt5 = {
+          estado: 'conectado',
+          titulo: 'MetaTrader 5',
+          detalle: cuentaActiva
+            ? `Conectado en ${this.estado.vm}. Cuenta activa: ${cuentaActiva}.`
+            : `Conectado en ${this.estado.vm}.`,
+          cuentas,
+          ...(cuentaActiva ? { cuentaActiva } : {}),
+        };
+        return this.actual();
+      } catch (error) {
+        this.estado.mt5 = {
+          estado: 'error',
+          titulo: 'MetaTrader 5',
+          detalle: `El puente local no respondió: ${error instanceof Error ? error.message : String(error)}`,
+          cuentas: [],
+        };
+        return this.actual();
+      }
+    }
+
+    try {
+      const abierto = await this.mt5Abierto();
+      this.estado.mt5 = abierto
+        ? {
+            estado: 'requiere_accion',
+            titulo: 'MetaTrader 5',
+            detalle: `MT5 está abierto en ${this.estado.vm}, pero el puente Quantum todavía no está activo.`,
+            cuentas: [],
+          }
+        : {
+            estado: 'requiere_accion',
+            titulo: 'MetaTrader 5',
+            detalle: 'Abrí MT5, iniciá sesión en la cuenta y volvé a tocar Conectar.',
+            cuentas: [],
+          };
+    } catch (error) {
+      this.estado.mt5 = {
+        estado: 'error',
+        titulo: 'MetaTrader 5',
+        detalle: error instanceof Error ? error.message : String(error),
+        cuentas: [],
+      };
+    }
+    return this.actual();
+  }
+
+  private async cdpDisponible(): Promise<boolean> {
+    try {
+      const respuesta = await this.fetchImpl('http://127.0.0.1:9222/json/list', {
+        signal: AbortSignal.timeout(1200),
+      });
+      if (!respuesta.ok) return false;
+      const objetivos = (await respuesta.json()) as ObjetivoCdp[];
+      return objetivos.some(
+        (objetivo) => objetivo.type === 'page' && /tradingview/i.test(objetivo.url ?? ''),
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  private async mt5Abierto(): Promise<boolean> {
+    const listar = this.deps.listarProcesos ?? (async () => {
+      const { stdout } = await ejecutarArchivo('tasklist.exe', [
+        '/FI', 'IMAGENAME eq terminal64.exe', '/FO', 'CSV', '/NH',
+      ]);
+      return stdout;
+    });
+    return /terminal64\.exe/i.test(await listar());
+  }
+}

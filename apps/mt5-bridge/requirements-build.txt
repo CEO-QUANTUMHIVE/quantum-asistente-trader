@@ -1,0 +1,2 @@
+MetaTrader5==5.0.5200
+pyinstaller==6.15.0

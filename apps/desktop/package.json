@@ -1,0 +1,83 @@
+{
+  "name": "@quantumhive/trader-desktop",
+  "version": "0.1.1",
+  "private": true,
+  "description": "Aplicacion de escritorio Quantum Asistente Trader",
+  "author": {
+    "name": "QuantumHive"
+  },
+  "copyright": "Copyright © 2026 QuantumHive",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "node scripts/build.mjs",
+    "packager:setup": "node scripts/ensure-packager.mjs",
+    "dist:win": "npm.cmd run packager:setup && node scripts/build.mjs && node .packager/node_modules/electron-builder/out/cli/cli.js --win nsis --x64",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "livekit-client": "2.21.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "@types/react": "^19.0.7",
+    "@types/react-dom": "^19.0.3",
+    "@types/ws": "^8.5.13",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.3.1",
+    "electron-builder": "26.15.3",
+    "electron-vite": "^2.3.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.8"
+  },
+  "build": {
+    "appId": "ar.com.quantumhive.assistant.trader",
+    "productName": "Quantum Asistente Trader",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../mt5-bridge/dist/quantum-mt5-bridge.exe",
+        "to": "mt5-bridge/quantum-mt5-bridge.exe"
+      }
+    ],
+    "win": {
+      "icon": "build/quantumhive.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Quantum-Asistente-Trader-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "include": "build/installer.nsh",
+      "installerIcon": "build/quantumhive.ico",
+      "uninstallerIcon": "build/quantumhive.ico",
+      "installerHeaderIcon": "build/quantumhive.ico",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Quantum Asistente Trader",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

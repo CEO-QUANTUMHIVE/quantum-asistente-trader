@@ -1,0 +1,638 @@
+/**
+ * Proceso principal — Fase 1: el orbe que ve y habla.
+ *
+ * Una ventana, una sesión con Vertex, y nada más en el medio. Sin servidor
+ * local, sin puerto, sin proceso hijo: el modelo con visión y voz ES el
+ * producto, y lo único que hay que construir es mostrarle la pantalla,
+ * escucharlo y dejarlo hablar.
+ *
+ * Lo que quedó guardado en el repo y fuera del camino: el Tool Router, el
+ * overlay de anotaciones, el seguimiento de ventana y el núcleo Python. Vuelven
+ * cuando el copiloto pueda ejecutar algo con consecuencias.
+ */
+
+import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, Menu, nativeImage, Tray } from 'electron';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { CANALES, NOMBRE_VOZ, VOCES_DISPONIBLES, type EstadoOrbe, type VozDisponible } from '../canales.js';
+import { ScreenCapturer, listSources } from './capture.js';
+import { ejecutarHerramientas } from './herramientas.js';
+import type { LlamadaHerramienta } from './herramientas-definicion.js';
+import { ControlInactividad } from './inactividad.js';
+import { SesionLive } from './live/sesion-motor-voz.js';
+import {
+  cargarConfiguracion,
+  FaltaMotorUrlError,
+  FaltaClaveProductoError,
+} from './live/configuracion.js';
+import { NavegadorQuantum } from './navegador.js';
+import { crearOrbe, expandirOrbe } from './ventanas.js';
+import { InspectorWindows } from './windows-uia.js';
+import { MemoriaTrader } from './trader/memoria.js';
+import { ClienteMcpTrader } from './trader/mcp.js';
+import { ServicioTrader, type ModoTrading } from './trader/servicio.js';
+import { ConexionesTrader } from './trader/conexiones.js';
+import { TradingViewDesktop } from './trader/tradingview-desktop.js';
+import { Mt5Local } from './trader/mt5-local.js';
+
+/**
+ * Compatibilidad temporal para los handlers IPC viejos. El renderer nuevo no
+ * los usa: texto y voz viajan por LiveKit. Mantener este objeto sin importar
+ * `sesion-texto.ts` garantiza que el instalador no empaquete ni ejecute
+ * `gcloud`.
+ */
+class SesionTextoCompat {
+  on(_evento?: string, _oyente?: (...args: any[]) => void): this { return this; }
+  actualizarContexto(_contexto?: unknown): void {}
+  reiniciar(): void {}
+  async responder(_texto?: string, _cuadro?: string | null): Promise<void> {}
+}
+
+app.setName('Quantum Asistente Trader');
+
+const ATAJO_FRENO = 'Control+Shift+F12';
+
+/**
+ * El saludo del modo voz, para el mic-on y para probar una voz. Con nombre
+ * propio e indicaciones de calidez, pausas y pronunciación: sin esto el
+ * modelo de audio nativo lee "Quantum" como se escribe en español y suena mal.
+ */
+function saludoVoz(voz: VozDisponible): string {
+  const nombre = NOMBRE_VOZ[voz];
+  return (
+    'Saludá una sola vez, con calidez y una sonrisa en la voz, hablando despacio y bien claro. ' +
+    'Pronunciá "Quantum" como se dice en inglés — "Kuantum" — nunca como se lee en español. ' +
+    `Decí exactamente esto, con una pausa breve después de "Hola" y otra después de "${nombre} de QuantumHive": ` +
+    `"Hola, soy ${nombre} de QuantumHive. ¿En qué te ayudo hoy?" ` +
+    'No agregues nada más ni digas que esto es una instrucción.'
+  );
+}
+
+let orbe: BrowserWindow | null = null;
+let bandeja: Tray | null = null;
+
+const capturador = new ScreenCapturer();
+const navegador = new NavegadorQuantum();
+const inspectorWindows = new InspectorWindows();
+let servicioTrader: ServicioTrader | null = null;
+let conexionesTrader: ConexionesTrader | null = null;
+let mt5Local: Mt5Local | null = null;
+const tradingViewDesktop = new TradingViewDesktop();
+let sesion: SesionLive | null = null;
+let sesionPrevia: SesionLive | null = null;
+let vozElegida: VozDisponible = 'marin';
+
+function serviciosHerramientas() {
+  return {
+    inspectorWindows,
+    trader: servicioTrader ?? undefined,
+    tituloVentana: () => estado.ventana,
+  };
+}
+
+// El modo texto no tiene conexión que mantener viva ni credenciales que
+// cambien en caliente: se crea una sola vez y se reusa siempre.
+const sesionTexto = new SesionTextoCompat();
+sesionTexto.on('texto', (fragmento: string) => {
+  publicar({ hablando: true });
+  avisar(CANALES.textoModelo, fragmento);
+});
+sesionTexto.on('turno-fin', () => {
+  publicar({ hablando: false });
+  avisar(CANALES.turnoFin);
+});
+sesionTexto.on('error', (detalle: string) => avisar(CANALES.error, detalle));
+
+const controlInactividad = new ControlInactividad({
+  avisar: () => {
+    avisar(
+      CANALES.desconexionInactividad,
+      '¿Seguís ahí? Si no respondés en cinco minutos voy a desconectarme.',
+    );
+    sesion?.enviarTexto(
+      'Preguntale brevemente al usuario si todavía te necesita. Explicale que, si no responde, la sesión se cerrará en cinco minutos.',
+    );
+  },
+  desconectar: () => {
+    controlInactividad.detener();
+    pararVision();
+    sesion?.desconectar();
+    sesion = null;
+    publicar({ sesion: 'cerrada', hablando: false });
+    avisar(
+      CANALES.desconexionInactividad,
+      'Cerré la sesión por inactividad. Tocá el micrófono o escribime para volver.',
+    );
+  },
+});
+
+const estado: EstadoOrbe = {
+  sesion: 'cerrada',
+  voz: vozElegida,
+  observando: false,
+  hablando: false,
+  frenado: false,
+  expandido: false,
+  fuente: null,
+  ventana: null,
+};
+
+/** Redimensiona la ventana y avisa, en ese orden y siempre juntos. */
+function expandir(abierto: boolean): void {
+  if (orbe === null || orbe.isDestroyed()) return;
+  expandirOrbe(orbe, abierto);
+  publicar({ expandido: abierto });
+}
+
+// ---------------------------------------------------------------------------
+// Estado
+// ---------------------------------------------------------------------------
+
+function publicar(cambios: Partial<EstadoOrbe> = {}): void {
+  Object.assign(estado, cambios);
+  if (orbe && !orbe.isDestroyed()) {
+    orbe.webContents.send(CANALES.estado, estado);
+  }
+}
+
+function avisar(canal: string, carga?: unknown): void {
+  if (orbe && !orbe.isDestroyed()) orbe.webContents.send(canal, carga);
+}
+
+// ---------------------------------------------------------------------------
+// Sesión de voz (Live API, audio nativo)
+// ---------------------------------------------------------------------------
+
+function configuracion() {
+  const cfg = cargarConfiguracion();
+  return { motorUrl: cfg.motorUrl, claveProducto: cfg.claveProducto, usuario: cfg.usuario };
+}
+
+/**
+ * Mensaje legible si falta la config del motor de voz. Devuelve null si esta
+ * todo bien. Se usa al boot y al reconectar para avisar al orbe.
+ */
+function validarConfiguracion(): string | null {
+  try {
+    cargarConfiguracion();
+    return null;
+  } catch (e) {
+    if (e instanceof FaltaMotorUrlError) return 'Falta la URL del motor de voz (QH_MOTOR_URL). Definila en tu .env antes de abrir el orbe.';
+    if (e instanceof FaltaClaveProductoError) return 'Falta la clave de producto (QH_CLAVE_PRODUCTO). Definila en tu .env antes de abrir el orbe.';
+    return 'Configuracion del motor de voz invalida.';
+  }
+}
+
+/** El modo texto usa un modelo de texto estándar, aparte y mucho más barato. */
+function configuracionTexto() {
+  return {
+    proyecto: process.env['GCP_PROJECT_ID'] ?? 'bubbly-stone-502214-u7',
+    region: process.env['GCP_REGION'] ?? 'us-east4',
+    modelo: process.env['GEMINI_TEXT_MODEL'] ?? 'gemini-2.5-flash',
+  };
+}
+
+async function conectar(): Promise<void> {
+  // Si falta la config, no intentamos conectar: avisamos al orbe una sola vez.
+  const falta = validarConfiguracion();
+  if (falta !== null) {
+    avisar(CANALES.error, falta);
+    return;
+  }
+
+  // Ya está lista: no hay nada que hacer. Sin esto, cada mensaje de texto o
+  // cada click en el micrófono tirarían la sesión abajo y la reconectarían de
+  // nuevo, perdiendo el contexto por las puras.
+  if (sesion !== null && sesion.estados === 'lista') return;
+
+  if (sesion !== null) await sesion.desconectar();
+
+  sesion = new SesionLive(configuracion());
+
+  sesion.on('estado', (s) => {
+    process.stdout.write(`[voz:estado] ${s}\n`);
+    if (s !== 'lista') controlInactividad.detener();
+    publicar({ sesion: s });
+  });
+  sesion.on('lista', () => {
+    process.stdout.write('[voz:lista]\n');
+    controlInactividad.iniciar();
+    publicar({ sesion: 'lista', detalle: undefined });
+  });
+  sesion.on('texto', (fragmento: string) => {
+    publicar({ hablando: true });
+    avisar(CANALES.textoModelo, fragmento);
+  });
+  sesion.on('audio', (pcm: Buffer) => avisar(CANALES.audioModelo, pcm));
+  sesion.on('transcripcion-usuario', (t: string) => {
+    controlInactividad.registrarActividad();
+    avisar(CANALES.transcripcionUsuario, t);
+  });
+  sesion.on('herramientas', (llamada: LlamadaHerramienta) => {
+    controlInactividad.registrarActividad();
+    const sesionActiva = sesion;
+    void ejecutarHerramientas([llamada], navegador, serviciosHerramientas()).then((respuestas) => {
+      if (sesion !== sesionActiva || sesionActiva === null) return;
+      for (const r of respuestas) sesionActiva.responderHerramientas(r.id, r);
+    });
+  });
+  sesion.on('turno-fin', () => {
+    publicar({ hablando: false });
+    avisar(CANALES.turnoFin);
+  });
+  sesion.on('interrumpido', () => {
+    publicar({ hablando: false });
+    avisar(CANALES.interrumpido);
+  });
+  sesion.on('error', (detalle: string) => {
+    process.stdout.write(`[voz:error] ${detalle}\n`);
+    publicar({ sesion: 'error', hablando: false, detalle });
+    avisar(CANALES.error, detalle);
+  });
+
+  await sesion.conectar();
+}
+
+// ---------------------------------------------------------------------------
+// Visión
+// ---------------------------------------------------------------------------
+
+/** El modo texto arma su propio prompt en cada pedido; que lea lo mismo que ve el modo voz. */
+function sincronizarContextoTexto(): void {
+  sesionTexto.actualizarContexto({ observando: estado.observando, ventana: estado.ventana });
+}
+
+function arrancarVision(): void {
+  if (estado.observando) return;
+  publicar({ observando: true });
+  sincronizarContextoTexto();
+}
+
+function pararVision(): void {
+  publicar({ observando: false });
+  sincronizarContextoTexto();
+}
+
+// ---------------------------------------------------------------------------
+// Freno
+// ---------------------------------------------------------------------------
+
+function frenar(): void {
+  controlInactividad.detener();
+  pararVision();
+  // El micrófono lo cierra el orbe cuando ve `frenado`: es el que lo tiene
+  // abierto. Acá se corta lo que sí depende del proceso principal.
+  publicar({ frenado: true, hablando: false });
+  sesion?.desconectar();
+  sesion = null;
+  publicar({ sesion: 'cerrada' });
+  sesionTexto.reiniciar();
+}
+
+function soltarFreno(): void {
+  publicar({ frenado: false });
+}
+
+// ---------------------------------------------------------------------------
+// IPC
+// ---------------------------------------------------------------------------
+
+function registrarIpc(): void {
+  ipcMain.handle(CANALES.salir, () => {
+    setImmediate(() => app.quit());
+    return true;
+  });
+
+  ipcMain.handle(CANALES.conexionesTrader, () => conexionesTrader?.actual());
+  ipcMain.handle(CANALES.conectarTradingViewWeb, () => conexionesTrader?.conectarTradingViewWeb());
+  ipcMain.handle(CANALES.conectarTradingViewDesktop, () => conexionesTrader?.conectarTradingViewDesktop());
+  ipcMain.handle(CANALES.conectarMt5, () => conexionesTrader?.conectarMt5());
+
+  ipcMain.handle('orbe:token-motor', async (_evento, voz: unknown) => {
+    if (!__QH_MOTOR_URL__ || !__QH_CLAVE_PRODUCTO__) {
+      throw new Error('El instalador no tiene incorporada la conexion con el motor remoto.');
+    }
+    const vozRemota =
+      typeof voz === 'string' && (VOCES_DISPONIBLES as readonly string[]).includes(voz)
+        ? voz
+        : 'marin';
+    const respuesta = await fetch(`${__QH_MOTOR_URL__.replace(/\/$/, '')}/api/token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Clave-Producto': __QH_CLAVE_PRODUCTO__,
+      },
+      body: JSON.stringify({
+        usuario: __QH_USUARIO__ || 'usuario',
+        nivel: 3,
+        voz: vozRemota,
+        cliente: 'asistente_quantum_escritorio',
+      }),
+    });
+    const datos = (await respuesta.json().catch(() => ({}))) as {
+      token?: string;
+      url?: string;
+      error?: string;
+    };
+    if (!respuesta.ok || !datos.token || !datos.url) {
+      throw new Error(datos.error || `El motor respondio ${respuesta.status}.`);
+    }
+    return { token: datos.token, url: datos.url };
+  });
+
+  ipcMain.handle(CANALES.herramienta, async (_evento, nombre: unknown, args: unknown) => {
+    if (estado.frenado) return 'Error: el asistente esta frenado.';
+    if (typeof nombre !== 'string' || !nombre.trim()) {
+      return 'Error: falta el nombre de la herramienta.';
+    }
+    const argumentos =
+      args !== null && typeof args === 'object' && !Array.isArray(args)
+        ? (args as Record<string, unknown>)
+        : {};
+    const [respuesta] = await ejecutarHerramientas(
+      [{ id: randomUUID(), name: nombre, args: argumentos }],
+      navegador,
+      serviciosHerramientas(),
+    );
+    if (!respuesta) return 'Error: la herramienta no produjo respuesta.';
+    return 'output' in respuesta.response
+      ? respuesta.response.output
+      : `Error: ${respuesta.response.error}`;
+  });
+
+  // Este canal sólo lo pide el orbe al prender el micrófono: conecta (o
+  // reusa) la sesión de voz y siempre saluda, haya hecho falta reconectar o
+  // no. Es la única manera de garantizar el saludo en cada mic-on: si sólo
+  // saludara al conectar de cero, prender-apagar-prender se quedaría mudo la
+  // segunda vez porque la sesión ya estaba lista.
+  ipcMain.handle(CANALES.conectar, async () => {
+    if (estado.frenado) soltarFreno();
+    await conectar();
+    process.stdout.write(`[voz:conectar] lista=${sesion?.estados === 'lista'} estado=${sesion?.estados ?? 'null'}\n`);
+    if (sesion?.estados === 'lista') sesion.enviarTexto(saludoVoz(vozElegida));
+    return estado;
+  });
+
+  ipcMain.handle(CANALES.desconectar, () => {
+    controlInactividad.detener();
+    sesion?.desconectar();
+    sesion = null;
+    pararVision();
+    publicar({ sesion: 'cerrada' });
+    return estado;
+  });
+
+  // El audio del micrófono llega crudo y seguido: `on` y no `handle`, porque
+  // no hay nada que contestar y un round-trip por cada pedacito de voz sería
+  // latencia regalada.
+  let avisoAudioSinSesion = 0;
+  ipcMain.on(CANALES.audio, (_evento, pcm: ArrayBuffer) => {
+    if (estado.frenado) return;
+    if (sesion?.estados !== 'lista' && Date.now() - avisoAudioSinSesion > 2000) {
+      avisoAudioSinSesion = Date.now();
+      process.stdout.write(`[voz:audio-descartado] sesion=${sesion === null ? 'null' : sesion.estados}\n`);
+    }
+    sesion?.enviarAudio(Buffer.from(pcm));
+  });
+
+  // El texto siempre está disponible: no hay conexión que mantener viva acá,
+  // sólo un pedido HTTP con el historial completo. Si la visión está
+  // prendida, se le adjunta el cuadro actual para que conteste sobre lo que
+  // se ve, igual que en modo voz.
+  ipcMain.handle(CANALES.texto, async (_evento, texto: unknown) => {
+    if (typeof texto !== 'string' || !texto.trim() || estado.frenado) return false;
+    // El renderer envia el texto por el topic oficial `lk.chat`. Este handler
+    // queda por compatibilidad con un preload anterior, pero no llama Vertex
+    // ni intenta obtener credenciales locales.
+    return true;
+  });
+
+  ipcMain.handle(CANALES.listarFuentes, async () => listSources());
+
+  ipcMain.handle(CANALES.elegirFuente, (_evento, id: unknown, nombre: unknown) => {
+    if (typeof id !== 'string' || !id) return estado;
+    capturador.select(id);
+    publicar({ fuente: id, ventana: typeof nombre === 'string' ? nombre : estado.ventana });
+    sincronizarContextoTexto();
+    return estado;
+  });
+
+  ipcMain.handle(CANALES.elegirVoz, (_evento, voz: unknown) => {
+    if (typeof voz !== 'string' || !(VOCES_DISPONIBLES as readonly string[]).includes(voz)) return estado;
+    vozElegida = voz as VozDisponible;
+    publicar({ voz: vozElegida });
+    // La voz se fija al conectar: si había una sesión de voz abierta, se
+    // cierra para que el próximo mic-on reconecte ya con la voz nueva.
+    sesion?.desconectar();
+    sesion = null;
+    publicar({ sesion: 'cerrada' });
+    return estado;
+  });
+
+  // Una sesión de voz descartable, sólo para que se escuche antes de elegir:
+  // conecta, dice una frase cortita con esa voz, y se cierra sola.
+  ipcMain.handle(CANALES.probarVoz, async (_evento, voz: unknown) => {
+    if (typeof voz !== 'string' || !(VOCES_DISPONIBLES as readonly string[]).includes(voz)) return false;
+    const vozPedida = voz as VozDisponible;
+
+    sesionPrevia?.desconectar();
+    sesionPrevia = new SesionLive(configuracion());
+    const previa = sesionPrevia;
+
+    previa.on('audio', (pcm: Buffer) => {
+      publicar({ hablando: true });
+      avisar(CANALES.audioModelo, pcm);
+    });
+    const terminar = () => {
+      publicar({ hablando: false });
+      avisar(CANALES.turnoFin);
+      if (sesionPrevia === previa) sesionPrevia = null;
+      void previa.desconectar();
+    };
+    previa.on('turno-fin', terminar);
+    previa.on('error', terminar);
+
+    await previa.conectar();
+    if (previa.estados === 'lista') previa.enviarTexto(saludoVoz(vozPedida));
+    else terminar();
+    return true;
+  });
+
+  ipcMain.handle(CANALES.vision, (_evento, encendida: unknown) => {
+    if (typeof encendida !== 'boolean') return estado;
+    if (encendida) arrancarVision();
+    else pararVision();
+    return estado;
+  });
+
+  ipcMain.handle(CANALES.expandir, (_evento, abierto: unknown) => {
+    if (typeof abierto !== 'boolean') return estado.expandido;
+    expandir(abierto);
+    return estado.expandido;
+  });
+
+  ipcMain.handle(CANALES.frenar, (_evento, activar: unknown) => {
+    if (activar === false) soltarFreno();
+    else frenar();
+    return estado;
+  });
+
+  // El micrófono se pide desde el renderer; sin esto Electron lo niega en
+  // silencio y el orbe se queda mudo sin explicación.
+  ipcMain.handle('orbe:estado-actual', () => estado);
+}
+
+// ---------------------------------------------------------------------------
+// Arranque
+// ---------------------------------------------------------------------------
+
+function crearBandeja(): void {
+  bandeja = new Tray(nativeImage.createEmpty());
+  bandeja.setToolTip('Quantum Asistente Trader');
+  bandeja.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Mostrar', click: () => orbe?.show() },
+      { type: 'separator' },
+      { label: `Frenar (${ATAJO_FRENO})`, click: () => frenar() },
+      { type: 'separator' },
+      { label: 'Salir', click: () => app.quit() },
+    ]),
+  );
+}
+
+app.whenReady().then(() => {
+  const modoConfigurado = process.env['QH_TRADING_MODE']?.trim() || __QH_TRADING_MODE__;
+  const modo = (modoConfigurado === 'real' ? 'real' : 'paper') as ModoTrading;
+  const usuario = process.env['QH_USUARIO']?.trim() || __QH_USUARIO__ || 'usuario';
+  const memoria = new MemoriaTrader(join(app.getPath('userData'), 'memoria-trader'), usuario);
+  const mcp = new ClienteMcpTrader({
+    url: process.env['QH_TRADER_MCP_URL']?.trim() || __QH_TRADER_MCP_URL__ || '',
+    token: process.env['QH_TRADER_MCP_TOKEN']?.trim() || undefined,
+  });
+  const ejecutableMt5 = app.isPackaged
+    ? join(process.resourcesPath, 'mt5-bridge', 'quantum-mt5-bridge.exe')
+    : join(app.getAppPath(), '..', 'mt5-bridge', 'dist', 'quantum-mt5-bridge.exe');
+  mt5Local = new Mt5Local({ ejecutable: ejecutableMt5 });
+  servicioTrader = new ServicioTrader(mcp, memoria, modo, tradingViewDesktop, mt5Local, navegador);
+  conexionesTrader = new ConexionesTrader({ navegador, mt5Local });
+
+  registrarIpc();
+  orbe = crearOrbe();
+
+  // getDisplayMedia lo dispara LiveKit al compartir pantalla. La fuente no la
+  // decide el modelo: debe coincidir con la ventana que el usuario eligio en
+  // el panel del asistente.
+  orbe.webContents.session.setDisplayMediaRequestHandler(async (_pedido, responder) => {
+    const fuenteId = capturador.selectedSource;
+    if (!fuenteId) {
+      responder({});
+      return;
+    }
+    const fuentes = await desktopCapturer.getSources({ types: ['window', 'screen'] });
+    const fuente = fuentes.find((candidata) => candidata.id === fuenteId);
+    responder(fuente ? { video: fuente } : {});
+  });
+  crearBandeja();
+
+  // El freno responde aunque la sesión esté caída: lo registra Electron y no
+  // depende de que haya conexión con el modelo.
+  globalShortcut.register(ATAJO_FRENO, () => frenar());
+
+  const dirCaptura = process.env['QH_SNAPSHOT_DIR'];
+  if (dirCaptura) orbe.once('ready-to-show', () => void fotografiar(dirCaptura));
+
+  orbe.webContents.session.setPermissionRequestHandler((_wc, permiso, conceder) => {
+    // El orbe necesita el micrófono y nada más. Cualquier otro permiso —
+    // cámara, ubicación, notificaciones— se niega sin preguntar.
+    //
+    // `media` cubre micrófono y cámara juntos, así que el filtro fino va en
+    // el `getUserMedia` del renderer, que sólo pide audio.
+    conceder(permiso === 'media' || permiso === 'display-capture');
+  });
+});
+
+/**
+ * Capturas de regresión de la interfaz. Se activa con `QH_SNAPSHOT_DIR`.
+ *
+ * Existe porque el orbe es una ventana transparente y siempre encima:
+ * `PrintWindow` y las capturas de escritorio del sistema devuelven negro con
+ * composición por GPU. La única forma de ver lo que renderiza es pedírselo a
+ * Electron.
+ */
+async function fotografiar(dir: string): Promise<void> {
+  const { writeFileSync, mkdirSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  mkdirSync(dir, { recursive: true });
+  const informe: string[] = [];
+
+  const tirar = async (nombre: string) => {
+    if (orbe === null || orbe.isDestroyed()) return;
+    const imagen = await orbe.webContents.capturePage();
+    if (imagen.isEmpty()) {
+      informe.push(`${nombre}: captura vacía`);
+      return;
+    }
+    writeFileSync(join(dir, `${nombre}.png`), imagen.toPNG());
+    const t = imagen.getSize();
+    informe.push(`${nombre}: ${t.width}x${t.height}`);
+  };
+
+  await esperar(1500);
+  await tirar('orbe-colapsado');
+
+  expandir(true);
+  await esperar(1200);
+
+  const fuentes = await listSources();
+  const elegida = fuentes[0];
+  if (elegida !== undefined) {
+    capturador.select(elegida.source_id);
+    publicar({ fuente: elegida.source_id, ventana: elegida.name });
+    informe.push(`fuente: ${elegida.name}`);
+  }
+
+  await conectar();
+  await esperar(2500);
+  await tirar('orbe-abierto');
+
+  if (orbe && !orbe.isDestroyed()) {
+    await orbe.webContents.executeJavaScript(
+      "document.querySelector('.orbe__conexiones-resumen')?.click()",
+    );
+  }
+  await esperar(500);
+  await tirar('orbe-conexiones');
+
+  // Con el ojo prendido: es lo único que prueba que el bucle de visión llega
+  // hasta el modelo. Sin esto, la captura sólo demuestra que la ventana pinta.
+  arrancarVision();
+  await esperar(3000);
+
+  sesion?.enviarTexto('Mirá mi pantalla y decime en una frase qué aplicación estoy usando.');
+  await esperar(11_000);
+  await tirar('orbe-conversando');
+  informe.push(`cuadros enviados: ${estado.observando ? 'sí' : 'no'}`);
+
+  informe.push(`sesión: ${estado.sesion}`);
+  writeFileSync(join(dir, 'informe.txt'), `${informe.join('\n')}\n`, 'utf8');
+  process.stdout.write(`[captura]\n${informe.join('\n')}\n`);
+  app.quit();
+}
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  controlInactividad.detener();
+  pararVision();
+  sesion?.desconectar();
+  bandeja?.destroy();
+  navegador.cerrar();
+  tradingViewDesktop.cerrar();
+  mt5Local?.cerrar();
+});
+

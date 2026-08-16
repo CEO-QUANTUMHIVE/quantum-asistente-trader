@@ -1,0 +1,664 @@
+html,
+body,
+#root {
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+
+.orbe {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+}
+
+/* Colapsado: sólo la esfera, centrada y sin fondo. */
+.orbe:not(.orbe--abierto) {
+  justify-content: center;
+  align-items: center;
+}
+
+.orbe--abierto {
+  background: rgba(11, 11, 13, 0.96);
+  border: 1px solid var(--qh-line);
+  border-radius: 14px;
+  padding: 10px;
+}
+
+/* --- cabecera ------------------------------------------------------------ */
+
+.orbe__cabecera {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.orbe__titulo {
+  flex: 1;
+  font-family: var(--qh-mono);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: var(--qh-text);
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.orbe__esfera {
+  width: 108px;
+  height: 108px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.orbe--abierto .orbe__esfera {
+  width: 48px;
+  height: 48px;
+}
+
+.orbe__marca {
+  font-family: var(--qh-mono);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  color: var(--qh-gold-dim);
+  user-select: none;
+  transition: color 200ms ease;
+}
+
+.orbe--abierto .orbe__marca {
+  font-size: 12px;
+}
+
+.orbe__logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.85;
+  filter: drop-shadow(0 0 0 transparent);
+  transition: filter 200ms ease, opacity 200ms ease, transform 200ms ease;
+}
+
+/* Un estado por cada cosa que puede estar pasando. Sin esto, el orbe es un
+   logo mudo y no se sabe si te escucha, si te mira o si se cayó. */
+
+.orbe[data-estado='lista'] .orbe__marca,
+.orbe[data-estado='escuchando'] .orbe__marca,
+.orbe[data-estado='hablando'] .orbe__marca {
+  color: var(--qh-gold);
+}
+
+.orbe[data-estado='lista'] .orbe__logo,
+.orbe[data-estado='escuchando'] .orbe__logo,
+.orbe[data-estado='hablando'] .orbe__logo {
+  opacity: 1;
+  filter: drop-shadow(0 0 10px rgba(212, 175, 55, 0.65));
+}
+
+.orbe[data-estado='escuchando'] .orbe__logo {
+  animation: qh-latido 1.4s ease-in-out infinite;
+}
+
+.orbe[data-estado='hablando'] .orbe__logo {
+  animation: qh-pulso 780ms ease-in-out infinite;
+}
+
+.orbe[data-estado='conectando'] .orbe__logo {
+  animation: qh-giro-suave 1.6s ease-in-out infinite;
+}
+
+.orbe[data-estado='dormido'] .orbe__logo {
+  opacity: 0.55;
+}
+
+.orbe[data-estado='error'] .orbe__marca,
+.orbe[data-estado='frenado'] .orbe__marca,
+.orbe[data-estado='sin-puente'] .orbe__marca {
+  color: var(--qh-red);
+}
+.orbe[data-estado='error'] .orbe__logo,
+.orbe[data-estado='frenado'] .orbe__logo,
+.orbe[data-estado='sin-puente'] .orbe__logo {
+  opacity: 1;
+  filter: drop-shadow(0 0 10px rgba(217, 83, 79, 0.6));
+}
+
+@keyframes qh-latido {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 0.8;
+  }
+}
+
+@keyframes qh-pulso {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes qh-giro-suave {
+  0%,
+  100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* --- viva: mirando ---------------------------------------------------------
+   Capa aparte del logo, así conviven con el brillo dorado de hablar/escuchar
+   en vez de pelear por el mismo `filter`. Es la única vez que se sale de la
+   paleta negro-y-oro: acá sí, a propósito, para que se note que respira. */
+
+.orbe__esfera {
+  --qh-radio-vida: 56px;
+}
+
+.orbe--abierto .orbe__esfera {
+  --qh-radio-vida: 24px;
+}
+
+.orbe__vida {
+  position: absolute;
+  inset: -16px;
+  pointer-events: none;
+}
+
+.orbe--abierto .orbe__vida {
+  inset: -8px;
+}
+
+.orbe__vida-aro {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+.orbe__vida-aro--verde {
+  background: radial-gradient(circle, rgba(79, 220, 150, 0.55) 0%, rgba(79, 220, 150, 0) 68%);
+  animation: qh-respirar 2.2s ease-in-out infinite;
+}
+
+.orbe__vida-aro--energia {
+  /* Sin `mix-blend-mode`: en una ventana transparente y sin marco, Electron
+     compone mal los blends y termina rompiendo el resto de la interfaz. */
+  background: conic-gradient(
+    from 0deg,
+    rgba(151, 92, 255, 0.45),
+    rgba(64, 220, 220, 0.45),
+    rgba(151, 92, 255, 0.45)
+  );
+  filter: blur(7px);
+  opacity: 0.6;
+  animation: qh-girar-aro 5s linear infinite;
+}
+
+.orbe__chispa {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #d3fff0 0%, rgba(120, 255, 210, 0) 70%);
+  opacity: 0;
+  animation: qh-chispa 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 0.32s);
+}
+
+@keyframes qh-respirar {
+  0%,
+  100% {
+    transform: scale(0.9);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 0.95;
+  }
+}
+
+@keyframes qh-girar-aro {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes qh-chispa {
+  0% {
+    opacity: 0;
+    transform: rotate(calc(var(--i) * 60deg)) translateY(calc(var(--qh-radio-vida) * -0.7));
+  }
+  20% {
+    opacity: 1;
+    transform: rotate(calc(var(--i) * 60deg)) translateY(calc(var(--qh-radio-vida) * -1));
+  }
+  55% {
+    opacity: 0;
+    transform: rotate(calc(var(--i) * 60deg)) translateY(calc(var(--qh-radio-vida) * -1.3));
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* --- acciones ------------------------------------------------------------ */
+
+.orbe__acciones {
+  display: flex;
+  gap: 5px;
+}
+
+.orbe__boton {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1;
+  border-radius: 8px;
+  opacity: 0.55;
+}
+
+.orbe__boton[data-on='true'] {
+  opacity: 1;
+  border-color: var(--qh-gold);
+  color: var(--qh-gold);
+}
+
+.orbe__boton--freno[data-on='true'],
+.orbe__boton--freno:hover {
+  border-color: var(--qh-red);
+  color: var(--qh-red);
+  opacity: 1;
+}
+
+/* Micrófono: el patrón de punto rojo titilando, como cualquier grabador. */
+.orbe__mic {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 11px;
+  border-radius: 8px;
+  color: var(--qh-text-dim);
+}
+
+.orbe__mic-punto {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--qh-red);
+  opacity: 0.35;
+  flex: 0 0 auto;
+}
+
+.orbe__mic[data-on='true'] {
+  border-color: var(--qh-red);
+  color: var(--qh-text);
+}
+
+.orbe__mic[data-on='true'] .orbe__mic-punto {
+  opacity: 1;
+  box-shadow: 0 0 6px 1px rgba(217, 83, 79, 0.7);
+  animation: qh-parpadeo 1s steps(2, jump-none) infinite;
+}
+
+@keyframes qh-parpadeo {
+  50% {
+    opacity: 0.25;
+    box-shadow: none;
+  }
+}
+
+/* Voces: nombres para elegir y, al tocarlos, escuchar esa voz al toque. */
+.orbe__voces {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.orbe__voz-chip {
+  padding: 6px 2px;
+  background: var(--qh-black-soft);
+  color: var(--qh-text-dim);
+  border: 1px solid var(--qh-line);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 11px;
+  transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
+}
+
+.orbe__voz-chip:hover:not(:disabled) {
+  border-color: var(--qh-gold-dim);
+  color: var(--qh-text);
+}
+
+.orbe__voz-chip[data-activa='true'] {
+  border-color: var(--qh-gold);
+  background: #1d1a12;
+  color: var(--qh-gold);
+}
+
+.orbe__voz-chip:disabled {
+  opacity: 0.5;
+}
+
+/* --- cuerpo -------------------------------------------------------------- */
+
+/* Resumen compacto: lo que hay en el chat cuando el selector está cerrado. */
+.orbe__fuentes-resumen {
+  flex: 0 0 auto;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  background: var(--qh-black-soft);
+  color: var(--qh-text);
+  border: 1px solid var(--qh-line);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 150ms ease;
+}
+
+.orbe__fuentes-resumen:hover {
+  border-color: var(--qh-gold-dim);
+}
+
+.orbe__fuentes-resumen[data-observando='true'] {
+  border-color: var(--qh-green);
+}
+
+.orbe__fuentes-resumen-punto {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--qh-green);
+  box-shadow: 0 0 6px 1px rgba(79, 157, 105, 0.7);
+  flex: 0 0 auto;
+  animation: qh-parpadeo 1.6s steps(2, jump-none) infinite;
+}
+
+.orbe__fuentes-resumen-texto {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.orbe__fuentes-resumen-flecha {
+  color: var(--qh-text-dim);
+  font-size: 10px;
+}
+
+.orbe__pantallas-vacio {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 6px 2px;
+  font-size: 11px;
+  color: var(--qh-text-dim);
+}
+
+.orbe__pantalla {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+
+.orbe__conexiones-resumen {
+  border-color: rgba(185, 148, 48, 0.45);
+}
+
+.orbe__conexiones {
+  flex: 0 1 280px;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.conexion {
+  border: 1px solid var(--qh-line);
+  border-radius: 8px;
+  background: rgba(10, 10, 11, 0.88);
+}
+
+.conexion[data-estado='conectado'] {
+  border-color: rgba(79, 157, 105, 0.75);
+}
+
+.conexion[data-estado='requiere_accion'] {
+  border-color: rgba(185, 148, 48, 0.75);
+}
+
+.conexion[data-estado='error'] {
+  border-color: var(--qh-red);
+}
+
+.conexion summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.conexion summary::-webkit-details-marker {
+  display: none;
+}
+
+.conexion__punto {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #686868;
+}
+
+.conexion[data-estado='conectado'] .conexion__punto {
+  background: var(--qh-green);
+  box-shadow: 0 0 6px rgba(79, 157, 105, 0.8);
+}
+
+.conexion[data-estado='conectando'] .conexion__punto,
+.conexion[data-estado='requiere_accion'] .conexion__punto {
+  background: var(--qh-gold);
+}
+
+.conexion[data-estado='error'] .conexion__punto {
+  background: var(--qh-red);
+}
+
+.conexion__nombre {
+  flex: 1;
+  font-size: 12px;
+}
+
+.conexion__estado {
+  color: var(--qh-text-dim);
+  font-size: 10px;
+}
+
+.conexion > p,
+.conexion > ol {
+  margin: 0 10px 7px 28px;
+  color: var(--qh-text-dim);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.conexion > ol {
+  padding-left: 15px;
+}
+
+.conexion > button {
+  margin: 0 8px 8px 28px;
+  padding: 6px 9px;
+  border: 1px solid var(--qh-gold-dim);
+  border-radius: 7px;
+  background: rgba(185, 148, 48, 0.12);
+  color: var(--qh-text);
+  cursor: pointer;
+}
+
+.conexion > button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.orbe__conexion-ayuda {
+  margin: 1px 3px;
+  color: var(--qh-text-dim);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.orbe__pantalla select,
+.orbe__pantalla button {
+  min-height: 34px;
+  border: 1px solid var(--qh-line);
+  border-radius: 8px;
+  background: var(--qh-black-soft);
+  color: var(--qh-text);
+}
+
+.orbe__pantalla select {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.orbe__pantalla button {
+  flex: 0 0 auto;
+  padding: 0 10px;
+  cursor: pointer;
+}
+
+.orbe__pantalla button[data-on='true'] {
+  border-color: var(--qh-green);
+  color: #a7e0b8;
+}
+
+.orbe__vision-nota {
+  flex: 0 0 auto;
+  margin: -2px 2px 0;
+  color: var(--qh-text-dim);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.orbe__aviso {
+  flex: 0 0 auto;
+  background: #2a1414;
+  border: 1px solid var(--qh-red);
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #f0c7c5;
+  cursor: pointer;
+}
+
+.orbe__registro {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-right: 2px;
+}
+
+.orbe__vacio {
+  margin: auto 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--qh-text-dim);
+  padding: 0 10px;
+}
+
+.turno {
+  font-size: 12.5px;
+  line-height: 1.5;
+  padding: 7px 10px;
+  border-radius: 9px;
+  word-break: break-word;
+  max-width: 92%;
+}
+
+.turno[data-quien='yo'] {
+  align-self: flex-end;
+  background: #1d1a12;
+  border: 1px solid var(--qh-gold-dim);
+}
+
+.turno[data-quien='copiloto'] {
+  align-self: flex-start;
+  background: var(--qh-black-soft);
+  border: 1px solid var(--qh-line);
+}
+
+/* --- escribir ------------------------------------------------------------ */
+
+.orbe__escribir {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 6px;
+}
+
+.orbe__escribir input {
+  flex: 1;
+  min-width: 0;
+  background: var(--qh-black);
+  color: var(--qh-text);
+  border: 1px solid var(--qh-line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+.orbe__escribir input:focus {
+  outline: none;
+  border-color: var(--qh-gold-dim);
+}
+
+.orbe__escribir button {
+  width: 34px;
+  padding: 0;
+  font-size: 14px;
+}
