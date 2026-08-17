@@ -125,6 +125,87 @@ LiveKit mal construido (`FakeRoom is not a constructor`). Pendiente de arreglar.
 
 Estado esperado hoy: **43 pasan, 5 fallan**.
 
+## El motor de voz vive en un servidor aparte, no en este repo
+
+El asistente de voz (Orbe, LiveKit) **no corre en la app de escritorio ni se
+arregla editando este repo**. Es una arquitectura de tres piezas separadas, en
+Google Cloud:
+
+| Pieza | VM (zona `us-east1-b`) | Servicio | Qué hace |
+| --- | --- | --- | --- |
+| Servidor de tokens | `motor-voz-agente` | `quantum-trader-api.service` | Emite el JWT de LiveKit que pide la app (`QH_MOTOR_URL`, endpoint `/api/token`) |
+| Agente de voz | `motor-voz-agente` (misma VM) | `quantum-trader-worker.service` | Se une a la sala, habla con Azure/OpenAI, genera la respuesta |
+| Señalización | `livekit-quantumhive` | `livekit.service` (**no** `livekit-server`) | El WebSocket real de la sala (`wss://voz.quantumhive.com.ar`) |
+
+La config del agente —motor, modelo, claves de Azure/OpenAI— vive **sólo** en
+`/home/sergio/quantum-trader-worker/.env` del servidor. No está en git, no está
+en `.env.example`, no se toca compilando ni empaquetando nada de este repo.
+
+Acceso: `gcloud compute ssh <vm> --zone=us-east1-b --tunnel-through-iap`.
+**Usá siempre `--tunnel-through-iap`** — el SSH directo falla la mitad de las
+veces en este entorno. Con comandos remotos, mantenelos simples: un `grep` con
+pipes o comillas anidadas dentro de `--command` rompe el escapado entre bash
+local, `gcloud` y la shell remota. Si necesita un pipe, hacelo en dos pasos.
+`journalctl -f` (follow) corta el túnel en unos segundos; para mirar en vivo,
+sondeá con `--since '1 minute ago'` cada rato en vez de seguir el stream.
+
+### Incidente 2026-08-16: "conecta pero no contesta"
+
+**Síntoma:** la app llega a "conectado", el micrófono prende, el chat de texto
+manda el mensaje — y no responde nada, ni texto ni voz, sin ningún error visible
+en la UI.
+
+**Por qué el síntoma engaña:** `SesionRemota.enviarTexto()` en el renderer sólo
+necesita que la sala de LiveKit conecte para no tirar error — eso pasa contra
+`livekit.service`, que es independiente de si el modelo de voz funciona. El
+fallo real ocurre un salto después, adentro del worker, que la UI nunca ve.
+
+**Causa real** (encontrada leyendo `journalctl -u quantum-trader-worker.service`
+por SSH, no adivinando): el worker recibía el mensaje, intentaba abrir la sesión
+Realtime contra Azure OpenAI, y Azure devolvía `401`:
+
+```
+WSServerHandshakeError: 401, message='Invalid response status',
+url='wss://<recurso>.openai.azure.com/openai/v1/realtime?model=<deployment>'
+AgentSession is closing, cannot use generate_reply()
+```
+
+La sesión se cerraba antes de poder generar nada. La clave de Azure que estaba
+configurada dejó de servir (dejó de andar entre las 07:54 y las 22:14 UTC del
+mismo día, sin ningún cambio de código de por medio — confirmado con
+`git diff` contra `live/`, `sesion-remota.ts`, etc., todo limpio).
+
+**Arreglo:** el proyecto tiene **dos cuentas de Azure** (`az account list` las
+muestra si ambas están logueadas). Hay que usar la que tiene crédito y cuota
+real, no asumir cuál es. El recurso y el deployment con cuota aprobada pueden
+no ser el modelo más nuevo — `az cognitiveservices usage list --location
+<region>` te dice `limit` y `currentValue` reales por modelo; un modelo con
+`limit: 0` no sirve aunque el deployment exista.
+
+**Checklist para la próxima vez que cambien de proveedor de voz (Azure, OpenAI
+directo, Gemini, lo que sea):**
+
+1. `az account list` / revisar qué cuenta tiene crédito antes de nada.
+2. `az cognitiveservices account list --subscription <id>` para ver qué recursos
+   existen.
+3. `az cognitiveservices account deployment list` para ver qué modelo está
+   realmente desplegado (no lo que dice el nombre del deployment).
+4. `az cognitiveservices usage list --location <region>` para confirmar cuota
+   real, no sólo que el deployment "existe".
+5. Editar `/home/sergio/quantum-trader-worker/.env` en el servidor —
+   `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_DEPLOYMENT`, `AZURE_OPENAI_API_KEY`
+   (mapeo en `src/motor_de_voz/config.py` del repo del worker, no en este).
+   Guardar backup antes de pisar el `.env` (`cp .env .env.bak-$(date +%s)`).
+6. `sudo systemctl restart quantum-trader-worker.service`, después confirmar
+   con `journalctl` que no hay `WSServerHandshakeError` ni ningún 401.
+7. Probar de punta a punta: pedir un token real (`curl -X POST
+   $QH_MOTOR_URL/api/token -H "X-Clave-Producto: <clave>"`) y mandar un mensaje
+   real desde la app — no alcanza con que el servidor esté "activo", hay que
+   ver una sesión real entrar al log.
+
+No hace falta recompilar ni republicar el instalador por esto: es config de
+servidor, la app de escritorio no cambia.
+
 ## Seguridad
 
 - `.env` está en `.gitignore` junto con `.env.*`, salvo `.env.example`.
