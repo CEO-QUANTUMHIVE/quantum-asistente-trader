@@ -8,12 +8,21 @@ campos sensibles y confirmaciones antes de tocar el escritorio o la web.
 from __future__ import annotations
 
 import json
+import logging
+import secrets
 from typing import Literal
 
 from livekit import rtc
 from livekit.agents import llm
+from livekit.rtc import RpcError
+
+logger = logging.getLogger("motor-de-voz.herramientas")
 
 METODO_RPC = "quantum.desktop.tool"
+
+_TIMEOUTS_RPC = frozenset(
+    {RpcError.ErrorCode.CONNECTION_TIMEOUT, RpcError.ErrorCode.RESPONSE_TIMEOUT}
+)
 
 INSTRUCCIONES = """
 Estas dentro de Asistente Quantum para Windows. Podes abrir sitios, buscar en
@@ -65,12 +74,42 @@ async def _ejecutar(
     nombre: str,
     args: dict,
 ) -> str:
-    return await participante.perform_rpc(
-        destination_identity=destino,
-        method=METODO_RPC,
-        payload=json.dumps({"nombre": nombre, "args": args}, ensure_ascii=False),
-        response_timeout=30.0,
-    )
+    # Un id por llamada (no por turno de voz completo: LiveKit no expone un
+    # borde de turno donde engancharse desde aca sin tocar mas de lo que
+    # pide este item). Alcanza para lo que motivo el pedido: correlacionar
+    # ESTA llamada en los logs de ambos lados cuando algo falla, en vez de
+    # revisar maquinas a mano.
+    trace_id = f"TRADER-{secrets.token_hex(2).upper()}"
+    try:
+        respuesta = await participante.perform_rpc(
+            destination_identity=destino,
+            method=METODO_RPC,
+            payload=json.dumps(
+                {"nombre": nombre, "args": args, "trace_id": trace_id}, ensure_ascii=False
+            ),
+            response_timeout=30.0,
+        )
+        logger.info("rpc ok | trace_id=%s tool=%s", trace_id, nombre)
+        return respuesta
+    except RpcError as error:
+        tipo = "RPC_TIMEOUT" if error.code in _TIMEOUTS_RPC else "RPC_ERROR"
+        logger.warning(
+            "rpc fallo | trace_id=%s tool=%s tipo=%s motivo=%s",
+            trace_id,
+            nombre,
+            tipo,
+            error.message,
+        )
+        return json.dumps(
+            {
+                "ok": False,
+                "tipo": tipo,
+                "tool": nombre,
+                "trace_id": trace_id,
+                "mensaje": error.message,
+            },
+            ensure_ascii=False,
+        )
 
 
 def para(

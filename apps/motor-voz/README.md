@@ -62,6 +62,17 @@ sudo systemctl restart quantum-trader-worker.service quantum-trader-api.service
 `AWS_SECRET_ACCESS_KEY` y `AWS_DEFAULT_REGION` en el `.env` — no toca el resto
 de las variables ni las imprime.
 
+## Errores de herramientas
+
+`_ejecutar()` en `herramientas_escritorio.py` genera un `trace_id`
+(`TRADER-XXXX`) por llamada y lo manda en el payload del RPC. Si
+`perform_rpc` falla por transporte (timeout o desconexión), devuelve un JSON
+tipado (`RPC_TIMEOUT` / `RPC_ERROR`) en vez de dejar que la excepción se
+propague. Si el RPC llega pero Electron falla al ejecutar la herramienta,
+`ejecutarUna()` del lado desktop devuelve el mismo tipo de JSON
+(`ELECTRON_ERROR` / `TRADINGVIEW_ERROR` / `MT5_ERROR` / `VALIDATION_ERROR`)
+con el mismo `trace_id` — ver `apps/desktop/electron/main/errores-rpc.ts`.
+
 ## Desplegar un cambio
 
 ```powershell

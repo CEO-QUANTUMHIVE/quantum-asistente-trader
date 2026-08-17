@@ -1,0 +1,81 @@
+"""Errores RPC tipados (Bloque 1, item 6): sin tocar la red, con un
+participante falso que simula los fallos reales de perform_rpc.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from livekit.rtc import RpcError
+
+from motor_de_voz.herramientas_escritorio import _ejecutar
+
+
+class _ParticipanteFalso:
+    def __init__(self, error: RpcError | None = None, respuesta: str = "ok") -> None:
+        self._error = error
+        self._respuesta = respuesta
+        self.llamadas: list[dict] = []
+
+    async def perform_rpc(self, *, destination_identity, method, payload, response_timeout):
+        self.llamadas.append(json.loads(payload))
+        if self._error is not None:
+            raise self._error
+        return self._respuesta
+
+
+async def test_timeout_de_respuesta_da_rpc_timeout() -> None:
+    participante = _ParticipanteFalso(
+        RpcError(RpcError.ErrorCode.RESPONSE_TIMEOUT, "Response timeout")
+    )
+    resultado = json.loads(await _ejecutar(participante, "destino", "trader_estado_grafico", {}))
+    assert resultado == {
+        "ok": False,
+        "tipo": "RPC_TIMEOUT",
+        "tool": "trader_estado_grafico",
+        "trace_id": resultado["trace_id"],
+        "mensaje": "Response timeout",
+    }
+    assert resultado["trace_id"].startswith("TRADER-")
+
+
+async def test_timeout_de_conexion_tambien_da_rpc_timeout() -> None:
+    participante = _ParticipanteFalso(
+        RpcError(RpcError.ErrorCode.CONNECTION_TIMEOUT, "Connection timeout")
+    )
+    resultado = json.loads(await _ejecutar(participante, "destino", "trader_estado_grafico", {}))
+    assert resultado["tipo"] == "RPC_TIMEOUT"
+
+
+@pytest.mark.parametrize(
+    "codigo",
+    [
+        RpcError.ErrorCode.RECIPIENT_DISCONNECTED,
+        RpcError.ErrorCode.RECIPIENT_NOT_FOUND,
+        RpcError.ErrorCode.UNSUPPORTED_METHOD,
+        RpcError.ErrorCode.APPLICATION_ERROR,
+    ],
+)
+async def test_otros_fallos_de_rpc_dan_rpc_error(codigo) -> None:
+    participante = _ParticipanteFalso(RpcError(codigo, "motivo"))
+    resultado = json.loads(await _ejecutar(participante, "destino", "trader_cambiar_simbolo", {}))
+    assert resultado["tipo"] == "RPC_ERROR"
+    assert resultado["ok"] is False
+    assert resultado["tool"] == "trader_cambiar_simbolo"
+
+
+async def test_cada_llamada_lleva_un_trace_id_distinto_en_el_payload() -> None:
+    participante = _ParticipanteFalso()
+    await _ejecutar(participante, "destino", "trader_estado_grafico", {})
+    await _ejecutar(participante, "destino", "trader_estado_grafico", {})
+    ids = [llamada["trace_id"] for llamada in participante.llamadas]
+    assert len(ids) == 2
+    assert ids[0] != ids[1]
+    assert all(i.startswith("TRADER-") for i in ids)
+
+
+async def test_llamada_exitosa_devuelve_la_respuesta_tal_cual() -> None:
+    participante = _ParticipanteFalso(respuesta='{"symbol": "NASDAQ:AAPL"}')
+    resultado = await _ejecutar(participante, "destino", "trader_estado_grafico", {})
+    assert resultado == '{"symbol": "NASDAQ:AAPL"}'

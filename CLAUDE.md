@@ -92,6 +92,18 @@ posible hasta arreglarlo.
 propagalo en el mensaje final. Un mensaje genérico en una ruta de red o de proceso
 externo es un bug, no un detalle de estilo.
 
+Mismo espíritu aplicado a las herramientas del modelo (Bloque 1 item 6):
+`ejecutarUna()` en `herramientas.ts` devolvía `{error: mensaje}` para
+cualquier falla — un timeout de RPC y un error de aplicación eran
+indistinguibles para el modelo. Ahora es un JSON tipado
+(`RPC_TIMEOUT | RPC_ERROR | ELECTRON_ERROR | TRADINGVIEW_ERROR | MT5_ERROR |
+VALIDATION_ERROR`, con `trace_id` por llamada) — ver
+`apps/desktop/electron/main/errores-rpc.ts` y `_ejecutar()` en
+`herramientas_escritorio.py`. Al agregar una herramienta nueva que dependa de
+TradingView o MT5, envolvé la llamada externa con `como(promesa, ErrorTradingView)`
+o `como(promesa, ErrorMt5)` en `servicio.ts` — si no, cualquier falla cae en
+`ELECTRON_ERROR` por defecto y pierde la categoría real.
+
 ### 5. Las herramientas del modelo se declaran en dos lados que pueden desincronizarse
 
 El modelo (via Bedrock/LiveKit) solo puede pedir lo que

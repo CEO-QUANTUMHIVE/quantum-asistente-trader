@@ -5,6 +5,8 @@
  * argumentos, pero nunca recibe una consola ni una ruta ejecutable arbitraria.
  */
 
+import type { ErrorHerramientaJson } from './errores-rpc.js';
+
 export const APLICACIONES_PERMITIDAS = [
   'navegador',
   'explorador',
@@ -38,7 +40,7 @@ export interface LlamadaHerramienta {
 export interface RespuestaHerramienta {
   id: string;
   name: string;
-  response: { output: string } | { error: string };
+  response: { output: string } | { error: ErrorHerramientaJson };
 }
 
 export const HERRAMIENTAS_LIVE = [

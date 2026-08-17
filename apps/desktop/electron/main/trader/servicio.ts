@@ -5,6 +5,7 @@ import type { ClienteMcpTrader } from './mcp.js';
 import type { TradingViewDesktop } from './tradingview-desktop.js';
 import type { Mt5Local } from './mt5-local.js';
 import type { NavegadorQuantum } from '../navegador.js';
+import { como, ErrorMt5, ErrorTradingView, ErrorValidacion } from '../errores-rpc.js';
 
 export type ModoTrading = 'paper' | 'real';
 export const LADOS_ORDEN = ['compra', 'venta'] as const;
@@ -24,11 +25,11 @@ interface OrdenPreparada {
 
 function numeroPositivo(valor: unknown, nombre: string, obligatorio = true): number | undefined {
   if (valor === undefined || valor === null || valor === '') {
-    if (obligatorio) throw new Error(`Falta ${nombre}.`);
+    if (obligatorio) throw new ErrorValidacion(`Falta ${nombre}.`);
     return undefined;
   }
   const numero = Number(valor);
-  if (!Number.isFinite(numero) || numero <= 0) throw new Error(`${nombre} debe ser positivo.`);
+  if (!Number.isFinite(numero) || numero <= 0) throw new ErrorValidacion(`${nombre} debe ser positivo.`);
   return numero;
 }
 
@@ -57,36 +58,36 @@ export class ServicioTrader {
 
   async estadoGrafico(): Promise<unknown> {
     const tv = this.tradingViewDesktop;
-    if (tv && await tv.disponible()) return tv.estadoGrafico();
+    if (tv && await tv.disponible()) return como(tv.estadoGrafico(), ErrorTradingView);
     if (this.tradingViewWeb && await this.tradingViewWeb.tradingViewDisponible()) {
-      return this.tradingViewWeb.estadoTradingView();
+      return como(this.tradingViewWeb.estadoTradingView(), ErrorTradingView);
     }
-    if (!this.mcp.estaConfigurado()) throw new Error('Primero conecta TradingView Web o Desktop desde el panel. No hace falta configurar ninguna URL.');
-    return this.mcp.llamarHerramienta('tradingview_get_chart_state', {});
+    if (!this.mcp.estaConfigurado()) throw new ErrorTradingView('Primero conecta TradingView Web o Desktop desde el panel. No hace falta configurar ninguna URL.');
+    return como(this.mcp.llamarHerramienta('tradingview_get_chart_state', {}), ErrorTradingView);
   }
 
   async cambiarSimbolo(simbolo: string): Promise<unknown> {
     const normalizado = simboloTradingView(simbolo);
-    if (!/^[A-Z0-9._:/!-]{1,40}$/.test(normalizado)) throw new Error('Símbolo inválido.');
+    if (!/^[A-Z0-9._:/!-]{1,40}$/.test(normalizado)) throw new ErrorValidacion('Símbolo inválido.');
     const tv = this.tradingViewDesktop;
-    if (tv && await tv.disponible()) return tv.cambiarSimbolo(normalizado);
+    if (tv && await tv.disponible()) return como(tv.cambiarSimbolo(normalizado), ErrorTradingView);
     if (this.tradingViewWeb && await this.tradingViewWeb.tradingViewDisponible()) {
-      return this.tradingViewWeb.cambiarSimboloTradingView(normalizado);
+      return como(this.tradingViewWeb.cambiarSimboloTradingView(normalizado), ErrorTradingView);
     }
-    if (!this.mcp.estaConfigurado()) throw new Error('Primero conecta TradingView Web o Desktop desde el panel. No hace falta configurar ninguna URL.');
-    return this.mcp.llamarHerramienta('chart_set_symbol', { symbol: normalizado });
+    if (!this.mcp.estaConfigurado()) throw new ErrorTradingView('Primero conecta TradingView Web o Desktop desde el panel. No hace falta configurar ninguna URL.');
+    return como(this.mcp.llamarHerramienta('chart_set_symbol', { symbol: normalizado }), ErrorTradingView);
   }
 
   async cambiarTemporalidad(temporalidad: string): Promise<unknown> {
     const normalizada = temporalidad.trim().toUpperCase();
-    if (!/^(\d{1,4}|[DWM])$/.test(normalizada)) throw new Error('Temporalidad inválida.');
+    if (!/^(\d{1,4}|[DWM])$/.test(normalizada)) throw new ErrorValidacion('Temporalidad inválida.');
     const tv = this.tradingViewDesktop;
-    if (tv && await tv.disponible()) return tv.cambiarTemporalidad(normalizada);
+    if (tv && await tv.disponible()) return como(tv.cambiarTemporalidad(normalizada), ErrorTradingView);
     if (this.tradingViewWeb && await this.tradingViewWeb.tradingViewDisponible()) {
-      return this.tradingViewWeb.cambiarTemporalidadTradingView(normalizada);
+      return como(this.tradingViewWeb.cambiarTemporalidadTradingView(normalizada), ErrorTradingView);
     }
-    if (!this.mcp.estaConfigurado()) throw new Error('Primero conecta TradingView Web o Desktop desde el panel. No hace falta configurar ninguna URL.');
-    return this.mcp.llamarHerramienta('chart_set_timeframe', { timeframe: normalizada });
+    if (!this.mcp.estaConfigurado()) throw new ErrorTradingView('Primero conecta TradingView Web o Desktop desde el panel. No hace falta configurar ninguna URL.');
+    return como(this.mcp.llamarHerramienta('chart_set_timeframe', { timeframe: normalizada }), ErrorTradingView);
   }
 
   /**
@@ -97,49 +98,49 @@ export class ServicioTrader {
    */
   async multiTemporalidad(temporalidades: unknown): Promise<unknown> {
     if (!Array.isArray(temporalidades) || temporalidades.length === 0) {
-      throw new Error('Falta la lista de temporalidades a comparar.');
+      throw new ErrorValidacion('Falta la lista de temporalidades a comparar.');
     }
     const normalizadas = temporalidades.slice(0, 5).map((t) => String(t).trim().toUpperCase());
     for (const t of normalizadas) {
-      if (!/^(\d{1,4}|[DWM])$/.test(t)) throw new Error(`Temporalidad inválida: ${t}.`);
+      if (!/^(\d{1,4}|[DWM])$/.test(t)) throw new ErrorValidacion(`Temporalidad inválida: ${t}.`);
     }
     const tv = this.tradingViewDesktop;
     if (!tv || !(await tv.disponible())) {
-      throw new Error('Comparar temporalidades necesita TradingView Desktop conectado.');
+      throw new ErrorTradingView('Comparar temporalidades necesita TradingView Desktop conectado.');
     }
-    return tv.estadoMultiTemporalidad(normalizadas);
+    return como(tv.estadoMultiTemporalidad(normalizadas), ErrorTradingView);
   }
 
   /** Sólo TradingView Desktop: usa el diálogo real de Indicadores, no existe vía MCP ni Web. */
   async agregarIndicador(nombre: unknown): Promise<unknown> {
     const texto = String(nombre ?? '').trim();
-    if (!texto) throw new Error('Falta el nombre del indicador.');
-    if (texto.length > 60) throw new Error('Nombre de indicador demasiado largo.');
+    if (!texto) throw new ErrorValidacion('Falta el nombre del indicador.');
+    if (texto.length > 60) throw new ErrorValidacion('Nombre de indicador demasiado largo.');
     const tv = this.tradingViewDesktop;
     if (!tv || !(await tv.disponible())) {
-      throw new Error('Agregar indicadores necesita TradingView Desktop conectado.');
+      throw new ErrorTradingView('Agregar indicadores necesita TradingView Desktop conectado.');
     }
-    return tv.agregarIndicador(texto);
+    return como(tv.agregarIndicador(texto), ErrorTradingView);
   }
 
   /** Ajusta parámetros de un indicador ya agregado, por el entity_id que devolvió agregarIndicador. */
   async configurarIndicador(entityId: unknown, inputs: unknown): Promise<unknown> {
     const id = String(entityId ?? '').trim();
-    if (!id) throw new Error('Falta el entity_id del indicador.');
+    if (!id) throw new ErrorValidacion('Falta el entity_id del indicador.');
     if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs) || Object.keys(inputs).length === 0) {
-      throw new Error('Falta al menos un parámetro a ajustar.');
+      throw new ErrorValidacion('Falta al menos un parámetro a ajustar.');
     }
     const normalizados: Record<string, number> = {};
     for (const [clave, valor] of Object.entries(inputs as Record<string, unknown>)) {
       const numero = Number(valor);
-      if (!Number.isFinite(numero)) throw new Error(`El valor de "${clave}" debe ser numérico.`);
+      if (!Number.isFinite(numero)) throw new ErrorValidacion(`El valor de "${clave}" debe ser numérico.`);
       normalizados[clave] = numero;
     }
     const tv = this.tradingViewDesktop;
     if (!tv || !(await tv.disponible())) {
-      throw new Error('Configurar indicadores necesita TradingView Desktop conectado.');
+      throw new ErrorTradingView('Configurar indicadores necesita TradingView Desktop conectado.');
     }
-    return tv.configurarIndicador(id, normalizados);
+    return como(tv.configurarIndicador(id, normalizados), ErrorTradingView);
   }
 
   async dibujarNivel(args: Record<string, unknown>): Promise<unknown> {
@@ -148,47 +149,52 @@ export class ServicioTrader {
     const color = String(args['color'] ?? 'amarillo').trim().slice(0, 30);
     const tv = this.tradingViewDesktop;
     if (tv && await tv.disponible()) {
-      return tv.dibujarNivel(precio, etiqueta, color);
+      return como(tv.dibujarNivel(precio, etiqueta, color), ErrorTradingView);
     }
     if (this.tradingViewWeb && await this.tradingViewWeb.tradingViewDisponible()) {
-      return this.tradingViewWeb.dibujarNivelTradingView(precio, etiqueta, color);
+      return como(this.tradingViewWeb.dibujarNivelTradingView(precio, etiqueta, color), ErrorTradingView);
     }
-    if (!this.mcp.estaConfigurado()) throw new Error('Primero conecta TradingView Web o Desktop desde el panel. No hace falta configurar ninguna URL.');
-    return this.mcp.llamarHerramienta('tradingview_draw_level', {
-      precio,
-      etiqueta,
-      color,
-    });
+    if (!this.mcp.estaConfigurado()) throw new ErrorTradingView('Primero conecta TradingView Web o Desktop desde el panel. No hace falta configurar ninguna URL.');
+    return como(
+      this.mcp.llamarHerramienta('tradingview_draw_level', { precio, etiqueta, color }),
+      ErrorTradingView,
+    );
   }
 
   async crearAlerta(args: Record<string, unknown>): Promise<unknown> {
     if (args['confirmado'] !== true) {
-      throw new Error('La alerta requiere confirmacion expresa del usuario.');
+      throw new ErrorValidacion('La alerta requiere confirmacion expresa del usuario.');
     }
     const condicion = String(args['condicion'] ?? '').trim().slice(0, 500);
     const mensaje = String(args['mensaje'] ?? '').trim().slice(0, 500);
     const tv = this.tradingViewDesktop;
     if (tv && await tv.disponible()) {
       const encontrado = condicion.replace(',', '.').match(/\d+(?:\.\d+)?/);
-      if (!encontrado) throw new Error('La condición debe incluir el precio de la alerta.');
-      return tv.crearAlerta(condicion, Number(encontrado[0]), mensaje);
+      if (!encontrado) throw new ErrorValidacion('La condición debe incluir el precio de la alerta.');
+      return como(tv.crearAlerta(condicion, Number(encontrado[0]), mensaje), ErrorTradingView);
     }
     if (this.tradingViewWeb && await this.tradingViewWeb.tradingViewDisponible()) {
       const encontrado = condicion.replace(',', '.').match(/\d+(?:\.\d+)?/);
-      if (!encontrado) throw new Error('La condicion debe incluir el precio de la alerta.');
-      return this.tradingViewWeb.crearAlertaTradingView(condicion, Number(encontrado[0]), mensaje);
+      if (!encontrado) throw new ErrorValidacion('La condicion debe incluir el precio de la alerta.');
+      return como(
+        this.tradingViewWeb.crearAlertaTradingView(condicion, Number(encontrado[0]), mensaje),
+        ErrorTradingView,
+      );
     }
-    if (!this.mcp.estaConfigurado()) throw new Error('Primero conecta TradingView Web o Desktop desde el panel. No hace falta configurar ninguna URL.');
-    return this.mcp.llamarHerramienta('tradingview_create_alert', {
-      simbolo: String(args['simbolo'] ?? '').trim().toUpperCase(),
-      condicion,
-      mensaje,
-    });
+    if (!this.mcp.estaConfigurado()) throw new ErrorTradingView('Primero conecta TradingView Web o Desktop desde el panel. No hace falta configurar ninguna URL.');
+    return como(
+      this.mcp.llamarHerramienta('tradingview_create_alert', {
+        simbolo: String(args['simbolo'] ?? '').trim().toUpperCase(),
+        condicion,
+        mensaje,
+      }),
+      ErrorTradingView,
+    );
   }
 
   async estadoMt5(): Promise<unknown> {
     if (this.mt5Local && await this.mt5Local.disponible()) {
-      return { source: 'mt5_local', ...(await this.mt5Local.estado()) };
+      return { source: 'mt5_local', ...(await como(this.mt5Local.estado(), ErrorMt5)) };
     }
     return {
       source: 'mt5_local',
@@ -200,11 +206,11 @@ export class ServicioTrader {
 
   async prepararOrden(args: Record<string, unknown>): Promise<OrdenPreparada & { modo: ModoTrading; vistaPrevia: unknown }> {
     const simbolo = String(args['simbolo'] ?? '').trim().toUpperCase();
-    if (!/^[A-Z0-9._:/-]{1,30}$/.test(simbolo)) throw new Error('Simbolo invalido.');
+    if (!/^[A-Z0-9._:/-]{1,30}$/.test(simbolo)) throw new ErrorValidacion('Simbolo invalido.');
     const lado = args['lado'];
     const tipo = args['tipo'];
-    if (!LADOS_ORDEN.includes(lado as OrdenPreparada['lado'])) throw new Error('Lado de orden invalido.');
-    if (!TIPOS_ORDEN.includes(tipo as OrdenPreparada['tipo'])) throw new Error('Tipo de orden invalido.');
+    if (!LADOS_ORDEN.includes(lado as OrdenPreparada['lado'])) throw new ErrorValidacion('Lado de orden invalido.');
+    if (!TIPOS_ORDEN.includes(tipo as OrdenPreparada['tipo'])) throw new ErrorValidacion('Tipo de orden invalido.');
 
     const orden: OrdenPreparada = {
       id: randomUUID(),
@@ -219,17 +225,17 @@ export class ServicioTrader {
     };
     const pedido = { ...orden, modo: this.modo };
     const vistaPrevia = this.mt5Local && await this.mt5Local.disponible()
-      ? await this.mt5Local.prepararOrden(pedido)
-      : await this.mcp.llamarHerramienta('broker_preview_order', pedido);
+      ? await como(this.mt5Local.prepararOrden(pedido), ErrorMt5)
+      : await como(this.mcp.llamarHerramienta('broker_preview_order', pedido), ErrorTradingView);
     this.ordenes.set(orden.id, orden);
     return { ...orden, modo: this.modo, vistaPrevia };
   }
 
   async confirmarOrden(id: string): Promise<unknown> {
     const orden = this.ordenes.get(id);
-    if (!orden) throw new Error('La orden preparada no existe o vencio.');
+    if (!orden) throw new ErrorValidacion('La orden preparada no existe o vencio.');
     if (this.modo === 'real') {
-      throw new Error('Las operaciones con dinero real estan bloqueadas en esta beta.');
+      throw new ErrorValidacion('Las operaciones con dinero real estan bloqueadas en esta beta.');
     }
 
     const detalle = [
@@ -254,8 +260,8 @@ export class ServicioTrader {
 
     const pedido = { ...orden, modo: 'paper', confirmacionUsuario: true };
     const resultado = this.mt5Local && await this.mt5Local.disponible()
-      ? await this.mt5Local.enviarOrdenDemo(pedido)
-      : await this.mcp.llamarHerramienta('broker_place_order', pedido);
+      ? await como(this.mt5Local.enviarOrdenDemo(pedido), ErrorMt5)
+      : await como(this.mcp.llamarHerramienta('broker_place_order', pedido), ErrorTradingView);
     this.ordenes.delete(id);
     return resultado;
   }
@@ -263,7 +269,7 @@ export class ServicioTrader {
   async recordar(args: Record<string, unknown>): Promise<unknown> {
     const categoria = args['categoria'];
     if (!CATEGORIAS_MEMORIA.includes(categoria as CategoriaMemoria)) {
-      throw new Error('Categoria de memoria invalida.');
+      throw new ErrorValidacion('Categoria de memoria invalida.');
     }
     const contenido = String(args['contenido'] ?? '');
     const etiquetas = Array.isArray(args['etiquetas']) ? args['etiquetas'].map(String) : [];

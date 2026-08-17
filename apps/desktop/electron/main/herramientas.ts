@@ -15,6 +15,7 @@ import {
   type LlamadaHerramienta,
   type RespuestaHerramienta,
 } from './herramientas-definicion.js';
+import { mensajeDeError, tipoDeError } from './errores-rpc.js';
 import type { NavegadorQuantum } from './navegador.js';
 import type { InspectorWindows } from './windows-uia.js';
 import type { ServicioTrader } from './trader/servicio.js';
@@ -90,8 +91,10 @@ async function ejecutarUna(
   navegador: NavegadorQuantum,
   servicios: ServiciosHerramientas,
 ): Promise<RespuestaHerramienta> {
+  const args = llamada.args ?? {};
+  const traceId = typeof args['_trace_id'] === 'string' ? args['_trace_id'] : '';
+
   try {
-    const args = llamada.args ?? {};
     let output: string;
 
     switch (llamada.name) {
@@ -236,7 +239,15 @@ async function ejecutarUna(
     return {
       id: llamada.id,
       name: llamada.name,
-      response: { error: error instanceof Error ? error.message : String(error) },
+      response: {
+        error: {
+          ok: false,
+          tipo: tipoDeError(error),
+          tool: llamada.name,
+          trace_id: traceId,
+          mensaje: mensajeDeError(error),
+        },
+      },
     };
   }
 }

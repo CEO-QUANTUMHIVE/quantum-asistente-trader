@@ -21,6 +21,7 @@ export type EventosSesionRemota = {
 type PedidoHerramienta = {
   nombre: string;
   args?: Record<string, unknown>;
+  trace_id?: string;
 };
 
 /**
@@ -73,6 +74,12 @@ export class SesionRemota {
           pedido.args && typeof pedido.args === 'object' && !Array.isArray(pedido.args)
             ? pedido.args
             : {};
+        // trace_id viaja como un campo mas de args: asi llega a ejecutarUna()
+        // sin tocar la firma de EventosSesionRemota.herramienta ni el puente
+        // IPC, que ya pasan args de punta a punta sin inspeccionarlo.
+        if (typeof pedido.trace_id === 'string' && pedido.trace_id) {
+          args['_trace_id'] = pedido.trace_id;
+        }
         return this.eventos.herramienta(pedido.nombre, args);
       });
       sala.on(RoomEvent.TrackSubscribed, this.alTrack);
