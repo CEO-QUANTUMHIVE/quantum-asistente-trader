@@ -137,6 +137,111 @@ export class TradingViewDesktop {
     })()`, true);
   }
 
+  /**
+   * A diferencia de leer el gráfico, agregar un indicador no tiene una API
+   * directa: hay que abrir el diálogo de Indicadores, escribir, y clickear
+   * la fila que matchea. Selectores por `data-name`/estructura (no por clases
+   * hasheadas, que cambian en cada build de TradingView) — mismo criterio
+   * que usan proyectos de código abierto de automatización de TradingView
+   * por CDP. Verificado en vivo agregando Bandas de Bollinger.
+   *
+   * Devuelve el esquema real de inputs (id/nombre/valor) para que quien
+   * llame pueda ajustar parámetros después por su id real, en vez de
+   * adivinar cómo se llama internamente "período" o "desviación".
+   */
+  async agregarIndicador(nombre: string): Promise<unknown> {
+    const consulta = JSON.stringify(nombre);
+    return this.evaluar(`(async function(){
+      function delay(ms){return new Promise(function(r){setTimeout(r,ms);});}
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var dlgSel='[data-name="indicators-dialog"]';
+      var before=chart.getAllStudies().map(function(s){return s.id;});
+      if(!document.querySelector(dlgSel)){
+        var boton=document.querySelector('[data-name="open-indicators-dialog"]');
+        if(!boton) return {success:false,error:'No encontré el botón de indicadores en TradingView.'};
+        boton.click();
+      }
+      var abierto=false;
+      for(var i=0;i<20;i++){ await delay(200); if(document.querySelector(dlgSel+' input')){abierto=true;break;} }
+      if(!abierto) return {success:false,error:'El diálogo de indicadores no abrió a tiempo.'};
+      var input=document.querySelector(dlgSel+' input');
+      var setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+      setter.call(input, ${consulta});
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      await delay(1200);
+      var dlg=document.querySelector(dlgSel);
+      var scroll=dlg.querySelector('[class*="scroll"]')||dlg;
+      var filas=scroll.querySelectorAll('[class*="container"]');
+      var want=${consulta}.toLowerCase();
+      var seccion=null, exacto=null, contiene=null;
+      for(var fi=0;fi<filas.length;fi++){
+        var f=filas[fi];
+        var h3=f.querySelector('h3');
+        if(h3 && h3.parentElement===f){ seccion=(h3.textContent||'').trim().toLowerCase(); continue; }
+        var tituloEl=f.querySelector('[class*="title"]');
+        if(!tituloEl) continue;
+        var titulo=(tituloEl.textContent||'').trim();
+        var tl=titulo.toLowerCase();
+        if(tl===want && !exacto) exacto={fila:f,titulo:titulo};
+        if(tl.indexOf(want)!==-1 && !contiene) contiene={fila:f,titulo:titulo};
+      }
+      var elegido=exacto||contiene;
+      var cerrar=function(){ var c=dlg.querySelector('[data-name="close"]'); if(c) c.click(); };
+      if(!elegido){ cerrar(); return {success:false,error:'No encontré "'+want+'" en la búsqueda de indicadores.'}; }
+      elegido.fila.click();
+      await delay(1500);
+      cerrar();
+      var after=chart.getAllStudies().map(function(s){return {id:s.id,name:s.name||s.title||'unknown'};});
+      var beforeSet={}; for(var bi=0;bi<before.length;bi++) beforeSet[before[bi]]=true;
+      var nuevos=after.filter(function(s){return !beforeSet[s.id];});
+      var nuevo=nuevos[0];
+      if(!nuevo) return {success:false,error:'Se cerró el diálogo pero no se agregó ningún indicador nuevo.'};
+      var esquema=[];
+      try {
+        var study=chart.getStudyById(nuevo.id);
+        var valores=study.getInputValues();
+        for(var vi=0;vi<valores.length;vi++){
+          var v=valores[vi];
+          // Campos internos del script Pine, no parámetros: en 'text' viaja
+          // el código fuente completo (base64). Nunca deben ofrecerse como
+          // ajustables. Filtramos por id conocido y por strings largos como
+          // red de seguridad ante otros campos internos no previstos.
+          if (v.id==='text' || v.id==='pineId' || v.id==='pineVersion') continue;
+          if (typeof v.value==='string' && v.value.length>40) continue;
+          esquema.push({id:v.id,name:v.name,value:v.value});
+        }
+      } catch(e) {}
+      return {success:true,entity_id:nuevo.id,name:nuevo.name,inputs:esquema};
+    })()`, true);
+  }
+
+  /** Ajusta inputs de un indicador ya agregado, por su id real (ver agregarIndicador). */
+  async configurarIndicador(entityId: string, inputs: Record<string, number>): Promise<unknown> {
+    const idSeguro = JSON.stringify(entityId);
+    const bloqueados = new Set(['text', 'pineId', 'pineVersion']);
+    const entradas = Object.entries(inputs).filter(([clave]) => !bloqueados.has(clave));
+    if (entradas.length === 0) {
+      throw new Error('Ningún parámetro pedido es ajustable: son campos internos del indicador, no configuración.');
+    }
+    const overridesSeguro = JSON.stringify(Object.fromEntries(entradas));
+    return this.evaluar(`(function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var study=chart.getStudyById(${idSeguro});
+      if(!study) return {success:false,error:'No encontré el indicador ${entityId.replace(/'/g, '')}.'};
+      var actuales=study.getInputValues();
+      var overrides=${overridesSeguro};
+      var aplicados={};
+      for(var i=0;i<actuales.length;i++){
+        if(Object.prototype.hasOwnProperty.call(overrides,actuales[i].id)){
+          actuales[i].value=overrides[actuales[i].id];
+          aplicados[actuales[i].id]=overrides[actuales[i].id];
+        }
+      }
+      study.setInputValues(actuales);
+      return {success:true,entity_id:${idSeguro},aplicados:aplicados};
+    })()`);
+  }
+
   async cambiarSimbolo(simbolo: string): Promise<unknown> {
     const seguro = JSON.stringify(simbolo);
     return this.evaluar(`(async function(){

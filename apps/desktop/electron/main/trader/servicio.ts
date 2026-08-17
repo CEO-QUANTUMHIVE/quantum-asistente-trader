@@ -110,6 +110,38 @@ export class ServicioTrader {
     return tv.estadoMultiTemporalidad(normalizadas);
   }
 
+  /** Sólo TradingView Desktop: usa el diálogo real de Indicadores, no existe vía MCP ni Web. */
+  async agregarIndicador(nombre: unknown): Promise<unknown> {
+    const texto = String(nombre ?? '').trim();
+    if (!texto) throw new Error('Falta el nombre del indicador.');
+    if (texto.length > 60) throw new Error('Nombre de indicador demasiado largo.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new Error('Agregar indicadores necesita TradingView Desktop conectado.');
+    }
+    return tv.agregarIndicador(texto);
+  }
+
+  /** Ajusta parámetros de un indicador ya agregado, por el entity_id que devolvió agregarIndicador. */
+  async configurarIndicador(entityId: unknown, inputs: unknown): Promise<unknown> {
+    const id = String(entityId ?? '').trim();
+    if (!id) throw new Error('Falta el entity_id del indicador.');
+    if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs) || Object.keys(inputs).length === 0) {
+      throw new Error('Falta al menos un parámetro a ajustar.');
+    }
+    const normalizados: Record<string, number> = {};
+    for (const [clave, valor] of Object.entries(inputs as Record<string, unknown>)) {
+      const numero = Number(valor);
+      if (!Number.isFinite(numero)) throw new Error(`El valor de "${clave}" debe ser numérico.`);
+      normalizados[clave] = numero;
+    }
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new Error('Configurar indicadores necesita TradingView Desktop conectado.');
+    }
+    return tv.configurarIndicador(id, normalizados);
+  }
+
   async dibujarNivel(args: Record<string, unknown>): Promise<unknown> {
     const precio = numeroPositivo(args['precio'], 'precio')!;
     const etiqueta = String(args['etiqueta'] ?? '').trim().slice(0, 120);

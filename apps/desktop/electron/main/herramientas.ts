@@ -183,6 +183,18 @@ async function ejecutarUna(
         output = JSON.stringify(await servicios.trader.multiTemporalidad(args['temporalidades']));
         break;
       }
+      case 'trader_agregar_indicador': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.agregarIndicador(args['nombre']));
+        break;
+      }
+      case 'trader_configurar_indicador': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(
+          await servicios.trader.configurarIndicador(args['entityId'], args['inputs']),
+        );
+        break;
+      }
       case 'trader_dibujar_nivel': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(await servicios.trader.dibujarNivel(args));

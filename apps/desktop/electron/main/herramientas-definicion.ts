@@ -242,6 +242,34 @@ export const HERRAMIENTAS_LIVE = [
         },
       },
       {
+        name: 'trader_agregar_indicador',
+        description:
+          'Busca y agrega un indicador al grafico conectado (ej. "Bollinger Bands", "Relative Strength Index"). Usar el nombre completo en ingles. Devuelve entity_id y la lista real de parametros ajustables (id/valor); esos ids no tienen nombre fijo, hay que inferir por el valor actual y el orden convencional (fuente, periodo, desviacion) antes de llamar a trader_configurar_indicador. Requiere TradingView Desktop.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            nombre: { type: 'STRING', description: 'Nombre completo del indicador en ingles.' },
+          },
+          required: ['nombre'],
+        },
+      },
+      {
+        name: 'trader_configurar_indicador',
+        description:
+          'Ajusta parametros de un indicador ya agregado, usando los ids reales que devolvio trader_agregar_indicador (ej. in_1). Nunca inventar un id que no vino en esa respuesta.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            entityId: { type: 'STRING', description: 'entity_id devuelto por trader_agregar_indicador.' },
+            inputs: {
+              type: 'OBJECT',
+              description: 'Mapa id->valor numerico, con ids reales del indicador (ej. {"in_1": 7}).',
+            },
+          },
+          required: ['entityId', 'inputs'],
+        },
+      },
+      {
         name: 'trader_dibujar_nivel',
         description:
           'Dibuja un nivel en el TradingView conectado localmente. No crea ninguna orden ni requiere una URL del usuario.',

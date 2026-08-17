@@ -30,6 +30,8 @@ describe('herramientas del escritorio', () => {
       'trader_cambiar_simbolo',
       'trader_cambiar_temporalidad',
       'trader_multi_temporalidad',
+      'trader_agregar_indicador',
+      'trader_configurar_indicador',
       'trader_dibujar_nivel',
       'trader_crear_alerta',
       'trader_preparar_orden',
