@@ -35,6 +35,13 @@ componente no vive en este repo.
 
 ## AWS Bedrock
 
+`LLM_PROVEEDOR=bedrock` en el `.env` (default `groq`) hace que el motor
+`pipeline` use Claude vía Bedrock (`providers/llm_bedrock.py`) en vez de Groq
+para el LLM — el STT sigue siendo Groq y el TTS sigue siendo Fish, no
+cambian. `BEDROCK_MODEL_ID` elige el modelo (default el inference profile de
+Opus 4.5; cambiar a `us.anthropic.claude-sonnet-4-5-20250929-v1:0` si Opus
+resulta pesado en la práctica).
+
 Las credenciales de Bedrock en el `.env` del servidor son de un usuario IAM
 dedicado, `quantum-trader-bedrock`, con una única policy inline
 (`BedrockInvokeClaudeVerificados`) acotada a `bedrock:InvokeModel` /

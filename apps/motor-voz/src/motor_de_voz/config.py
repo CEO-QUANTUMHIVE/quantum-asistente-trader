@@ -87,6 +87,14 @@ class Config:
     # lo demas: pipeline usa STT + LLM + TTS por separado; gemini y openai
     # son voz a voz y no pasan por texto.
     motor: str
+    # Que LLM usa el motor "pipeline". groq es el default (Groq LLM, gratis
+    # arriba); bedrock cambia solo esta pieza por Claude via AWS Bedrock, sin
+    # tocar el STT (sigue siendo Groq) ni el TTS (sigue siendo Fish).
+    llm_proveedor: str
+    bedrock_model: str
+    aws_access_key_id: str
+    aws_secret_access_key: str
+    aws_region: str
     # Quien es el agente y como abre la conversacion.
     prompt: str
     saludo: str
@@ -126,6 +134,12 @@ def cargar(entorno: dict[str, str] | None = None) -> Config:
         faltantes.extend(
             n for n in ("GROQ_API_KEY", "FISH_API_KEY") if not (e.get(n) or "").strip()
         )
+        if (e.get("LLM_PROVEEDOR", "groq").strip().lower()) == "bedrock":
+            faltantes.extend(
+                n
+                for n in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
+                if not (e.get(n) or "").strip()
+            )
     elif motor == "gemini" and not (
         (e.get("GCP_PROJECT") or "").strip() or (e.get("GOOGLE_API_KEY") or "").strip()
     ):
@@ -175,6 +189,11 @@ def cargar(entorno: dict[str, str] | None = None) -> Config:
         vad_relleno_ms=int(e.get("VAD_RELLENO_MS", "300")),
         vad_umbral=float(e.get("VAD_UMBRAL", "0.6")),
         motor=motor,
+        llm_proveedor=e.get("LLM_PROVEEDOR", "groq").strip().lower(),
+        bedrock_model=e.get("BEDROCK_MODEL_ID", "us.anthropic.claude-opus-4-5-20251101-v1:0"),
+        aws_access_key_id=e.get("AWS_ACCESS_KEY_ID", ""),
+        aws_secret_access_key=e.get("AWS_SECRET_ACCESS_KEY", ""),
+        aws_region=e.get("AWS_DEFAULT_REGION", "us-east-1"),
         # El prompt puede venir en la variable o en un archivo. Lo segundo es
         # lo comodo cuando es largo: un .env con un prompt de treinta lineas
         # adentro es imposible de leer y de versionar.

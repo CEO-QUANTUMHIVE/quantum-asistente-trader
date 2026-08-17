@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "El motor de voz de QuantumHive: tres motores intercambiables detras de una sola interfaz"
 requires-python = ">=3.10"
 dependencies = [
-    "livekit-agents[fishaudio,google,groq,openai,silero]~=1.6",
+    "livekit-agents[aws,fishaudio,google,groq,openai,silero]~=1.6",
     "livekit-api>=1.0",
     "python-dotenv>=1.0",
 ]

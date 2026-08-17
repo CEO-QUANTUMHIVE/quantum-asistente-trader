@@ -39,6 +39,7 @@ from openai.types.realtime.realtime_audio_input_turn_detection import ServerVad
 
 from motor_de_voz.config import Config
 from motor_de_voz.providers import llm as proveedor_llm
+from motor_de_voz.providers import llm_bedrock as proveedor_llm_bedrock
 from motor_de_voz.providers import stt as proveedor_stt
 from motor_de_voz.providers import tts as proveedor_tts
 
@@ -135,10 +136,26 @@ def componentes(config: Config, voice_id_override: str = "") -> dict[str, Any]:
     return _CONSTRUCTORES[config.motor](config, voice_id_override)
 
 
+# Que LLM arma el pipeline. groq es el default: no cambia nada para quien no
+# toca LLM_PROVEEDOR. bedrock es la opcion agregada por el Bloque 1 item 3 --
+# no reemplaza a groq en el codigo, conviven.
+_LLM_PIPELINE = {
+    "groq": proveedor_llm.crear,
+    "bedrock": proveedor_llm_bedrock.crear,
+}
+
+
 def _pipeline(config: Config, voice_id_override: str = "") -> dict[str, Any]:
+    try:
+        crear_llm = _LLM_PIPELINE[config.llm_proveedor]
+    except KeyError:
+        raise MotorNoDisponible(
+            f"LLM_PROVEEDOR '{config.llm_proveedor}' desconocido. Validos: "
+            f"{', '.join(_LLM_PIPELINE)}."
+        ) from None
     return {
         "stt": proveedor_stt.crear(config),
-        "llm": proveedor_llm.crear(config),
+        "llm": crear_llm(config),
         "tts": proveedor_tts.crear(config, voice_id_override),
         # Groq Whisper no hace endpointing: sin VAD no hay deteccion de turno
         # ni interrupcion. Los defaults de silero (0.55 s de silencio, umbral
