@@ -28,12 +28,40 @@ export class TradingViewDesktop {
     }
   }
 
+  /**
+   * `chart._chartWidget.model().mainSeries().bars()` es la misma cadena de
+   * objetos que ya usa `crearAlerta()`, un nivel más adentro. Técnica
+   * verificada contra una copia local real de TradingView Desktop (mismo
+   * patrón que usan proyectos de código abierto de lectura de velas por CDP).
+   * Sin esto, `trader_estado_grafico` prometía "precio actual" y "velas" en
+   * su descripción para el modelo pero nunca los devolvía — el asistente no
+   * podía dar máximo/mínimo aunque el gráfico estuviera conectado.
+   */
   async estadoGrafico(): Promise<unknown> {
     return this.evaluar(`(function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var studies=[];
       try { studies=chart.getAllStudies().map(function(s){return {id:s.id,name:s.name||s.title||'unknown'};}); } catch(e) {}
-      return {success:true,symbol:chart.symbol(),resolution:chart.resolution(),chartType:chart.chartType(),studies:studies};
+      var precio=null;
+      try {
+        var bars=chart._chartWidget.model().mainSeries().bars();
+        if(bars && typeof bars.lastIndex==='function'){
+          var end=bars.lastIndex();
+          var start=Math.max(bars.firstIndex(), end-29);
+          var maximo=null, minimo=null, ultimo=null, apertura=null, cuenta=0;
+          for(var i=start;i<=end;i++){
+            var v=bars.valueAt(i);
+            if(!v) continue;
+            if(apertura===null) apertura=v[1];
+            if(maximo===null||v[2]>maximo) maximo=v[2];
+            if(minimo===null||v[3]<minimo) minimo=v[3];
+            ultimo=v[4];
+            cuenta++;
+          }
+          if(cuenta>0) precio={ultimo:ultimo,maximo:maximo,minimo:minimo,apertura:apertura,barras:cuenta};
+        }
+      } catch(e) {}
+      return {success:true,symbol:chart.symbol(),resolution:chart.resolution(),chartType:chart.chartType(),studies:studies,precio:precio};
     })()`);
   }
 
