@@ -72,6 +72,23 @@ nunca carga — es el error que más confunde, porque el puerto 9222 responde.
 
 No toques `icacls` sobre WindowsApps: falla y puede romper el servicing del paquete.
 
+**Un lanzamiento fresco (copia local sin perfil de usuario persistido)
+aterriza en "Nueva pestaña" vacía, sin ningún chart.** `window.TradingViewApi`
+no existe hasta que algo navega esa pestaña a un gráfico real — verificado en
+vivo el 2026-08-17 (Bloque 2). Dos consecuencias, ya corregidas:
+
+- El filtro `/tradingview/i` (sin `.com`) para detectar el target CDP correcto
+  hacía **falso positivo** contra la propia carpeta de la copia local
+  (`...\QuantumTrader\TradingViewCDP\...`), conectando a la pestaña vacía en
+  vez del gráfico y rompiendo cualquier llamada con
+  `Cannot read properties of undefined (reading '_activeChartWidgetWV')`.
+  Ahora exige `/tradingview\.com/i` en `tradingview-desktop.ts` y
+  `conexiones.ts`.
+- `ConexionesTrader.conectarTradingViewDesktop()` navega la pestaña nueva a
+  `https://www.tradingview.com/chart/` por CDP (`Page.navigate`) si después
+  de lanzar la app no aparece ningún chart — si no, "Conectar" nunca se
+  resuelve solo para quien nunca tuvo TradingView Desktop abierto antes.
+
 Al diagnosticar un problema de conexión, revisá primero
 `%APPDATA%\quantum-asistente-trader\diagnostico-tradingview.json` (y su
 `.anterior.json`, generados solos al arrancar la app — Bloque 1 item 8):

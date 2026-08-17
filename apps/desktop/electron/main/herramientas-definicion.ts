@@ -272,6 +272,26 @@ export const HERRAMIENTAS_LIVE = [
         },
       },
       {
+        name: 'trader_buscar_en_pantalla',
+        description:
+          'Lee la estructura accesible de TradingView Desktop y numera lo interactivo: diálogos abiertos, casilleros de estilo, botones sin API pública. Usar antes de trader_clickear_en_pantalla, y sólo cuando no exista una herramienta trader_* específica para la acción pedida. Requiere TradingView Desktop.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_clickear_en_pantalla',
+        description:
+          'Hace clic en un control devuelto por trader_buscar_en_pantalla. SIEMPRE mandar tambien "texto" con la etiqueta exacta que devolvio trader_buscar_en_pantalla para ese control, como respaldo si el identificador cambio. Para una accion sensible (comprar, borrar, confirmar, etc.) primero hay que pedir confirmacion al usuario y luego enviar confirmado=true. Requiere TradingView Desktop.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            control: { type: 'STRING', description: 'Identificador exacto del control, por ejemplo qh-3.' },
+            texto: { type: 'STRING', description: 'La etiqueta de ese control tal como aparecio en trader_buscar_en_pantalla.' },
+            confirmado: { type: 'BOOLEAN', description: 'Verdadero solamente si el usuario confirmo expresamente la accion sensible.' },
+          },
+          required: ['control', 'texto'],
+        },
+      },
+      {
         name: 'trader_dibujar_nivel',
         description:
           'Dibuja un nivel en el TradingView conectado localmente. No crea ninguna orden ni requiere una URL del usuario.',

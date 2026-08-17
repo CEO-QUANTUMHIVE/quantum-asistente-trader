@@ -152,6 +152,33 @@ export class ServicioTrader {
     return como(tv.configurarIndicador(id, normalizados), ErrorTradingView);
   }
 
+  /**
+   * Último recurso cuando no hay API interna: cerrar diálogos, tildar
+   * casilleros de estilo (el fill de Bollinger Bands, que TradingView
+   * documenta como no soportado vía API). Sólo TradingView Desktop.
+   */
+  async buscarEnPantalla(): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Buscar en pantalla necesita TradingView Desktop conectado.');
+    }
+    return como(tv.buscarEnPantalla(), ErrorTradingView);
+  }
+
+  async clickearEnPantalla(args: Record<string, unknown>): Promise<unknown> {
+    const control = String(args['control'] ?? '').trim();
+    if (!control) throw new ErrorValidacion('Falta el control a clickear.');
+    const textoRespaldo = typeof args['texto'] === 'string' ? args['texto'] : undefined;
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Clickear en pantalla necesita TradingView Desktop conectado.');
+    }
+    return como(
+      tv.clickearEnPantalla(control, args['confirmado'] === true, textoRespaldo),
+      ErrorTradingView,
+    );
+  }
+
   async dibujarNivel(args: Record<string, unknown>): Promise<unknown> {
     const precio = numeroPositivo(args['precio'], 'precio')!;
     const etiqueta = String(args['etiqueta'] ?? '').trim().slice(0, 120);

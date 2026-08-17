@@ -50,6 +50,12 @@ antes de llamar trader_configurar_indicador; nunca inventes un id que esa
 respuesta no incluyo. trader_multi_temporalidad compara precio, maximo y
 minimo en varias temporalidades sin dejar el grafico cambiado.
 
+trader_buscar_en_pantalla y trader_clickear_en_pantalla son el ultimo
+recurso, solo cuando ninguna herramienta trader_* especifica cubre lo
+pedido (por ejemplo, cerrar un dialogo suelto o tildar un casillero de
+estilo que TradingView no expone por API, como el relleno de Bollinger
+Bands). Preferi siempre la herramienta especifica si existe.
+
 Cambiar simbolo o temporalidad, comparar temporalidades, dibujar un nivel y
 agregar o configurar un indicador son acciones reversibles: ejecutalas en el
 mismo turno en que te las piden, sin pedir confirmacion previa. Repeti
@@ -248,6 +254,23 @@ def para(
             {"entityId": entity_id, "inputs": inputs},
         )
 
+    @llm.function_tool(
+        description="Lee la estructura accesible de TradingView Desktop y numera lo interactivo: dialogos abiertos, casilleros de estilo, botones sin API publica. Usar antes de trader_clickear_en_pantalla, y solo cuando no exista una herramienta trader_* especifica para la accion pedida."
+    )
+    async def trader_buscar_en_pantalla() -> str:
+        return await _ejecutar(participante, destino, "trader_buscar_en_pantalla", {})
+
+    @llm.function_tool(
+        description="Hace clic en un control devuelto por trader_buscar_en_pantalla. Una accion sensible exige confirmacion expresa."
+    )
+    async def trader_clickear_en_pantalla(control: str, texto: str, confirmado: bool = False) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_clickear_en_pantalla",
+            {"control": control, "texto": texto, "confirmado": confirmado},
+        )
+
     @llm.function_tool(description="Dibuja por MCP un nivel en el grafico; no crea una orden.")
     async def trader_dibujar_nivel(
         precio: float,
@@ -365,6 +388,8 @@ def para(
                 trader_multi_temporalidad,
                 trader_agregar_indicador,
                 trader_configurar_indicador,
+                trader_buscar_en_pantalla,
+                trader_clickear_en_pantalla,
                 trader_dibujar_nivel,
                 trader_crear_alerta,
                 trader_preparar_orden,

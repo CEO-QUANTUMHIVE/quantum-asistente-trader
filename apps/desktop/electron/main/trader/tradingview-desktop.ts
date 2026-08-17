@@ -1,4 +1,5 @@
 import WebSocket from 'ws';
+import { esEtiquetaSensible, indiceDeControl } from '../herramientas-definicion.js';
 
 type ObjetivoCdp = {
   type?: string;
@@ -12,11 +13,98 @@ type RespuestaCdp = {
   error?: { message?: string };
 };
 
+// --- UI genérica (trader_buscar_en_pantalla / trader_clickear_en_pantalla) -----
+//
+// Port de la técnica de árbol de accesibilidad que ya usa navegador.ts para el
+// Navegador Quantum embebido (mismo enfoque que Playwright MCP: leer el árbol
+// que también usa un lector de pantalla, no un querySelectorAll ciego a Shadow
+// DOM o componentes propios). Acá se porta -no se comparte- porque el
+// transporte es distinto: navegador.ts usa `webContents.debugger` (CDP nativo
+// de Electron sobre SU PROPIA ventana); TradingView Desktop es un proceso
+// externo, así que va por el WebSocket crudo que ya abre `enviar()`.
+//
+// Resuelve de un saque lo que no tiene API interna: cerrar diálogos, tildar
+// casilleros de estilo (el fill de Bollinger Bands, que TradingView documenta
+// explícitamente como no soportado vía API).
+
+const ROLES_INTERACTIVOS = new Set([
+  'button', 'link', 'textbox', 'searchbox', 'combobox', 'checkbox', 'radio',
+  'switch', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'option',
+  'slider', 'spinbutton',
+]);
+const MAXIMO_CONTROLES = 80;
+const MAXIMO_CANDIDATOS = 200;
+const LOTE_CONCURRENTE = 10;
+const MUNDO_AISLADO_NOMBRE = 'quantum-tradingview-aislado';
+const PATRON_SENSIBLE =
+  '\\b(comprar|pagar|purchase|buy|checkout|place order|borrar|eliminar|delete|remove|publicar|publish|enviar|send|submit|confirmar|confirm|autorizar|authorize)\\b';
+
+interface ControlPantalla {
+  id: string;
+  tipo: string;
+  etiqueta: string;
+  sensible: boolean;
+}
+
+interface ControlInternoTv {
+  tipo: string;
+  etiqueta: string;
+  sensible: boolean;
+  backendNodeId: number;
+}
+
+interface NodoAX {
+  nodeId: string;
+  ignored: boolean;
+  role?: { value?: string };
+  name?: { value?: string };
+  backendDOMNodeId?: number;
+  properties?: Array<{ name: string; value?: { value?: unknown } }>;
+}
+
+interface DetalleElementoTv {
+  tipo: string;
+  etiqueta: string;
+  sensible: boolean;
+}
+
+function esFocuseable(nodo: NodoAX): boolean {
+  return nodo.properties?.some((p) => p.name === 'focusable' && p.value?.value === true) === true;
+}
+
+const FUNCION_DETALLE = `function() {
+  const limpiar = (v, max) => String(v || '').replace(/\\s+/g, ' ').trim().slice(0, max || 180);
+  const attr = (nombre) => (this.getAttribute ? this.getAttribute(nombre) : null);
+  const etiqueta = limpiar(attr('aria-label') || this.innerText || attr('title') || attr('alt') || attr('name') || attr('value'));
+  const sensible = new RegExp('${PATRON_SENSIBLE}', 'i').test(etiqueta);
+  return {
+    tipo: (this.tagName || '').toLowerCase() + (attr('type') ? ':' + attr('type') : ''),
+    etiqueta,
+    sensible,
+  };
+}`;
+
+const FUNCION_CLIC = `function() {
+  this.scrollIntoView({ block: 'center', inline: 'center' });
+  this.focus();
+  this.click();
+  return true;
+}`;
+
 /** Control local acotado de TradingView Desktop. No lee credenciales. */
 export class TradingViewDesktop {
   private socket: WebSocket | null = null;
   private secuencia = 0;
   private readonly pendientes = new Map<number, { resolver: (valor: unknown) => void; rechazar: (error: Error) => void }>();
+  /**
+   * `qh-N` (1-based, mismo formato que `indiceDeControl`) → backendNodeId de
+   * CDP. Se rearma en cada `buscarEnPantalla`. Array propio, separado del que
+   * usa el Navegador Quantum: cada herramienta resuelve sus ids contra su
+   * propia última inspección, así que compartir el mismo formato de id no
+   * genera ambigüedad en el código (sí hay que decirle al modelo que no
+   * mezcle una herramienta con la otra — ver INSTRUCCIONES_TRADER).
+   */
+  private controlesPantalla: number[] = [];
 
   constructor(private readonly fetchImpl: typeof fetch = fetch) {}
 
@@ -293,9 +381,153 @@ export class TradingViewDesktop {
     })()`);
   }
 
+  /**
+   * Lee el árbol de accesibilidad de TradingView Desktop y numera lo
+   * interactivo: diálogos abiertos, casilleros de estilo, botones sin API
+   * pública. Usar antes de `clickearEnPantalla`, igual que
+   * `inspeccionar_pagina` antes de `hacer_click` en el Navegador Quantum.
+   */
+  async buscarEnPantalla(): Promise<{ controles: ControlPantalla[] }> {
+    await this.enviar('DOM.enable', {});
+    await this.enviar('Accessibility.enable', {});
+    const mundo = await this.mundoAislado();
+    const candidatos = await this.candidatosAX();
+
+    const encontrados: ControlInternoTv[] = [];
+    for (let inicio = 0; inicio < candidatos.length && encontrados.length < MAXIMO_CONTROLES; inicio += LOTE_CONCURRENTE) {
+      const lote = candidatos.slice(inicio, inicio + LOTE_CONCURRENTE);
+      const resueltos = await Promise.all(lote.map((nodo) => this.armarControl(nodo, mundo)));
+      for (const control of resueltos) {
+        if (control !== null) encontrados.push(control);
+        if (encontrados.length >= MAXIMO_CONTROLES) break;
+      }
+    }
+
+    this.controlesPantalla = encontrados.map((c) => c.backendNodeId);
+    return {
+      controles: encontrados.map((c, indice) => ({
+        id: `qh-${indice + 1}`,
+        tipo: c.tipo,
+        etiqueta: c.etiqueta,
+        sensible: c.sensible,
+      })),
+    };
+  }
+
+  /** Clic en un control devuelto por `buscarEnPantalla`. Acción sensible exige `confirmado`. */
+  async clickearEnPantalla(control: unknown, confirmado: boolean, textoRespaldo?: string): Promise<string> {
+    const indice = indiceDeControl(control);
+    const respaldo = (textoRespaldo ?? '').trim().slice(0, 180);
+    const mundo = await this.mundoAislado();
+
+    let backendNodeId = this.controlesPantalla[indice];
+    let porRespaldo = false;
+    let objeto = backendNodeId === undefined ? null : await this.resolverEnMundoAislado(backendNodeId, mundo);
+
+    if (objeto === null) {
+      const encontrado = await this.buscarControlPorTexto(respaldo, mundo);
+      if (encontrado === null) {
+        throw new Error('el control cambió y no encontré nada parecido; buscá en pantalla de nuevo');
+      }
+      backendNodeId = encontrado;
+      porRespaldo = true;
+      objeto = await this.resolverEnMundoAislado(backendNodeId, mundo);
+      if (objeto === null) throw new Error('el control cambió; buscá en pantalla de nuevo');
+    }
+
+    const detalle = await this.detalleDe(objeto.objectId);
+    if (detalle === null) throw new Error('el control cambió; buscá en pantalla de nuevo');
+    if ((detalle.sensible || esEtiquetaSensible(detalle.etiqueta)) && !confirmado) {
+      throw new Error(`CONFIRMACION_REQUERIDA: ${detalle.etiqueta || String(control)}`);
+    }
+
+    const resultado = await this.enviar('Runtime.callFunctionOn', {
+      objectId: objeto.objectId,
+      functionDeclaration: FUNCION_CLIC,
+      returnByValue: true,
+      userGesture: true,
+    }) as { result?: { value?: boolean } };
+    if (resultado.result?.value !== true) throw new Error('el control cambió; buscá en pantalla de nuevo');
+
+    return porRespaldo
+      ? `El identificador había cambiado; encontré "${detalle.etiqueta || respaldo}" por el texto y le hice clic.`
+      : `Hice clic en ${detalle.etiqueta || String(control)}.`;
+  }
+
   cerrar(): void {
     this.socket?.close();
     this.socket = null;
+  }
+
+  private async mundoAislado(): Promise<number> {
+    const { frameTree } = await this.enviar('Page.getFrameTree', {}) as { frameTree: { frame: { id: string } } };
+    const { executionContextId } = await this.enviar('Page.createIsolatedWorld', {
+      frameId: frameTree.frame.id,
+      worldName: MUNDO_AISLADO_NOMBRE,
+    }) as { executionContextId: number };
+    return executionContextId;
+  }
+
+  private async resolverEnMundoAislado(backendNodeId: number, mundo: number): Promise<{ objectId: string } | null> {
+    try {
+      const { object } = await this.enviar('DOM.resolveNode', {
+        backendNodeId,
+        executionContextId: mundo,
+      }) as { object: { objectId: string } };
+      return object;
+    } catch {
+      return null;
+    }
+  }
+
+  private async detalleDe(objectId: string): Promise<DetalleElementoTv | null> {
+    try {
+      const { result } = await this.enviar('Runtime.callFunctionOn', {
+        objectId,
+        functionDeclaration: FUNCION_DETALLE,
+        returnByValue: true,
+      }) as { result: { value: DetalleElementoTv } };
+      return result.value;
+    } catch {
+      return null;
+    }
+  }
+
+  private async candidatosAX(): Promise<NodoAX[]> {
+    const { nodes } = await this.enviar('Accessibility.getFullAXTree', {}) as { nodes: NodoAX[] };
+    const candidatos = nodes.filter((nodo) => {
+      if (nodo.ignored || nodo.backendDOMNodeId === undefined) return false;
+      const rol = nodo.role?.value ?? '';
+      if (ROLES_INTERACTIVOS.has(rol)) return true;
+      return rol !== 'generic' && rol !== '' && esFocuseable(nodo);
+    });
+    return candidatos.slice(0, MAXIMO_CANDIDATOS);
+  }
+
+  private async armarControl(nodo: NodoAX, mundo: number): Promise<ControlInternoTv | null> {
+    const backendNodeId = nodo.backendDOMNodeId as number;
+    try {
+      await this.enviar('DOM.getBoxModel', { backendNodeId });
+    } catch {
+      return null;
+    }
+    const objeto = await this.resolverEnMundoAislado(backendNodeId, mundo);
+    if (objeto === null) return null;
+    const detalle = await this.detalleDe(objeto.objectId);
+    if (detalle === null) return null;
+    return { tipo: detalle.tipo, etiqueta: detalle.etiqueta || nodo.name?.value || '', sensible: detalle.sensible, backendNodeId };
+  }
+
+  /** Cuando el `qh-N` quedó viejo, busca por el texto entre los mismos candidatos de accesibilidad. */
+  private async buscarControlPorTexto(respaldo: string, mundo: number): Promise<number | null> {
+    if (!respaldo) return null;
+    const candidatos = await this.candidatosAX();
+    const limpiar = (v: string | undefined) => (v ?? '').replace(/\s+/g, ' ').trim();
+    const exacto = candidatos.find((n) => limpiar(n.name?.value) === respaldo);
+    const parcial = exacto ?? candidatos.find((n) => limpiar(n.name?.value).includes(respaldo));
+    if (parcial?.backendDOMNodeId === undefined) return null;
+    const objeto = await this.resolverEnMundoAislado(parcial.backendDOMNodeId, mundo);
+    return objeto === null ? null : parcial.backendDOMNodeId;
   }
 
   private async objetivo(): Promise<ObjetivoCdp | null> {
@@ -304,8 +536,12 @@ export class TradingViewDesktop {
     });
     if (!respuesta.ok) return null;
     const objetivos = (await respuesta.json()) as ObjetivoCdp[];
+    // OJO: "tradingview" solo (sin ".com") da falso positivo contra la copia
+    // local (carpeta "TradingViewCDP") en un lanzamiento fresco sin chart
+    // abierto -- terminaba conectando a la pestaña nueva en vez del grafico.
+    // Verificado en vivo el 2026-08-17.
     return objetivos.find((item) => item.type === 'page' && /tradingview\.com\/chart/i.test(item.url ?? ''))
-      ?? objetivos.find((item) => item.type === 'page' && /tradingview/i.test(item.url ?? ''))
+      ?? objetivos.find((item) => item.type === 'page' && /tradingview\.com/i.test(item.url ?? ''))
       ?? null;
   }
 

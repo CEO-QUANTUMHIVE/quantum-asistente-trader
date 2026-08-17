@@ -165,6 +165,16 @@ async function ejecutarUna(
         output = JSON.stringify(await servicios.trader.estadoMt5());
         break;
       }
+      case 'trader_buscar_en_pantalla': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.buscarEnPantalla());
+        break;
+      }
+      case 'trader_clickear_en_pantalla': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = String(await servicios.trader.clickearEnPantalla(args));
+        break;
+      }
       case 'trader_cambiar_simbolo': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(

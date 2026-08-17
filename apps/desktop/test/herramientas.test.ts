@@ -32,6 +32,8 @@ describe('herramientas del escritorio', () => {
       'trader_multi_temporalidad',
       'trader_agregar_indicador',
       'trader_configurar_indicador',
+      'trader_buscar_en_pantalla',
+      'trader_clickear_en_pantalla',
       'trader_dibujar_nivel',
       'trader_crear_alerta',
       'trader_preparar_orden',

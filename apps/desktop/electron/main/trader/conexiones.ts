@@ -3,12 +3,14 @@ import { existsSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import WebSocket from 'ws';
 import type { ConexionTrader, EstadoConexionesTrader } from '../../canales.js';
 import type { NavegadorQuantum } from '../navegador.js';
 import type { Mt5Local } from './mt5-local.js';
 import { ARGUMENTOS_CDP, asegurarCopiaLocal, ubicacionPaqueteTradingView } from './tradingview-copia-local.js';
 
 const ejecutarArchivo = promisify(execFile);
+const CHART_POR_DEFECTO = 'https://www.tradingview.com/chart/';
 
 type Dependencias = {
   navegador: NavegadorQuantum;
@@ -22,7 +24,59 @@ type Dependencias = {
   prepararEjecutableTradingView?: (ruta: string) => Promise<string>;
   mt5BridgeUrl?: string;
   mt5Local?: Mt5Local;
+  /** Inyectable para tests: nunca abre un WebSocket real por defecto en la suite. */
+  abrirGraficoPorDefecto?: (fetchImpl: typeof fetch) => Promise<boolean>;
 };
+
+/**
+ * Un lanzamiento fresco de TradingView Desktop (copia local sin perfil de
+ * usuario persistido) aterriza en una "Nueva pestaña" vacia, sin ningun
+ * chart -- `cdpDisponible()` nunca da true por su cuenta. Sin esto, conectar
+ * por primera vez (o despues de borrar datos locales) se queda pidiendo
+ * "cerralo y volve a intentar" en un loop que nunca se resuelve solo.
+ * Verificado en vivo el 2026-08-17.
+ */
+async function abrirGraficoPorDefectoReal(fetchImpl: typeof fetch): Promise<boolean> {
+  let objetivos: Array<{ url?: string; webSocketDebuggerUrl?: string }>;
+  try {
+    const respuesta = await fetchImpl('http://127.0.0.1:9222/json/list', { signal: AbortSignal.timeout(1500) });
+    if (!respuesta.ok) return false;
+    objetivos = (await respuesta.json()) as Array<{ url?: string; webSocketDebuggerUrl?: string }>;
+  } catch {
+    return false;
+  }
+  const nuevaPestana = objetivos.find((o) => /new-tab[/\\]index\.html/i.test(o.url ?? ''));
+  if (!nuevaPestana?.webSocketDebuggerUrl) return false;
+
+  return new Promise<boolean>((resolver) => {
+    let resuelto = false;
+    const terminar = (valor: boolean) => {
+      if (resuelto) return;
+      resuelto = true;
+      resolver(valor);
+      socket.close();
+    };
+    const socket = new WebSocket(nuevaPestana.webSocketDebuggerUrl as string);
+    const tiempoLimite = setTimeout(() => terminar(false), 4000);
+    let id = 0;
+    socket.once('open', () => {
+      socket.send(JSON.stringify({ id: ++id, method: 'Page.enable', params: {} }));
+      socket.send(JSON.stringify({
+        id: ++id,
+        method: 'Page.navigate',
+        params: { url: CHART_POR_DEFECTO },
+      }));
+    });
+    socket.on('message', (datos) => {
+      const mensaje = JSON.parse(String(datos)) as { id?: number; result?: { frameId?: string } };
+      if (mensaje.id === 2) {
+        clearTimeout(tiempoLimite);
+        terminar(Boolean(mensaje.result));
+      }
+    });
+    socket.once('error', () => { clearTimeout(tiempoLimite); terminar(false); });
+  });
+}
 
 type ObjetivoCdp = { type?: string; url?: string };
 
@@ -200,17 +254,15 @@ export class ConexionesTrader {
 
     try {
       await lanzarTradingViewConDebugPort(ejecutable, this.deps);
-      for (let intento = 0; intento < 15; intento += 1) {
-        await esperar(1000);
-        if (await this.cdpDisponible()) {
-          this.estado.tradingViewDesktop = {
-            estado: 'conectado',
-            titulo: 'TradingView Desktop',
-            detalle: 'Aplicación abierta y conectada por el canal local de Quantum.',
-          };
-          return this.actual();
-        }
+      if (await this.esperarConexion()) return this.actual();
+
+      // Sin sesion previa: aterrizo en una pestaña nueva vacia. Navego esa
+      // pestaña a un grafico por defecto y espero de nuevo antes de rendirme.
+      const abrirGrafico = this.deps.abrirGraficoPorDefecto ?? abrirGraficoPorDefectoReal;
+      if (await abrirGrafico(this.fetchImpl) && await this.esperarConexion()) {
+        return this.actual();
       }
+
       this.estado.tradingViewDesktop = {
         estado: 'requiere_accion',
         titulo: 'TradingView Desktop',
@@ -328,6 +380,22 @@ export class ConexionesTrader {
     return this.actual();
   }
 
+  /** Espera hasta 15s a que el canal local quede disponible y actualiza el estado si lo logra. */
+  private async esperarConexion(): Promise<boolean> {
+    for (let intento = 0; intento < 15; intento += 1) {
+      await esperar(1000);
+      if (await this.cdpDisponible()) {
+        this.estado.tradingViewDesktop = {
+          estado: 'conectado',
+          titulo: 'TradingView Desktop',
+          detalle: 'Aplicación abierta y conectada por el canal local de Quantum.',
+        };
+        return true;
+      }
+    }
+    return false;
+  }
+
   private async cdpDisponible(): Promise<boolean> {
     try {
       const respuesta = await this.fetchImpl('http://127.0.0.1:9222/json/list', {
@@ -335,8 +403,11 @@ export class ConexionesTrader {
       });
       if (!respuesta.ok) return false;
       const objetivos = (await respuesta.json()) as ObjetivoCdp[];
+      // "tradingview" solo (sin ".com") hace falso positivo contra la copia
+      // local ("TradingViewCDP") en un lanzamiento fresco sin chart abierto.
+      // Verificado en vivo el 2026-08-17.
       return objetivos.some(
-        (objetivo) => objetivo.type === 'page' && /tradingview/i.test(objetivo.url ?? ''),
+        (objetivo) => objetivo.type === 'page' && /tradingview\.com/i.test(objetivo.url ?? ''),
       );
     } catch {
       return false;
