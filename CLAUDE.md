@@ -92,6 +92,29 @@ posible hasta arreglarlo.
 propagalo en el mensaje final. Un mensaje genérico en una ruta de red o de proceso
 externo es un bug, no un detalle de estilo.
 
+### 5. Las herramientas del modelo se declaran en dos lados que pueden desincronizarse
+
+El modelo (via Bedrock/LiveKit) solo puede pedir lo que
+`apps/motor-voz/src/motor_de_voz/herramientas_escritorio.py` declara con
+`@llm.function_tool`. Electron solo puede ejecutar lo que
+`apps/desktop/electron/main/herramientas.ts` reconoce en su `switch`. Nada
+avisaba si un lado se actualizaba y el otro no.
+
+**Ya rompió una vez**: `trader_estado_mt5` estaba implementado en
+`herramientas.ts` (y declarado en `HERRAMIENTAS_LIVE` para el camino directo
+de Gemini) pero nunca se declaró del lado Python — el modelo jamás podía
+pedirlo por el camino LiveKit/Bedrock. Encontrado el 2026-08-17 corriendo el
+chequeo nuevo por primera vez, no por reporte de un usuario.
+
+- `apps/desktop/scripts/verificar-herramientas-motor-voz.mjs` corre al
+  inicio de cada build (igual que el chequeo del puente MT5) y **falla** con
+  el nombre exacto de la herramienta que falta de cualquiera de los dos
+  lados. No lo desactives.
+- Genera `apps/desktop/out/diagnostico/herramientas-trader.generated.json`
+  como subproducto de diagnóstico (no versionado).
+- No reescribe `@llm.function_tool` ni fuerza una única fuente JSON — es
+  deliberadamente liviano. Ver Bloque 1 item 5 del plan si eso cambia.
+
 ## MetaTrader 5: permisos
 
 `operacionPermitida` combina dos banderas distintas. Cuando da `false`, medí cuál
@@ -119,11 +142,11 @@ que no le exijas al usuario tenerlo abierto. Alcanza con que esté instalado.
 - Para bucles con `setTimeout`, usá `vi.useFakeTimers()` +
   `advanceTimersByTimeAsync`, si no el test tarda lo que tarda el bucle.
 
-**Fallos preexistentes conocidos** (no los causaste vos):
-`electron/main/live/sesion-motor-voz.test.ts` — 5 tests fallan por un mock de
-LiveKit mal construido (`FakeRoom is not a constructor`). Pendiente de arreglar.
-
-Estado esperado hoy: **43 pasan, 5 fallan**.
+Estado esperado hoy (`npm test` en `apps/desktop`): **48 pasan, 0 fallan**.
+El fallo que hubo antes en `electron/main/live/sesion-motor-voz.test.ts`
+(`FakeRoom is not a constructor`) ya no reproduce -- verificado el 2026-08-17
+corriendo la suite completa. Si vuelve a aparecer, no asumas que es el mismo
+problema de siempre: investigalo de nuevo.
 
 ## El motor de voz corre en un servidor aparte — el código sí vive en este repo
 

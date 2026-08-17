@@ -158,6 +158,12 @@ def para(
     async def trader_estado_grafico() -> str:
         return await _ejecutar(participante, destino, "trader_estado_grafico", {})
 
+    @llm.function_tool(
+        description="Consulta el puente local de MetaTrader 5 y devuelve si esta conectado, cuenta activa, servidor, moneda y si es demo. Usar antes de responder sobre MT5; nunca pedir una URL de conexion."
+    )
+    async def trader_estado_mt5() -> str:
+        return await _ejecutar(participante, destino, "trader_estado_mt5", {})
+
     @llm.function_tool(description="Cambia el simbolo visible del grafico conectado.")
     async def trader_cambiar_simbolo(simbolo: str) -> str:
         return await _ejecutar(
@@ -314,6 +320,7 @@ def para(
         tools.extend(
             [
                 trader_estado_grafico,
+                trader_estado_mt5,
                 trader_cambiar_simbolo,
                 trader_cambiar_temporalidad,
                 trader_multi_temporalidad,
