@@ -106,6 +106,14 @@ export class TradingViewDesktop {
    */
   private controlesPantalla: number[] = [];
 
+  // --- Conexion separada para la barra de tabs ------------------------------
+  // La barra vive en un target CDP distinto del grafico (app/window/index.html,
+  // ventana Electron aparte -- ver CLAUDE.md "TradingView Desktop es MSIX").
+  // Socket propio: no comparte estado con la conexion al grafico.
+  private socketTabs: WebSocket | null = null;
+  private secuenciaTabs = 0;
+  private readonly pendientesTabs = new Map<number, { resolver: (valor: unknown) => void; rechazar: (error: Error) => void }>();
+
   constructor(private readonly fetchImpl: typeof fetch = fetch) {}
 
   async disponible(): Promise<boolean> {
@@ -504,9 +512,76 @@ export class TradingViewDesktop {
       : `Hice clic en ${detalle.etiqueta || String(control)}.`;
   }
 
+  // --- Tabs -------------------------------------------------------------
+  //
+  // Cada tab en la barra es un <div id="{tabId}" class="tab ...">. Ese
+  // mismo tabId es el que trae `rendererInitialData` de la pagina de
+  // contenido de esa tab (verificado en vivo el 2026-08-17 comparando el
+  // id del div contra el query param de la pagina "Nueva pestaña"), asi
+  // que sirve para correlacionar la barra con su contenido real si hace
+  // falta mas adelante. No hay data-name acá (a diferencia de los diálogos
+  // del gráfico): es DOM común con clases propias, pero el mismo truco de
+  // clic sintético que ya funciona en buscarEnPantalla/agregarIndicador
+  // sirve igual -- no es una página hostil, es el shell propio de la app.
+
+  /** Lista las tabs abiertas: id real, título visible, y si es la activa. */
+  async listarPestanas(): Promise<{ pestanas: Array<{ id: string; titulo: string; activa: boolean }> }> {
+    const resultado = await this.evaluarTabs(`(function(){
+      var tabs=Array.from(document.querySelectorAll('.tabs-container > .tab'));
+      return tabs.map(function(t){
+        var titulo=t.querySelector('.tab-title .title, .tab-title')?.textContent||'';
+        return {id:t.id, titulo:titulo.trim(), activa:t.classList.contains('active')};
+      });
+    })()`) as Array<{ id: string; titulo: string; activa: boolean }>;
+    return { pestanas: resultado };
+  }
+
+  /** Activa una tab ya abierta por su id (ver `listarPestanas`). */
+  async cambiarPestana(id: string): Promise<unknown> {
+    return this.evaluarTabs(`(function(){
+      var tab=document.getElementById(${JSON.stringify(id)});
+      if(!tab) return {success:false,error:'No encontré esa pestaña. Volvé a listar las pestañas.'};
+      tab.click();
+      return {success:true,id:${JSON.stringify(id)}};
+    })()`);
+  }
+
+  /** Abre una tab nueva (queda en "Nueva pestaña", sin símbolo cargado). */
+  async nuevaPestana(): Promise<unknown> {
+    return this.evaluarTabs(`(function(){
+      var boton=document.querySelector('.create-new-tab-button');
+      if(!boton) return {success:false,error:'No encontré el botón de pestaña nueva.'};
+      var antes=document.querySelectorAll('.tabs-container > .tab').length;
+      boton.click();
+      return {success:true,antes:antes};
+    })()`);
+  }
+
+  /**
+   * Cierra una tab por id. El botón real (`button.close-tab-button`,
+   * accesible como "close-tab-button") sólo se monta en el DOM al hacer
+   * hover -- React lo escucha por `mouseover` (que burbujea), no por
+   * `mouseenter` directo (no burbujea, nunca llega al listener delegado).
+   * Con `mouseenter` el clic caía en el contenedor y sólo cambiaba de tab
+   * en vez de cerrarla. Verificado en vivo el 2026-08-17.
+   */
+  async cerrarPestana(id: string): Promise<unknown> {
+    return this.evaluarTabs(`(function(){
+      var tab=document.getElementById(${JSON.stringify(id)});
+      if(!tab) return {success:false,error:'No encontré esa pestaña. Volvé a listar las pestañas.'};
+      tab.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
+      var cerrar=tab.querySelector('.tab-close-button-container button');
+      if(!cerrar) return {success:false,error:'No encontré el botón de cerrar de esa pestaña.'};
+      cerrar.click();
+      return {success:true,id:${JSON.stringify(id)}};
+    })()`);
+  }
+
   cerrar(): void {
     this.socket?.close();
     this.socket = null;
+    this.socketTabs?.close();
+    this.socketTabs = null;
   }
 
   private async mundoAislado(): Promise<number> {
@@ -632,6 +707,65 @@ export class TradingViewDesktop {
     });
     socket.send(JSON.stringify({ id, method, params }));
     return promesa;
+  }
+
+  private async objetivoTabs(): Promise<ObjetivoCdp | null> {
+    const respuesta = await this.fetchImpl('http://127.0.0.1:9222/json/list', {
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!respuesta.ok) return null;
+    const objetivos = (await respuesta.json()) as ObjetivoCdp[];
+    return objetivos.find((item) => item.type === 'page' && /app[/\\]window[/\\]index\.html/i.test(item.url ?? ''))
+      ?? null;
+  }
+
+  private async conectarTabs(): Promise<WebSocket> {
+    if (this.socketTabs?.readyState === WebSocket.OPEN) return this.socketTabs;
+    const objetivo = await this.objetivoTabs();
+    if (!objetivo?.webSocketDebuggerUrl) throw new Error('TradingView Desktop no expuso la barra de pestañas.');
+    const socket = new WebSocket(objetivo.webSocketDebuggerUrl);
+    await new Promise<void>((resolver, rechazar) => {
+      const tiempo = setTimeout(() => rechazar(new Error('TradingView tardó demasiado en responder.')), 3500);
+      socket.once('open', () => { clearTimeout(tiempo); resolver(); });
+      socket.once('error', (error) => { clearTimeout(tiempo); rechazar(error); });
+    });
+    socket.on('message', (datos) => this.alMensajeTabs(String(datos)));
+    socket.on('close', () => { if (this.socketTabs === socket) this.socketTabs = null; });
+    this.socketTabs = socket;
+    await this.enviarTabs('Runtime.enable', {});
+    return socket;
+  }
+
+  private async evaluarTabs(expression: string): Promise<unknown> {
+    const respuesta = await this.enviarTabs('Runtime.evaluate', { expression, returnByValue: true });
+    const resultado = respuesta as RespuestaCdp['result'];
+    if (resultado?.exceptionDetails) {
+      throw new Error(resultado.exceptionDetails.exception?.description ?? resultado.exceptionDetails.text ?? 'TradingView rechazó la acción.');
+    }
+    return resultado?.result?.value;
+  }
+
+  private async enviarTabs(method: string, params: Record<string, unknown>): Promise<unknown> {
+    const socket = await this.conectarTabs();
+    const id = ++this.secuenciaTabs;
+    const promesa = new Promise<unknown>((resolver, rechazar) => {
+      this.pendientesTabs.set(id, { resolver, rechazar });
+      setTimeout(() => {
+        if (this.pendientesTabs.delete(id)) rechazar(new Error(`TradingView no respondió a ${method}.`));
+      }, 5000);
+    });
+    socket.send(JSON.stringify({ id, method, params }));
+    return promesa;
+  }
+
+  private alMensajeTabs(texto: string): void {
+    const mensaje = JSON.parse(texto) as RespuestaCdp;
+    if (mensaje.id === undefined) return;
+    const pendiente = this.pendientesTabs.get(mensaje.id);
+    if (!pendiente) return;
+    this.pendientesTabs.delete(mensaje.id);
+    if (mensaje.error) pendiente.rechazar(new Error(mensaje.error.message ?? 'Error CDP'));
+    else pendiente.resolver(mensaje.result);
   }
 
   private alMensaje(texto: string): void {

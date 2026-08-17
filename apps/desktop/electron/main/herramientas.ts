@@ -218,6 +218,26 @@ async function ejecutarUna(
         output = JSON.stringify(await servicios.trader.dibujarTendencia(args));
         break;
       }
+      case 'trader_listar_pestanas': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.listarPestanas());
+        break;
+      }
+      case 'trader_cambiar_pestana': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.cambiarPestana(args));
+        break;
+      }
+      case 'trader_nueva_pestana': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.nuevaPestana());
+        break;
+      }
+      case 'trader_cerrar_pestana': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.cerrarPestana(args));
+        break;
+      }
       case 'trader_crear_alerta': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(await servicios.trader.crearAlerta(args));

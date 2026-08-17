@@ -321,6 +321,34 @@ export const HERRAMIENTAS_LIVE = [
         },
       },
       {
+        name: 'trader_listar_pestanas',
+        description: 'Lista las pestañas abiertas en TradingView Desktop: id real, título visible y cuál está activa. Requiere TradingView Desktop.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_cambiar_pestana',
+        description: 'Activa una pestaña ya abierta en TradingView Desktop, por el id que devolvió trader_listar_pestanas. Requiere TradingView Desktop.',
+        parameters: {
+          type: 'OBJECT',
+          properties: { id: { type: 'STRING', description: 'Id de la pestaña, tal como aparece en trader_listar_pestanas.' } },
+          required: ['id'],
+        },
+      },
+      {
+        name: 'trader_nueva_pestana',
+        description: 'Abre una pestaña nueva en TradingView Desktop (queda vacía, sin símbolo cargado). Requiere TradingView Desktop.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_cerrar_pestana',
+        description: 'Cierra una pestaña de TradingView Desktop por el id que devolvió trader_listar_pestanas. Requiere TradingView Desktop.',
+        parameters: {
+          type: 'OBJECT',
+          properties: { id: { type: 'STRING', description: 'Id de la pestaña a cerrar.' } },
+          required: ['id'],
+        },
+      },
+      {
         name: 'trader_crear_alerta',
         description:
           'Configura una alerta en el TradingView conectado localmente. Antes debe repetir simbolo y condicion y obtener confirmacion explicita del usuario.',

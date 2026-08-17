@@ -197,6 +197,43 @@ export class ServicioTrader {
     );
   }
 
+  /** Sólo TradingView Desktop: la barra de tabs vive en su propia ventana Electron. */
+  async listarPestanas(): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Listar pestañas necesita TradingView Desktop conectado.');
+    }
+    return como(tv.listarPestanas(), ErrorTradingView);
+  }
+
+  async cambiarPestana(args: Record<string, unknown>): Promise<unknown> {
+    const id = String(args['id'] ?? '').trim();
+    if (!id) throw new ErrorValidacion('Falta el id de la pestaña.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Cambiar de pestaña necesita TradingView Desktop conectado.');
+    }
+    return como(tv.cambiarPestana(id), ErrorTradingView);
+  }
+
+  async nuevaPestana(): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Abrir una pestaña necesita TradingView Desktop conectado.');
+    }
+    return como(tv.nuevaPestana(), ErrorTradingView);
+  }
+
+  async cerrarPestana(args: Record<string, unknown>): Promise<unknown> {
+    const id = String(args['id'] ?? '').trim();
+    if (!id) throw new ErrorValidacion('Falta el id de la pestaña.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Cerrar una pestaña necesita TradingView Desktop conectado.');
+    }
+    return como(tv.cerrarPestana(id), ErrorTradingView);
+  }
+
   private static readonly PUNTOS_TENDENCIA = ['ultimo_maximo', 'ultimo_minimo', 'precio_actual'] as const;
 
   /** Sólo TradingView Desktop: lee bars.valueAt() real, no existe vía MCP ni Web. */

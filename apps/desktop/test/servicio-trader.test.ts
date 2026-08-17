@@ -14,6 +14,10 @@ function dependencias() {
     cambiarTemporalidad: vi.fn(async (resolution: string) => ({ resolution })),
     dibujarNivel: vi.fn(),
     dibujarTendencia: vi.fn(async () => ({ entity_id: 'shape-1' })),
+    listarPestanas: vi.fn(async () => ({ pestanas: [{ id: 'a', titulo: 'Nueva pestaña', activa: true }] })),
+    cambiarPestana: vi.fn(async () => ({ success: true })),
+    nuevaPestana: vi.fn(async () => ({ success: true })),
+    cerrarPestana: vi.fn(async () => ({ success: true })),
     crearAlerta: vi.fn(),
   };
   return { mcp, memoria, desktop };
@@ -153,5 +157,30 @@ describe('ServicioTrader con TradingView Desktop local', () => {
     await expect(servicio.dibujarTendencia({ desde: 'ultimo_maximo', hasta: 'ultimo_maximo', etiqueta: 'x' }))
       .rejects.toThrow(/mismo punto/i);
     expect(desktop.dibujarTendencia).not.toHaveBeenCalled();
+  });
+
+  it('lista, cambia, abre y cierra pestañas delegando en TradingView Desktop', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
+
+    await expect(servicio.listarPestanas()).resolves.toEqual({
+      pestanas: [{ id: 'a', titulo: 'Nueva pestaña', activa: true }],
+    });
+    await servicio.cambiarPestana({ id: 'a' });
+    expect(desktop.cambiarPestana).toHaveBeenCalledWith('a');
+    await servicio.nuevaPestana();
+    expect(desktop.nuevaPestana).toHaveBeenCalledOnce();
+    await servicio.cerrarPestana({ id: 'a' });
+    expect(desktop.cerrarPestana).toHaveBeenCalledWith('a');
+  });
+
+  it('rechaza cambiarPestana/cerrarPestana sin id', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
+
+    await expect(servicio.cambiarPestana({})).rejects.toThrow(/falta el id/i);
+    await expect(servicio.cerrarPestana({})).rejects.toThrow(/falta el id/i);
+    expect(desktop.cambiarPestana).not.toHaveBeenCalled();
+    expect(desktop.cerrarPestana).not.toHaveBeenCalled();
   });
 });

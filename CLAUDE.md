@@ -89,6 +89,16 @@ vivo el 2026-08-17 (Bloque 2). Dos consecuencias, ya corregidas:
   de lanzar la app no aparece ningún chart — si no, "Conectar" nunca se
   resuelve solo para quien nunca tuvo TradingView Desktop abierto antes.
 
+**La barra de tabs (Bloque 2, item 3) vive en un target CDP separado del
+gráfico** (`app/window/index.html`), con conexión propia en
+`TradingViewDesktop` (`*Tabs()`). El botón de cerrar una tab
+(`button.close-tab-button`) no existe en el DOM hasta el hover — y React lo
+escucha por `mouseover` (bubbles) vía delegación, no por `mouseenter`
+(no bubbles). Con `mouseenter` el clic caía en el contenedor vacío y sólo
+cambiaba de tab en lugar de cerrarla. Verificado en vivo el 2026-08-17: si
+un futuro "revelar en hover" no funciona, sospechá primero de
+`mouseenter` vs `mouseover`, no del selector.
+
 Al diagnosticar un problema de conexión, revisá primero
 `%APPDATA%\quantum-asistente-trader\diagnostico-tradingview.json` (y su
 `.anterior.json`, generados solos al arrancar la app — Bloque 1 item 8):

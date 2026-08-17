@@ -301,6 +301,30 @@ def para(
         )
 
     @llm.function_tool(
+        description="Lista las pestanas abiertas en TradingView Desktop: id real, titulo visible y cual esta activa."
+    )
+    async def trader_listar_pestanas() -> str:
+        return await _ejecutar(participante, destino, "trader_listar_pestanas", {})
+
+    @llm.function_tool(
+        description="Activa una pestana ya abierta en TradingView Desktop, por el id que devolvio trader_listar_pestanas."
+    )
+    async def trader_cambiar_pestana(id: str) -> str:
+        return await _ejecutar(participante, destino, "trader_cambiar_pestana", {"id": id})
+
+    @llm.function_tool(
+        description="Abre una pestana nueva en TradingView Desktop (queda vacia, sin simbolo cargado)."
+    )
+    async def trader_nueva_pestana() -> str:
+        return await _ejecutar(participante, destino, "trader_nueva_pestana", {})
+
+    @llm.function_tool(
+        description="Cierra una pestana de TradingView Desktop por el id que devolvio trader_listar_pestanas."
+    )
+    async def trader_cerrar_pestana(id: str) -> str:
+        return await _ejecutar(participante, destino, "trader_cerrar_pestana", {"id": id})
+
+    @llm.function_tool(
         description="Crea una alerta por MCP solo despues de repetir simbolo y condicion y recibir confirmacion explicita."
     )
     async def trader_crear_alerta(
@@ -408,6 +432,10 @@ def para(
                 trader_clickear_en_pantalla,
                 trader_dibujar_nivel,
                 trader_dibujar_tendencia,
+                trader_listar_pestanas,
+                trader_cambiar_pestana,
+                trader_nueva_pestana,
+                trader_cerrar_pestana,
                 trader_crear_alerta,
                 trader_preparar_orden,
                 trader_confirmar_orden,
