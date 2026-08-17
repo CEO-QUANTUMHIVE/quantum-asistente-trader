@@ -225,3 +225,7 @@ servidor, la app de escritorio no cambia.
   del MSIX, pero esa copia es para operar con el asistente, no para navegar.
 - El puente MT5 escucha sólo en `127.0.0.1` y exige un token por proceso.
   No lo expongas a la red ni le pases credenciales del broker.
+- Bedrock usa el usuario IAM `quantum-trader-bedrock` (policy
+  `BedrockInvokeClaudeVerificados`, acotada a `bedrock:InvokeModel` sobre
+  Opus 4.5 y Sonnet 4.5), nunca las credenciales root de la cuenta AWS. Para
+  rotar la access key, ver `apps/motor-voz/README.md`.

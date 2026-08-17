@@ -33,6 +33,28 @@ La señalización real de LiveKit (`wss://voz.quantumhive.com.ar`) corre en una
 VM **distinta** (`livekit-quantumhive`, servicio `livekit.service`) — ese
 componente no vive en este repo.
 
+## AWS Bedrock
+
+Las credenciales de Bedrock en el `.env` del servidor son de un usuario IAM
+dedicado, `quantum-trader-bedrock`, con una única policy inline
+(`BedrockInvokeClaudeVerificados`) acotada a `bedrock:InvokeModel` /
+`InvokeModelWithResponseStream` sobre los dos modelos ya verificados con
+invocación real (Opus 4.5, Sonnet 4.5) — nunca "todo Anthropic", y nunca las
+credenciales root de la cuenta. Para rotar o volver a generar la access key:
+
+```bash
+aws iam create-access-key --user-name quantum-trader-bedrock --output json > key.json
+gcloud compute scp key.json motor-voz-agente:/home/sergio/access-key-temp.json --zone=us-east1-b --tunnel-through-iap
+gcloud compute ssh motor-voz-agente --zone=us-east1-b --tunnel-through-iap \
+  --command="cd /home/sergio/quantum-trader-worker && .venv/bin/python actualizar-credenciales-aws.py /home/sergio/access-key-temp.json"
+rm key.json   # nunca queda en el repo ni en el historial de shell
+sudo systemctl restart quantum-trader-worker.service quantum-trader-api.service
+```
+
+`actualizar-credenciales-aws.py` solo reemplaza `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY` y `AWS_DEFAULT_REGION` en el `.env` — no toca el resto
+de las variables ni las imprime.
+
 ## Desplegar un cambio
 
 ```powershell
