@@ -33,6 +33,7 @@ import { ClienteMcpTrader } from './trader/mcp.js';
 import { ServicioTrader, type ModoTrading } from './trader/servicio.js';
 import { ConexionesTrader } from './trader/conexiones.js';
 import { TradingViewDesktop } from './trader/tradingview-desktop.js';
+import { generarDiagnosticoTradingView } from './trader/diagnostico-tradingview.js';
 import { Mt5Local } from './trader/mt5-local.js';
 
 /**
@@ -506,6 +507,11 @@ function crearBandeja(): void {
 }
 
 app.whenReady().then(() => {
+  // Instrumentacion, no bloquea el arranque: si falla, se loguea y listo.
+  void generarDiagnosticoTradingView().catch((error) => {
+    console.error('[diagnostico-tradingview]', error instanceof Error ? error.message : error);
+  });
+
   const modoConfigurado = process.env['QH_TRADING_MODE']?.trim() || __QH_TRADING_MODE__;
   const modo = (modoConfigurado === 'real' ? 'real' : 'paper') as ModoTrading;
   const usuario = process.env['QH_USUARIO']?.trim() || __QH_USUARIO__ || 'usuario';

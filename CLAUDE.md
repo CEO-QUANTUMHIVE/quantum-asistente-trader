@@ -72,6 +72,13 @@ nunca carga — es el error que más confunde, porque el puerto 9222 responde.
 
 No toques `icacls` sobre WindowsApps: falla y puede romper el servicing del paquete.
 
+Al diagnosticar un problema de conexión, revisá primero
+`%APPDATA%\quantum-asistente-trader\diagnostico-tradingview.json` (y su
+`.anterior.json`, generados solos al arrancar la app — Bloque 1 item 8):
+versión del paquete TradingView, versión de Electron/Node/Windows, puerto y
+flags del CDP. Compará los dos para ver qué cambió desde la última vez que
+funcionaba, antes de asumir que el workaround se rompió.
+
 ### 3. La app corre desde `out/`, no desde el fuente
 
 Editar TypeScript no cambia nada hasta compilar. **Ya pasó**: se depuró contra un
