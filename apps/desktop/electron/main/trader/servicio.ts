@@ -6,6 +6,7 @@ import type { TradingViewDesktop } from './tradingview-desktop.js';
 import type { Mt5Local } from './mt5-local.js';
 import type { NavegadorQuantum } from '../navegador.js';
 import { como, ErrorMt5, ErrorTradingView, ErrorValidacion } from '../errores-rpc.js';
+import type { EventosTrader } from './eventos.js';
 
 export type ModoTrading = 'paper' | 'real';
 export const LADOS_ORDEN = ['compra', 'venta'] as const;
@@ -54,7 +55,13 @@ export class ServicioTrader {
     private readonly tradingViewDesktop?: TradingViewDesktop,
     private readonly mt5Local?: Mt5Local,
     private readonly tradingViewWeb?: NavegadorQuantum,
+    private readonly eventos?: EventosTrader,
   ) {}
+
+  /** Nunca frena ni hace fallar la accion real que lo dispara. */
+  private registrarEvento(tipo: Parameters<EventosTrader['registrar']>[0], datos: Record<string, unknown> = {}): void {
+    void this.eventos?.registrar(tipo, datos).catch(() => {});
+  }
 
   async estadoGrafico(): Promise<unknown> {
     const tv = this.tradingViewDesktop;
@@ -69,6 +76,7 @@ export class ServicioTrader {
   async cambiarSimbolo(simbolo: string): Promise<unknown> {
     const normalizado = simboloTradingView(simbolo);
     if (!/^[A-Z0-9._:/!-]{1,40}$/.test(normalizado)) throw new ErrorValidacion('Símbolo inválido.');
+    this.registrarEvento('ACTIVO_CAMBIADO', { simbolo: normalizado });
     const tv = this.tradingViewDesktop;
     if (tv && await tv.disponible()) return como(tv.cambiarSimbolo(normalizado), ErrorTradingView);
     if (this.tradingViewWeb && await this.tradingViewWeb.tradingViewDisponible()) {
@@ -81,6 +89,7 @@ export class ServicioTrader {
   async cambiarTemporalidad(temporalidad: string): Promise<unknown> {
     const normalizada = temporalidad.trim().toUpperCase();
     if (!/^(\d{1,4}|[DWM])$/.test(normalizada)) throw new ErrorValidacion('Temporalidad inválida.');
+    this.registrarEvento('TIMEFRAME_CAMBIADO', { temporalidad: normalizada });
     const tv = this.tradingViewDesktop;
     if (tv && await tv.disponible()) return como(tv.cambiarTemporalidad(normalizada), ErrorTradingView);
     if (this.tradingViewWeb && await this.tradingViewWeb.tradingViewDisponible()) {
@@ -263,6 +272,13 @@ export class ServicioTrader {
       ? await como(this.mt5Local.enviarOrdenDemo(pedido), ErrorMt5)
       : await como(this.mcp.llamarHerramienta('broker_place_order', pedido), ErrorTradingView);
     this.ordenes.delete(id);
+    this.registrarEvento('OPERACION_ABIERTA', {
+      simbolo: orden.simbolo,
+      lado: orden.lado,
+      tipo: orden.tipo,
+      cantidad: orden.cantidad,
+      modo: 'paper',
+    });
     return resultado;
   }
 

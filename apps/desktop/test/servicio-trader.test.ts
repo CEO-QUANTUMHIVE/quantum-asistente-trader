@@ -99,4 +99,28 @@ describe('ServicioTrader con TradingView Desktop local', () => {
     expect(orden.vistaPrevia).toEqual({ revision: { retcode: 0 } });
     expect(mcp.llamarHerramienta).not.toHaveBeenCalled();
   });
+
+  it('registra ACTIVO_CAMBIADO y TIMEFRAME_CAMBIADO al cambiar simbolo y temporalidad', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const eventos = { registrar: vi.fn(async () => {}) };
+    const servicio = new ServicioTrader(
+      mcp as never, memoria as never, 'paper', desktop as never, undefined, undefined, eventos as never,
+    );
+
+    await servicio.cambiarSimbolo('eurusd');
+    await servicio.cambiarTemporalidad('60');
+
+    expect(eventos.registrar).toHaveBeenCalledWith('ACTIVO_CAMBIADO', { simbolo: 'EURUSD' });
+    expect(eventos.registrar).toHaveBeenCalledWith('TIMEFRAME_CAMBIADO', { temporalidad: '60' });
+  });
+
+  it('un fallo al registrar el evento no rompe la accion real', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const eventos = { registrar: vi.fn(async () => { throw new Error('disco lleno'); }) };
+    const servicio = new ServicioTrader(
+      mcp as never, memoria as never, 'paper', desktop as never, undefined, undefined, eventos as never,
+    );
+
+    await expect(servicio.cambiarSimbolo('eurusd')).resolves.toEqual({ symbol: 'EURUSD' });
+  });
 });

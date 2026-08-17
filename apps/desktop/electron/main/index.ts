@@ -29,6 +29,7 @@ import { NavegadorQuantum } from './navegador.js';
 import { crearOrbe, expandirOrbe } from './ventanas.js';
 import { InspectorWindows } from './windows-uia.js';
 import { MemoriaTrader } from './trader/memoria.js';
+import { EventosTrader } from './trader/eventos.js';
 import { ClienteMcpTrader } from './trader/mcp.js';
 import { ServicioTrader, type ModoTrading } from './trader/servicio.js';
 import { ConexionesTrader } from './trader/conexiones.js';
@@ -516,6 +517,7 @@ app.whenReady().then(() => {
   const modo = (modoConfigurado === 'real' ? 'real' : 'paper') as ModoTrading;
   const usuario = process.env['QH_USUARIO']?.trim() || __QH_USUARIO__ || 'usuario';
   const memoria = new MemoriaTrader(join(app.getPath('userData'), 'memoria-trader'), usuario);
+  const eventos = new EventosTrader(join(app.getPath('userData'), 'eventos-trader'), usuario);
   const mcp = new ClienteMcpTrader({
     url: process.env['QH_TRADER_MCP_URL']?.trim() || __QH_TRADER_MCP_URL__ || '',
     token: process.env['QH_TRADER_MCP_TOKEN']?.trim() || undefined,
@@ -524,7 +526,7 @@ app.whenReady().then(() => {
     ? join(process.resourcesPath, 'mt5-bridge', 'quantum-mt5-bridge.exe')
     : join(app.getAppPath(), '..', 'mt5-bridge', 'dist', 'quantum-mt5-bridge.exe');
   mt5Local = new Mt5Local({ ejecutable: ejecutableMt5 });
-  servicioTrader = new ServicioTrader(mcp, memoria, modo, tradingViewDesktop, mt5Local, navegador);
+  servicioTrader = new ServicioTrader(mcp, memoria, modo, tradingViewDesktop, mt5Local, navegador, eventos);
   conexionesTrader = new ConexionesTrader({ navegador, mt5Local });
 
   registrarIpc();

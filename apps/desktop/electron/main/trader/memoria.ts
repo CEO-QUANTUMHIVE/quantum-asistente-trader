@@ -13,7 +13,7 @@ export interface EntradaMemoriaTrader {
   creadaEn: string;
 }
 
-function nombreSeguro(usuario: string): string {
+export function nombreSeguro(usuario: string): string {
   const limpio = usuario.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
   return limpio.slice(0, 80) || 'usuario';
 }
