@@ -29,19 +29,44 @@ export class TradingViewDesktop {
   }
 
   /**
-   * `chart._chartWidget.model().mainSeries().bars()` es la misma cadena de
-   * objetos que ya usa `crearAlerta()`, un nivel más adentro. Técnica
-   * verificada contra una copia local real de TradingView Desktop (mismo
-   * patrón que usan proyectos de código abierto de lectura de velas por CDP).
-   * Sin esto, `trader_estado_grafico` prometía "precio actual" y "velas" en
-   * su descripción para el modelo pero nunca los devolvía — el asistente no
-   * podía dar máximo/mínimo aunque el gráfico estuviera conectado.
+   * `chart._chartWidget.model()` es la misma cadena de objetos que ya usa
+   * `crearAlerta()`, sólo un nivel más adentro. Técnica verificada en vivo
+   * contra una copia local real de TradingView Desktop (mismo patrón que
+   * usan proyectos de código abierto de lectura de datos por CDP).
+   *
+   * Sin esto, `trader_estado_grafico` prometía "velas, indicadores... y
+   * precio actual" en su propia descripción para el modelo pero nunca los
+   * devolvía: sólo id/nombre de los indicadores, sin su valor actual, y
+   * ningún dato de precio. El asistente conectaba bien al gráfico y no podía
+   * decir qué marcaba el RSI ni dar máximo/mínimo.
    */
   async estadoGrafico(): Promise<unknown> {
     return this.evaluar(`(function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var studies=[];
-      try { studies=chart.getAllStudies().map(function(s){return {id:s.id,name:s.name||s.title||'unknown'};}); } catch(e) {}
+      try {
+        var sources=chart._chartWidget.model().model().dataSources();
+        for (var si=0; si<sources.length; si++) {
+          var s=sources[si];
+          if (!s.metaInfo) continue;
+          try {
+            var meta=s.metaInfo();
+            var name=meta.description||meta.shortDescription||'';
+            if (!name) continue;
+            var valores={};
+            try {
+              var dwv=s.dataWindowView();
+              var items=dwv?dwv.items():null;
+              if (items) for (var i=0;i<items.length;i++){
+                var item=items[i];
+                if (item._value && item._value!=='∅' && item._title) valores[item._title]=item._value;
+              }
+            } catch(e) {}
+            var id=null; try { id=s.id?s.id():null; } catch(e) {}
+            if (Object.keys(valores).length>0) studies.push({id:id,name:name,valores:valores});
+          } catch(e) {}
+        }
+      } catch(e) {}
       var precio=null;
       try {
         var bars=chart._chartWidget.model().mainSeries().bars();
@@ -63,6 +88,53 @@ export class TradingViewDesktop {
       } catch(e) {}
       return {success:true,symbol:chart.symbol(),resolution:chart.resolution(),chartType:chart.chartType(),studies:studies,precio:precio};
     })()`);
+  }
+
+  /**
+   * No existe forma de leer otra temporalidad sin tocar la que el usuario
+   * tiene abierta — ni siquiera el proyecto de referencia de 78 herramientas
+   * lo resuelve, todas sus lecturas reflejan el gráfico activo. La única
+   * técnica real es cambiar, leer, y volver a la original al final: el
+   * gráfico va a cambiar de vista un instante frente al usuario.
+   */
+  async estadoMultiTemporalidad(resoluciones: string[]): Promise<unknown> {
+    const lista = JSON.stringify(resoluciones.slice(0, 5));
+    return this.evaluar(`(async function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var original=chart.resolution();
+      var resoluciones=${lista};
+      var resultados=[];
+      for (var i=0;i<resoluciones.length;i++){
+        var r=resoluciones[i];
+        try {
+          chart.setResolution(r,{});
+          await new Promise(function(res){setTimeout(res,700);});
+          var precio=null;
+          var bars=chart._chartWidget.model().mainSeries().bars();
+          if(bars && typeof bars.lastIndex==='function'){
+            var end=bars.lastIndex();
+            var start=Math.max(bars.firstIndex(), end-29);
+            var maximo=null,minimo=null,ultimo=null,apertura=null,cuenta=0;
+            for(var j=start;j<=end;j++){
+              var v=bars.valueAt(j);
+              if(!v) continue;
+              if(apertura===null) apertura=v[1];
+              if(maximo===null||v[2]>maximo) maximo=v[2];
+              if(minimo===null||v[3]<minimo) minimo=v[3];
+              ultimo=v[4];
+              cuenta++;
+            }
+            if(cuenta>0) precio={ultimo:ultimo,maximo:maximo,minimo:minimo,apertura:apertura,barras:cuenta};
+          }
+          resultados.push({resolucion:r,precio:precio});
+        } catch(e) {
+          resultados.push({resolucion:r,error:String((e&&e.message)||e)});
+        }
+      }
+      chart.setResolution(original,{});
+      await new Promise(function(res){setTimeout(res,500);});
+      return {success:true,symbol:chart.symbol(),resolucionOriginal:original,resultados:resultados};
+    })()`, true);
   }
 
   async cambiarSimbolo(simbolo: string): Promise<unknown> {

@@ -89,6 +89,27 @@ export class ServicioTrader {
     return this.mcp.llamarHerramienta('chart_set_timeframe', { timeframe: normalizada });
   }
 
+  /**
+   * Sólo TradingView Desktop: no hay forma de leer otra temporalidad sin
+   * cambiar la que el usuario tiene abierta, y eso significa manipular el
+   * gráfico activo — algo que no tiene sentido pedirle a la copia Web
+   * compartida ni al MCP externo.
+   */
+  async multiTemporalidad(temporalidades: unknown): Promise<unknown> {
+    if (!Array.isArray(temporalidades) || temporalidades.length === 0) {
+      throw new Error('Falta la lista de temporalidades a comparar.');
+    }
+    const normalizadas = temporalidades.slice(0, 5).map((t) => String(t).trim().toUpperCase());
+    for (const t of normalizadas) {
+      if (!/^(\d{1,4}|[DWM])$/.test(t)) throw new Error(`Temporalidad inválida: ${t}.`);
+    }
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new Error('Comparar temporalidades necesita TradingView Desktop conectado.');
+    }
+    return tv.estadoMultiTemporalidad(normalizadas);
+  }
+
   async dibujarNivel(args: Record<string, unknown>): Promise<unknown> {
     const precio = numeroPositivo(args['precio'], 'precio')!;
     const etiqueta = String(args['etiqueta'] ?? '').trim().slice(0, 120);

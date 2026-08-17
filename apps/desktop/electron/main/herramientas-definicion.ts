@@ -226,6 +226,22 @@ export const HERRAMIENTAS_LIVE = [
         },
       },
       {
+        name: 'trader_multi_temporalidad',
+        description:
+          'Compara precio, maximo y minimo del simbolo conectado en varias temporalidades a la vez (ej. 5, 60 y D). El grafico va a cambiar de vista brevemente y vuelve a la temporalidad original al terminar. Requiere TradingView Desktop.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            temporalidades: {
+              type: 'ARRAY',
+              items: { type: 'STRING' },
+              description: 'Hasta 5 temporalidades, por ejemplo ["5","60","D"].',
+            },
+          },
+          required: ['temporalidades'],
+        },
+      },
+      {
         name: 'trader_dibujar_nivel',
         description:
           'Dibuja un nivel en el TradingView conectado localmente. No crea ninguna orden ni requiere una URL del usuario.',

@@ -29,6 +29,7 @@ describe('herramientas del escritorio', () => {
       'trader_estado_mt5',
       'trader_cambiar_simbolo',
       'trader_cambiar_temporalidad',
+      'trader_multi_temporalidad',
       'trader_dibujar_nivel',
       'trader_crear_alerta',
       'trader_preparar_orden',
