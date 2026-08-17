@@ -125,11 +125,10 @@ LiveKit mal construido (`FakeRoom is not a constructor`). Pendiente de arreglar.
 
 Estado esperado hoy: **43 pasan, 5 fallan**.
 
-## El motor de voz vive en un servidor aparte, no en este repo
+## El motor de voz corre en un servidor aparte — el código sí vive en este repo
 
-El asistente de voz (Orbe, LiveKit) **no corre en la app de escritorio ni se
-arregla editando este repo**. Es una arquitectura de tres piezas separadas, en
-Google Cloud:
+El asistente de voz (Orbe, LiveKit) **no corre en la app de escritorio**. Es
+una arquitectura de tres piezas separadas, en Google Cloud:
 
 | Pieza | VM (zona `us-east1-b`) | Servicio | Qué hace |
 | --- | --- | --- | --- |
@@ -137,9 +136,20 @@ Google Cloud:
 | Agente de voz | `motor-voz-agente` (misma VM) | `quantum-trader-worker.service` | Se une a la sala, habla con Azure/OpenAI, genera la respuesta |
 | Señalización | `livekit-quantumhive` | `livekit.service` (**no** `livekit-server`) | El WebSocket real de la sala (`wss://voz.quantumhive.com.ar`) |
 
-La config del agente —motor, modelo, claves de Azure/OpenAI— vive **sólo** en
-`/home/sergio/quantum-trader-worker/.env` del servidor. No está en git, no está
-en `.env.example`, no se toca compilando ni empaquetando nada de este repo.
+El código que corren esos dos primeros servicios (paquete Python
+`motor_de_voz`) está versionado en [apps/motor-voz](apps/motor-voz) — dejó de
+editarse a mano por SSH. Para desplegar un cambio de código:
+`powershell -ExecutionPolicy Bypass -File apps\motor-voz\DESPLEGAR-MOTOR-VOZ.ps1`
+(sube `src/` → reinstala deps → reinicia los dos servicios → healthcheck).
+Reinicia servicios en producción — correrlo sin una sesión de voz activa.
+
+La config del agente —motor, modelo, claves de Azure/OpenAI— sigue viviendo
+**sólo** en `/home/sergio/quantum-trader-worker/.env` del servidor, aparte del
+código. No está en git, no está en `.env.example` (ver
+`apps/motor-voz/.env.example` para los nombres de variable, sin valores), y
+editarla no requiere el script de deploy — un simple
+`sudo systemctl restart quantum-trader-worker.service` alcanza tras tocar el
+`.env` a mano (ver `configurar-servidor-trader.py` en `apps/motor-voz/`).
 
 Acceso: `gcloud compute ssh <vm> --zone=us-east1-b --tunnel-through-iap`.
 **Usá siempre `--tunnel-through-iap`** — el SSH directo falla la mitad de las
@@ -194,7 +204,7 @@ directo, Gemini, lo que sea):**
    real, no sólo que el deployment "existe".
 5. Editar `/home/sergio/quantum-trader-worker/.env` en el servidor —
    `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_DEPLOYMENT`, `AZURE_OPENAI_API_KEY`
-   (mapeo en `src/motor_de_voz/config.py` del repo del worker, no en este).
+   (mapeo en [apps/motor-voz/src/motor_de_voz/config.py](apps/motor-voz/src/motor_de_voz/config.py)).
    Guardar backup antes de pisar el `.env` (`cp .env .env.bak-$(date +%s)`).
 6. `sudo systemctl restart quantum-trader-worker.service`, después confirmar
    con `journalctl` que no hay `WSServerHandshakeError` ni ningún 401.

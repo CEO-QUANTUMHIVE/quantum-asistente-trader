@@ -1,0 +1,250 @@
+"""El worker de LiveKit: cablea el motor con una sala y arranca la conversacion.
+
+Este archivo no tiene logica de negocio. Arma la sesion con los proveedores
+que corresponden al motor configurado y la enciende.
+
+QUIEN ES EL AGENTE sale de `AGENTE_PROMPT` (o del archivo que apunte
+`AGENTE_PROMPT_ARCHIVO`). Un solo prompt, un solo agente. Si tu producto
+necesita muchos agentes distintos en un mismo worker —cada uno con su
+identidad, su voz y sus datos— eso no vive aca: vive en el repo de la fabrica
+de agentes, que averigua quien atiende cada sala y le pasa el prompt ya armado.
+
+Aca el motor hace una sola cosa y la hace bien: habla.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import unicodedata
+from collections.abc import Callable
+
+from livekit import rtc
+from livekit.agents import (
+    Agent,
+    AgentServer,
+    AgentSession,
+    JobContext,
+    JobExecutorType,
+    MetricsCollectedEvent,
+    cli,
+    metrics,
+    room_io,
+    llm,
+)
+
+from motor_de_voz import herramientas_escritorio, motores
+from motor_de_voz.config import cargar
+from motor_de_voz.transformaciones import normalizar_para_voz
+
+logger = logging.getLogger("motor-de-voz")
+
+
+def pide_ver_grafico(texto: str) -> bool:
+    """Detecta un pedido explicito de vision sin dejarla encendida siempre."""
+    normalizado = "".join(
+        caracter
+        for caracter in unicodedata.normalize("NFD", texto.lower())
+        if unicodedata.category(caracter) != "Mn"
+    )
+    acciones = ("mira", "analiza", "revisa", "observa", "que ves", "ves el", "ver el")
+    objetos = ("grafico", "chart", "pantalla", "tradingview", "trading view")
+    return any(accion in normalizado for accion in acciones) and any(
+        objeto in normalizado for objeto in objetos
+    )
+
+
+class Agente(Agent):
+    """El agente que atiende la sala.
+
+    Recibe el prompt ya armado. No lo construye: quien decide que dice el
+    agente es el producto que usa este motor, no el motor.
+    """
+
+    def __init__(
+        self,
+        instructions: str,
+        saludo: str,
+        tools: list | None = None,
+        imagen_actual: Callable[[], rtc.VideoFrame | None] | None = None,
+    ) -> None:
+        super().__init__(instructions=instructions, tools=tools or [])
+        self._saludo = saludo
+        self._imagen_actual = imagen_actual
+
+    async def on_enter(self) -> None:
+        """Lo primero que dice al entrar alguien.
+
+        Es una instruccion, no un texto literal: el modelo la interpreta y
+        saluda con sus palabras. Un texto fijo suena a contestador.
+        """
+        if self._saludo.strip():
+            self.session.generate_reply(instructions=self._saludo)
+
+    async def on_user_turn_completed(
+        self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
+    ) -> None:
+        """Adjunta un solo cuadro cuando la persona pide mirar el grafico."""
+        del turn_ctx
+        texto = new_message.text_content or ""
+        if self._imagen_actual is None or not pide_ver_grafico(texto):
+            return
+        cuadro = self._imagen_actual()
+        if cuadro is None:
+            new_message.content.append(
+                "No hay una ventana compartida. Pedile a la persona que elija "
+                "TradingView y pulse Compartir."
+            )
+            return
+        new_message.content.append(
+            llm.ImageContent(
+                image=cuadro,
+                inference_width=1280,
+                inference_height=720,
+                inference_detail="high",
+            )
+        )
+
+
+# Medido en este motor: importar livekit y los plugins cuesta 440 MB, el modelo
+# VAD 16 MB mas, y cada conversacion apenas 12 MB. O sea que el costo es casi
+# todo fijo y se paga UNA vez por proceso.
+#
+# Por eso estos tres parametros no se dejan en su default:
+#
+# - num_idle_processes tiene prod_default=4, o sea cuatro procesos esperando
+#   trabajo a 470 MB cada uno: 1,9 GB parado sin atender a nadie. En una
+#   maquina chica se muere antes de la primera llamada.
+# - job_executor_type=THREAD hace que las sesiones compartan el proceso y con
+#   el los 470 MB. Con procesos, cada sesion los pagaria de nuevo.
+# - job_memory_warn_mb viene en 1000, mas que la RAM de una VM chica entera:
+#   avisa cuando ya es tarde.
+#
+# En una app de escritorio, donde hay una sola conversacion a la vez, estos
+# valores son los correctos y no hay nada que tocar.
+server = AgentServer(
+    job_executor_type=JobExecutorType.THREAD,
+    num_idle_processes=int(os.environ.get("AGENTE_PROCESOS_OCIOSOS", "0")),
+    job_memory_warn_mb=int(os.environ.get("AGENTE_AVISO_MEMORIA_MB", "600")),
+    port=int(os.environ.get("AGENTE_HTTP_PORT", "8081")),
+)
+
+
+@server.rtc_session()
+async def entrypoint(ctx: JobContext) -> None:
+    config = cargar()
+    ctx.log_context_fields = {"room": ctx.room.name, "motor": config.motor}
+
+    # Se imprime la config al arrancar cada sesion: sin esto no hay forma de
+    # saber a simple vista si el worker esta corriendo el codigo nuevo o quedo
+    # con el viejo porque no se reinicio.
+    logger.info(
+        "sesion nueva | motor=%s | voz=%s speed=%s temp=%s | voz_gemini=%s voz_openai=%s",
+        config.motor,
+        config.fish_voice_id[:12] or "(default)",
+        config.fish_speed,
+        config.fish_temperature,
+        config.gemini_voice,
+        config.openai_voice,
+    )
+
+    # Los motores de voz a voz generan el habla directamente: no pasan por
+    # texto, asi que no tiene sentido normalizarles el texto ni darles TTS.
+    extras: dict = {}
+    if config.motor == "pipeline":
+        # El TTS lee literal: sin esto pronuncia "24/7" como "24 septimo".
+        # Pedirselo al LLM no alcanza — falla, y el error sale al aire.
+        extras["tts_text_transforms"] = [
+            "filter_markdown",
+            "filter_emoji",
+            normalizar_para_voz,
+        ]
+
+    # Por que se toca la interrupcion:
+    #
+    # El default de livekit-agents es `min_words: 0`, o sea que alcanza UNA
+    # palabra para callar al agente. Y Whisper, cuando le llega ruido o el
+    # propio audio del agente colado por el microfono, no devuelve vacio:
+    # alucina una palabra suelta que suena a algo ("gracias", "subtitulos").
+    # Con el default esa palabra inventada interrumpe al agente y despues lo
+    # hace contestarle a la nada — que es el sintoma de "se escucha a si mismo
+    # y se responde solo".
+    #
+    # Pidiendo dos palabras, un fragmento alucinado ya no alcanza.
+    # `resume_false_interruption` viene prendido de fabrica: si se callo por
+    # una interrupcion que no era, retoma en vez de quedarse mudo.
+    extras["turn_handling"] = {
+        "interruption": {
+            "min_words": int(os.environ.get("AGENTE_PALABRAS_INTERRUPCION", "2")),
+            "min_duration": float(os.environ.get("AGENTE_DURACION_INTERRUPCION", "0.6")),
+        }
+    }
+
+    session: AgentSession = AgentSession(**motores.componentes(config), **extras)
+
+    @session.on("metrics_collected")
+    def _metricas(ev: MetricsCollectedEvent) -> None:
+        metrics.log_metrics(ev.metrics)
+
+    async def registrar_uso() -> None:
+        logger.info(f"Uso de la sesion: {session.usage}")
+
+    ctx.add_shutdown_callback(registrar_uso)
+
+    ultimo_cuadro: rtc.VideoFrame | None = None
+    tareas_video: set[asyncio.Task[None]] = set()
+
+    async def consumir_video(track: rtc.Track) -> None:
+        nonlocal ultimo_cuadro
+        stream = rtc.VideoStream(track, capacity=1)
+        try:
+            async for evento in stream:
+                ultimo_cuadro = evento.frame
+        finally:
+            await stream.aclose()
+
+    def al_suscribir_track(track: rtc.Track, *_args: object) -> None:
+        if track.kind != rtc.TrackKind.KIND_VIDEO:
+            return
+        tarea = asyncio.create_task(consumir_video(track))
+        tareas_video.add(tarea)
+        tarea.add_done_callback(tareas_video.discard)
+
+    ctx.room.on("track_subscribed", al_suscribir_track)
+
+    async def cerrar_video() -> None:
+        for tarea in list(tareas_video):
+            tarea.cancel()
+        if tareas_video:
+            await asyncio.gather(*tareas_video, return_exceptions=True)
+
+    ctx.add_shutdown_callback(cerrar_video)
+
+    prompt = config.prompt
+    tools = []
+    if config.herramientas_escritorio:
+        participante = await ctx.wait_for_participant()
+        prompt = f"{prompt}\n\n{herramientas_escritorio.INSTRUCCIONES}"
+        if config.herramientas_trader:
+            prompt = f"{prompt}\n\n{herramientas_escritorio.INSTRUCCIONES_TRADER}"
+        tools = herramientas_escritorio.para(
+            ctx.room.local_participant,
+            participante.identity,
+            trader=config.herramientas_trader,
+        )
+
+    await session.start(
+        agent=Agente(
+            prompt,
+            config.saludo,
+            tools,
+            imagen_actual=(lambda: ultimo_cuadro) if config.herramientas_trader else None,
+        ),
+        room=ctx.room,
+        room_options=room_io.RoomOptions(),
+    )
+
+
+if __name__ == "__main__":
+    cli.run_app(server)

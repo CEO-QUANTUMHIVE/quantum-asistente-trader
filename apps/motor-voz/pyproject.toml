@@ -1,0 +1,33 @@
+[project]
+name = "quantumhive-motor-de-voz"
+version = "1.0.0"
+description = "El motor de voz de QuantumHive: tres motores intercambiables detras de una sola interfaz"
+requires-python = ">=3.10"
+dependencies = [
+    "livekit-agents[fishaudio,google,groq,openai,silero]~=1.6",
+    "livekit-api>=1.0",
+    "python-dotenv>=1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-aiohttp>=1.1.1",
+    "pytest-asyncio>=0.24",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/motor_de_voz"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+markers = [
+    "smoke: llama APIs reales y consume creditos. No corre por defecto.",
+]
+addopts = "-m 'not smoke'"

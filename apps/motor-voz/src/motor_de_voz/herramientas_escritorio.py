@@ -1,0 +1,330 @@
+"""Puente de herramientas entre el worker y Quantum Asistente en Windows.
+
+El modelo decide que herramienta usar, pero la accion se ejecuta en Electron.
+El proceso principal de la aplicacion vuelve a validar nombres, argumentos,
+campos sensibles y confirmaciones antes de tocar el escritorio o la web.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Literal
+
+from livekit import rtc
+from livekit.agents import llm
+
+METODO_RPC = "quantum.desktop.tool"
+
+INSTRUCCIONES = """
+Estas dentro de Asistente Quantum para Windows. Podes abrir sitios, buscar en
+la web, abrir aplicaciones y carpetas permitidas, e interactuar con el
+Navegador Quantum usando las herramientas disponibles. Para hacer clic o
+escribir, inspecciona primero la pagina y usa sus identificadores reales.
+Podes leer la estructura accesible de Windows y la pagina del Navegador
+Quantum: es percepcion estructurada local, no una captura ni vision del modelo.
+No afirmes haber visto pixeles, imagenes o un grafico si una herramienta no te
+devolvio esos datos. Para compras, pagos, publicaciones, envios, borrados o
+confirmaciones, pedi confirmacion expresa antes de ejecutar la accion sensible.
+""".strip()
+
+INSTRUCCIONES_TRADER = """
+Sos la edicion Quantum Asistente Trader. Antes de analizar, consulta el estado
+real del grafico por la herramienta Trader y nunca inventes precios, velas ni
+indicadores. Nunca uses las herramientas del Navegador Quantum ni abras una
+pagina web para leer o modificar TradingView: existen las herramientas
+trader_* especificas para eso, usalas siempre.
+
+trader_agregar_indicador busca y agrega un indicador por nombre completo en
+ingles, y devuelve sus parametros reales bajo ids sin nombre fijo (in_0,
+in_1...). Inferi por el valor actual y el orden convencional cual es cual
+antes de llamar trader_configurar_indicador; nunca inventes un id que esa
+respuesta no incluyo. trader_multi_temporalidad compara precio, maximo y
+minimo en varias temporalidades sin dejar el grafico cambiado.
+
+Cambiar simbolo o temporalidad, comparar temporalidades, dibujar un nivel y
+agregar o configurar un indicador son acciones reversibles: ejecutalas en el
+mismo turno en que te las piden, sin pedir confirmacion previa. Repeti
+simbolo y condicion y esperá confirmacion expresa unicamente para crear una
+alerta o para preparar y enviar una orden.
+
+Si la persona te dice que mires, analices o revises el grafico, ese turno
+puede incluir una imagen actual de la ventana de TradingView que ella eligio;
+describi solo lo visible y contrastalo con los datos estructurados. La imagen
+no es un precio ejecutable ni reemplaza los datos de MT5. La memoria se
+escribe unicamente cuando la persona pide recordar algo o confirma
+expresamente una regla o leccion; nunca guardes credenciales. En la beta solo
+existe operacion PAPER: prepara la orden, explica la vista previa y usa la
+confirmacion separada. Nunca prometas rentabilidad, nunca operes de forma
+autonoma y nunca intentes evadir la confirmacion nativa de Windows.
+""".strip()
+
+
+async def _ejecutar(
+    participante: rtc.LocalParticipant,
+    destino: str,
+    nombre: str,
+    args: dict,
+) -> str:
+    return await participante.perform_rpc(
+        destination_identity=destino,
+        method=METODO_RPC,
+        payload=json.dumps({"nombre": nombre, "args": args}, ensure_ascii=False),
+        response_timeout=30.0,
+    )
+
+
+def para(
+    participante: rtc.LocalParticipant,
+    destino: str,
+    trader: bool = False,
+) -> list[llm.Tool]:
+    """Catalogo acotado que el modelo puede solicitarle al cliente Electron."""
+
+    @llm.function_tool(description="Abre una direccion web http o https solicitada por la persona.")
+    async def abrir_url(url: str) -> str:
+        return await _ejecutar(participante, destino, "abrir_url", {"url": url})
+
+    @llm.function_tool(description="Busca en la web el texto solicitado por la persona.")
+    async def buscar_web(consulta: str) -> str:
+        return await _ejecutar(participante, destino, "buscar_web", {"consulta": consulta})
+
+    @llm.function_tool(description="Abre una aplicacion segura de la lista permitida.")
+    async def abrir_aplicacion(
+        aplicacion: Literal[
+            "navegador", "explorador", "bloc_de_notas", "calculadora", "paint", "configuracion"
+        ],
+    ) -> str:
+        return await _ejecutar(
+            participante, destino, "abrir_aplicacion", {"aplicacion": aplicacion}
+        )
+
+    @llm.function_tool(description="Abre una carpeta personal conocida en Windows.")
+    async def abrir_carpeta(
+        carpeta: Literal["escritorio", "documentos", "descargas", "imagenes"],
+    ) -> str:
+        return await _ejecutar(participante, destino, "abrir_carpeta", {"carpeta": carpeta})
+
+    @llm.function_tool(
+        description="Lee la URL, el texto visible y los controles del Navegador Quantum. Usar antes de hacer clic o escribir."
+    )
+    async def inspeccionar_pagina() -> str:
+        return await _ejecutar(participante, destino, "inspeccionar_pagina", {})
+
+    @llm.function_tool(
+        description="Hace clic en un control devuelto por inspeccionar_pagina. Una accion sensible exige confirmacion expresa."
+    )
+    async def hacer_click(control: str, texto: str, confirmado: bool = False) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "hacer_click",
+            {"control": control, "texto": texto, "confirmado": confirmado},
+        )
+
+    @llm.function_tool(
+        description="Escribe en un campo devuelto por inspeccionar_pagina. No admite contrasenas, tarjetas ni archivos."
+    )
+    async def escribir_en_pagina(control: str, etiqueta: str, texto: str) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "escribir_en_pagina",
+            {"control": control, "etiqueta": etiqueta, "texto": texto},
+        )
+
+    @llm.function_tool(description="Desplaza la pagina abierta en el Navegador Quantum.")
+    async def desplazar_pagina(
+        direccion: Literal["arriba", "abajo", "inicio", "fin"],
+    ) -> str:
+        return await _ejecutar(
+            participante, destino, "desplazar_pagina", {"direccion": direccion}
+        )
+
+    @llm.function_tool(description="Navega hacia atras, adelante o recarga la pagina actual.")
+    async def navegar_pagina(
+        accion: Literal["atras", "adelante", "recargar"],
+    ) -> str:
+        return await _ejecutar(participante, destino, "navegar_pagina", {"accion": accion})
+
+    @llm.function_tool(
+        description="Lee localmente controles y texto accesible de Windows sin enviar capturas al modelo."
+    )
+    async def inspeccionar_windows() -> str:
+        return await _ejecutar(participante, destino, "inspeccionar_windows", {})
+
+    @llm.function_tool(
+        description="Obtiene por MCP el simbolo, temporalidad, velas, indicadores con su valor actual, dibujos y precio actual del grafico conectado."
+    )
+    async def trader_estado_grafico() -> str:
+        return await _ejecutar(participante, destino, "trader_estado_grafico", {})
+
+    @llm.function_tool(description="Cambia el simbolo visible del grafico conectado.")
+    async def trader_cambiar_simbolo(simbolo: str) -> str:
+        return await _ejecutar(
+            participante, destino, "trader_cambiar_simbolo", {"simbolo": simbolo}
+        )
+
+    @llm.function_tool(description="Cambia la temporalidad visible del grafico conectado.")
+    async def trader_cambiar_temporalidad(temporalidad: str) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_cambiar_temporalidad",
+            {"temporalidad": temporalidad},
+        )
+
+    @llm.function_tool(
+        description="Compara precio, maximo y minimo del simbolo conectado en varias temporalidades a la vez (ej. 5, 60 y D). El grafico cambia de vista brevemente y vuelve a la temporalidad original al terminar."
+    )
+    async def trader_multi_temporalidad(temporalidades: list[str]) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_multi_temporalidad",
+            {"temporalidades": temporalidades},
+        )
+
+    @llm.function_tool(
+        description="Busca y agrega un indicador al grafico por nombre completo en ingles (ej. 'Bollinger Bands', 'Relative Strength Index'). Devuelve entity_id y los parametros reales ajustables (ids sin nombre fijo, ver instrucciones)."
+    )
+    async def trader_agregar_indicador(nombre: str) -> str:
+        return await _ejecutar(
+            participante, destino, "trader_agregar_indicador", {"nombre": nombre}
+        )
+
+    @llm.function_tool(
+        description="Ajusta parametros de un indicador ya agregado, usando los ids reales (ej. in_1) que devolvio trader_agregar_indicador. Nunca inventar un id que esa respuesta no incluyo."
+    )
+    async def trader_configurar_indicador(entity_id: str, inputs: dict[str, float]) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_configurar_indicador",
+            {"entityId": entity_id, "inputs": inputs},
+        )
+
+    @llm.function_tool(description="Dibuja por MCP un nivel en el grafico; no crea una orden.")
+    async def trader_dibujar_nivel(
+        precio: float,
+        etiqueta: str,
+        color: str = "amarillo",
+    ) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_dibujar_nivel",
+            {"precio": precio, "etiqueta": etiqueta, "color": color},
+        )
+
+    @llm.function_tool(
+        description="Crea una alerta por MCP solo despues de repetir simbolo y condicion y recibir confirmacion explicita."
+    )
+    async def trader_crear_alerta(
+        simbolo: str,
+        condicion: str,
+        mensaje: str = "",
+        confirmado: bool = False,
+    ) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_crear_alerta",
+            {
+                "simbolo": simbolo,
+                "condicion": condicion,
+                "mensaje": mensaje,
+                "confirmado": confirmado,
+            },
+        )
+
+    @llm.function_tool(
+        description="Prepara y valida una orden PAPER sin enviarla. La vista previa debe explicarse antes de confirmar."
+    )
+    async def trader_preparar_orden(
+        simbolo: str,
+        lado: Literal["compra", "venta"],
+        tipo: Literal["mercado", "limite", "stop"],
+        cantidad: float,
+        precio: float | None = None,
+        stop_loss: float | None = None,
+        take_profit: float | None = None,
+    ) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_preparar_orden",
+            {
+                "simbolo": simbolo,
+                "lado": lado,
+                "tipo": tipo,
+                "cantidad": cantidad,
+                "precio": precio,
+                "stopLoss": stop_loss,
+                "takeProfit": take_profit,
+            },
+        )
+
+    @llm.function_tool(
+        description="Abre la confirmacion nativa y envia solamente una orden PAPER ya preparada. Dinero real esta bloqueado."
+    )
+    async def trader_confirmar_orden(id: str) -> str:
+        return await _ejecutar(participante, destino, "trader_confirmar_orden", {"id": id})
+
+    @llm.function_tool(description="Busca reglas, preferencias, lecciones y diario en la memoria local del usuario.")
+    async def trader_consultar_memoria(consulta: str = "", limite: int = 12) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_consultar_memoria",
+            {"consulta": consulta, "limite": limite},
+        )
+
+    @llm.function_tool(
+        description="Guarda memoria local solo por pedido o confirmacion expresa; nunca guarda secretos."
+    )
+    async def trader_recordar(
+        categoria: Literal["estrategia", "preferencia", "leccion", "diario"],
+        contenido: str,
+        etiquetas: list[str] | None = None,
+    ) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_recordar",
+            {
+                "categoria": categoria,
+                "contenido": contenido,
+                "etiquetas": etiquetas or [],
+            },
+        )
+
+    tools = [
+        abrir_url,
+        buscar_web,
+        abrir_aplicacion,
+        abrir_carpeta,
+        inspeccionar_pagina,
+        hacer_click,
+        escribir_en_pagina,
+        desplazar_pagina,
+        navegar_pagina,
+        inspeccionar_windows,
+    ]
+    if trader:
+        tools.extend(
+            [
+                trader_estado_grafico,
+                trader_cambiar_simbolo,
+                trader_cambiar_temporalidad,
+                trader_multi_temporalidad,
+                trader_agregar_indicador,
+                trader_configurar_indicador,
+                trader_dibujar_nivel,
+                trader_crear_alerta,
+                trader_preparar_orden,
+                trader_confirmar_orden,
+                trader_consultar_memoria,
+                trader_recordar,
+            ]
+        )
+    return tools
