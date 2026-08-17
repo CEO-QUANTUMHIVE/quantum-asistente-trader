@@ -285,6 +285,22 @@ def para(
         )
 
     @llm.function_tool(
+        description="Traza una linea de tendencia real (dos puntos, con pendiente) entre el ultimo maximo, el ultimo minimo o el precio actual de las ultimas 30 velas. Nunca inventa fechas: lee los puntos reales del grafico."
+    )
+    async def trader_dibujar_tendencia(
+        desde: Literal["ultimo_maximo", "ultimo_minimo", "precio_actual"],
+        hasta: Literal["ultimo_maximo", "ultimo_minimo", "precio_actual"],
+        etiqueta: str,
+        color: str = "amarillo",
+    ) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_dibujar_tendencia",
+            {"desde": desde, "hasta": hasta, "etiqueta": etiqueta, "color": color},
+        )
+
+    @llm.function_tool(
         description="Crea una alerta por MCP solo despues de repetir simbolo y condicion y recibir confirmacion explicita."
     )
     async def trader_crear_alerta(
@@ -391,6 +407,7 @@ def para(
                 trader_buscar_en_pantalla,
                 trader_clickear_en_pantalla,
                 trader_dibujar_nivel,
+                trader_dibujar_tendencia,
                 trader_crear_alerta,
                 trader_preparar_orden,
                 trader_confirmar_orden,

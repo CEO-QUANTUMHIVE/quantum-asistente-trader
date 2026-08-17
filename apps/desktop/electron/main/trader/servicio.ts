@@ -197,6 +197,37 @@ export class ServicioTrader {
     );
   }
 
+  private static readonly PUNTOS_TENDENCIA = ['ultimo_maximo', 'ultimo_minimo', 'precio_actual'] as const;
+
+  /** Sólo TradingView Desktop: lee bars.valueAt() real, no existe vía MCP ni Web. */
+  async dibujarTendencia(args: Record<string, unknown>): Promise<unknown> {
+    const puntos = ServicioTrader.PUNTOS_TENDENCIA;
+    const desde = args['desde'];
+    const hasta = args['hasta'];
+    if (!puntos.includes(desde as (typeof puntos)[number])) {
+      throw new ErrorValidacion(`"desde" invalido. Validos: ${puntos.join(', ')}.`);
+    }
+    if (!puntos.includes(hasta as (typeof puntos)[number])) {
+      throw new ErrorValidacion(`"hasta" invalido. Validos: ${puntos.join(', ')}.`);
+    }
+    if (desde === hasta) throw new ErrorValidacion('"desde" y "hasta" no pueden ser el mismo punto.');
+    const etiqueta = String(args['etiqueta'] ?? '').trim().slice(0, 120);
+    const color = String(args['color'] ?? 'amarillo').trim().slice(0, 30);
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Dibujar una tendencia necesita TradingView Desktop conectado.');
+    }
+    return como(
+      tv.dibujarTendencia(
+        desde as 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
+        hasta as 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
+        etiqueta,
+        color,
+      ),
+      ErrorTradingView,
+    );
+  }
+
   async crearAlerta(args: Record<string, unknown>): Promise<unknown> {
     if (args['confirmado'] !== true) {
       throw new ErrorValidacion('La alerta requiere confirmacion expresa del usuario.');

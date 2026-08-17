@@ -13,6 +13,7 @@ function dependencias() {
     cambiarSimbolo: vi.fn(async (symbol: string) => ({ symbol })),
     cambiarTemporalidad: vi.fn(async (resolution: string) => ({ resolution })),
     dibujarNivel: vi.fn(),
+    dibujarTendencia: vi.fn(async () => ({ entity_id: 'shape-1' })),
     crearAlerta: vi.fn(),
   };
   return { mcp, memoria, desktop };
@@ -122,5 +123,35 @@ describe('ServicioTrader con TradingView Desktop local', () => {
     );
 
     await expect(servicio.cambiarSimbolo('eurusd')).resolves.toEqual({ symbol: 'EURUSD' });
+  });
+
+  it('dibuja una tendencia valida delegando en TradingView Desktop', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
+
+    const resultado = await servicio.dibujarTendencia({
+      desde: 'ultimo_maximo', hasta: 'precio_actual', etiqueta: 'bajista',
+    });
+
+    expect(desktop.dibujarTendencia).toHaveBeenCalledWith('ultimo_maximo', 'precio_actual', 'bajista', 'amarillo');
+    expect(resultado).toEqual({ entity_id: 'shape-1' });
+  });
+
+  it('rechaza un punto invalido en dibujarTendencia', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
+
+    await expect(servicio.dibujarTendencia({ desde: 'ayer', hasta: 'precio_actual', etiqueta: 'x' }))
+      .rejects.toThrow(/desde.*invalido/i);
+    expect(desktop.dibujarTendencia).not.toHaveBeenCalled();
+  });
+
+  it('rechaza dibujarTendencia si desde y hasta son el mismo punto', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
+
+    await expect(servicio.dibujarTendencia({ desde: 'ultimo_maximo', hasta: 'ultimo_maximo', etiqueta: 'x' }))
+      .rejects.toThrow(/mismo punto/i);
+    expect(desktop.dibujarTendencia).not.toHaveBeenCalled();
   });
 });

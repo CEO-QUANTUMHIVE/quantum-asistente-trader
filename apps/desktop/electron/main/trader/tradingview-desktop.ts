@@ -368,6 +368,56 @@ export class TradingViewDesktop {
     })()`, true);
   }
 
+  /**
+   * `createMultipointShape` con dos puntos reales -- no `horizontal_line`
+   * fijo. "El último máximo/mínimo" se resuelve leyendo `bars.valueAt()`
+   * sobre las últimas 30 velas, el mismo mecanismo que ya usa
+   * `estadoGrafico()`: nunca se inventa un timestamp, se lee el real de la
+   * vela donde ocurrió ese extremo.
+   */
+  async dibujarTendencia(
+    desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
+    hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
+    etiqueta: string,
+    color: string,
+  ): Promise<unknown> {
+    const colores: Record<string, string> = {
+      amarillo: '#d9ae35', rojo: '#e05252', verde: '#4f9d69', azul: '#4d8bd6', blanco: '#eeeeee',
+    };
+    const overrides = JSON.stringify({ linecolor: colores[color.toLowerCase()] ?? colores.amarillo, linewidth: 2 });
+    return this.evaluar(`(async function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var bars=chart._chartWidget.model().mainSeries().bars();
+      if(!bars || typeof bars.lastIndex!=='function') return {success:false,error:'No pude leer las velas del gráfico.'};
+      var end=bars.lastIndex();
+      var start=Math.max(bars.firstIndex(), end-29);
+      var maxTime=null,maxPrice=null,minTime=null,minPrice=null,actualTime=null,actualPrice=null;
+      for(var i=start;i<=end;i++){
+        var v=bars.valueAt(i);
+        if(!v) continue;
+        if(maxPrice===null||v[2]>maxPrice){maxPrice=v[2];maxTime=v[0];}
+        if(minPrice===null||v[3]<minPrice){minPrice=v[3];minTime=v[0];}
+        actualTime=v[0];actualPrice=v[4];
+      }
+      if(maxPrice===null) return {success:false,error:'No hay velas suficientes para resolver los puntos.'};
+      function resolver(tipo){
+        if(tipo==='ultimo_maximo') return {time:maxTime,price:maxPrice};
+        if(tipo==='ultimo_minimo') return {time:minTime,price:minPrice};
+        return {time:actualTime,price:actualPrice};
+      }
+      var puntoDesde=resolver(${JSON.stringify(desde)});
+      var puntoHasta=resolver(${JSON.stringify(hasta)});
+      var before=chart.getAllShapes().map(function(s){return s.id;});
+      await chart.createMultipointShape(
+        [puntoDesde,puntoHasta],
+        {shape:'trend_line',text:${JSON.stringify(etiqueta)},overrides:${overrides}}
+      );
+      var after=chart.getAllShapes();
+      var nuevo=after.find(function(s){return before.indexOf(s.id)===-1;});
+      return {success:true,shape:'trend_line',desde:puntoDesde,hasta:puntoHasta,entity_id:nuevo?nuevo.id:null};
+    })()`, true);
+  }
+
   async crearAlerta(condicion: string, precio: number, mensaje: string): Promise<unknown> {
     const tipo = /menor|debajo|</i.test(condicion) ? 'less' : /mayor|encima|>/i.test(condicion) ? 'greater' : 'cross';
     return this.evaluar(`(function(){

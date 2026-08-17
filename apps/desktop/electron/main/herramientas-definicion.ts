@@ -306,6 +306,21 @@ export const HERRAMIENTAS_LIVE = [
         },
       },
       {
+        name: 'trader_dibujar_tendencia',
+        description:
+          'Traza una linea de tendencia real (dos puntos, con pendiente) entre el ultimo maximo, el ultimo minimo o el precio actual de las ultimas 30 velas. Nunca inventa fechas: lee los puntos reales del grafico. Requiere TradingView Desktop.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            desde: { type: 'STRING', enum: ['ultimo_maximo', 'ultimo_minimo', 'precio_actual'], description: 'Punto de inicio de la linea.' },
+            hasta: { type: 'STRING', enum: ['ultimo_maximo', 'ultimo_minimo', 'precio_actual'], description: 'Punto final de la linea.' },
+            etiqueta: { type: 'STRING', description: 'Nombre visible de la linea.' },
+            color: { type: 'STRING', description: 'Color solicitado; por defecto amarillo.' },
+          },
+          required: ['desde', 'hasta', 'etiqueta'],
+        },
+      },
+      {
         name: 'trader_crear_alerta',
         description:
           'Configura una alerta en el TradingView conectado localmente. Antes debe repetir simbolo y condicion y obtener confirmacion explicita del usuario.',

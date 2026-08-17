@@ -35,6 +35,7 @@ describe('herramientas del escritorio', () => {
       'trader_buscar_en_pantalla',
       'trader_clickear_en_pantalla',
       'trader_dibujar_nivel',
+      'trader_dibujar_tendencia',
       'trader_crear_alerta',
       'trader_preparar_orden',
       'trader_confirmar_orden',
