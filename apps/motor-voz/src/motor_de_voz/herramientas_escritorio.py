@@ -56,6 +56,11 @@ pedido (por ejemplo, cerrar un dialogo suelto o tildar un casillero de
 estilo que TradingView no expone por API, como el relleno de Bollinger
 Bands). Preferi siempre la herramienta especifica si existe.
 
+trader_cambiar_layout cambia la cantidad de paneles visibles (1, 2, 3,
+4). Sirve para preparar un workspace de analisis multi-panel. Valores
+validos: 1, 2, 3, 4; opcionalmente con sufijo h (horizontal) o v
+(vertical), ej. 2v = dos paneles verticales.
+
 Cambiar simbolo o temporalidad, comparar temporalidades, dibujar un nivel y
 agregar o configurar un indicador son acciones reversibles: ejecutalas en el
 mismo turno en que te las piden, sin pedir confirmacion previa. Repeti
@@ -325,6 +330,14 @@ def para(
         return await _ejecutar(participante, destino, "trader_cerrar_pestana", {"id": id})
 
     @llm.function_tool(
+        description="Cambia el layout de paneles de TradingView Desktop. Valores: 1, 2, 3, 4 (opcionalmente con h/v, ej. 2v). Utile para preparar un workspace multi-panel."
+    )
+    async def trader_cambiar_layout(layout: str) -> str:
+        return await _ejecutar(
+            participante, destino, "trader_cambiar_layout", {"layout": layout}
+        )
+
+    @llm.function_tool(
         description="Crea una alerta por MCP solo despues de repetir simbolo y condicion y recibir confirmacion explicita."
     )
     async def trader_crear_alerta(
@@ -436,6 +449,7 @@ def para(
                 trader_cambiar_pestana,
                 trader_nueva_pestana,
                 trader_cerrar_pestana,
+                trader_cambiar_layout,
                 trader_crear_alerta,
                 trader_preparar_orden,
                 trader_confirmar_orden,

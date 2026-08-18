@@ -238,6 +238,11 @@ async function ejecutarUna(
         output = JSON.stringify(await servicios.trader.cerrarPestana(args));
         break;
       }
+      case 'trader_cambiar_layout': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.cambiarLayout(args['layout']));
+        break;
+      }
       case 'trader_crear_alerta': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(await servicios.trader.crearAlerta(args));

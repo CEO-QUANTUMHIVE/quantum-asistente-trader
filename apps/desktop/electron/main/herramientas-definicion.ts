@@ -349,6 +349,21 @@ export const HERRAMIENTAS_LIVE = [
         },
       },
       {
+        name: 'trader_cambiar_layout',
+        description:
+          'Cambia el layout de paneles del workspace de TradingView Desktop. Valores: 1 (un gráfico), 2 (dos paneles), 3 (tres paneles), 4 (cuadrícula 2×2). Opcionalmente agregar sufijo h (horizontal) o v (vertical), ej. 2v = dos paneles verticales. Útil para preparar un workspace de análisis multi-panel.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            layout: {
+              type: 'STRING',
+              description: 'Layout deseado: 1, 2, 3, 4 (opcionalmente con h/v, ej. 2v, 3h).',
+            },
+          },
+          required: ['layout'],
+        },
+      },
+      {
         name: 'trader_crear_alerta',
         description:
           'Configura una alerta en el TradingView conectado localmente. Antes debe repetir simbolo y condicion y obtener confirmacion explicita del usuario.',

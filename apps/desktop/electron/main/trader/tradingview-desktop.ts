@@ -426,6 +426,31 @@ export class TradingViewDesktop {
     })()`, true);
   }
 
+  /**
+   * Cambia el layout de paneles del workspace activo.
+   * Usa `_chartWidgetCollection.setLayout()` — API interna limpia, mucho
+   * valor por poco código. Base del "workspace automático" (Bloque 4).
+   *
+   * Valores válidos verificados en vivo:
+   *   '1' = un solo gráfico
+   *   '2' = dos paneles (izq/der o arriba/abajo)
+   *   '3' = tres paneles
+   *   '4' = cuadrícula 2×2
+   *
+   * La API acepta strings como '1h' (1 horizontal), '2v' (2 verticales),
+   * '3h' (3 horizontales), etc. — se pasa el valor tal cual al modelo
+   * para que pueda especificar orientación si quiere.
+   */
+  async cambiarLayout(layout: string): Promise<unknown> {
+    const seguro = JSON.stringify(layout);
+    return this.evaluar(`(function(){
+      var col=window.TradingViewApi._chartWidgetCollection;
+      if(!col||typeof col.setLayout!=='function') return {success:false,error:'No pude acceder a la colección de layouts de TradingView.'};
+      col.setLayout(${seguro});
+      return {success:true,layout:${seguro}};
+    })()`);
+  }
+
   async crearAlerta(condicion: string, precio: number, mensaje: string): Promise<unknown> {
     const tipo = /menor|debajo|</i.test(condicion) ? 'less' : /mayor|encima|>/i.test(condicion) ? 'greater' : 'cross';
     return this.evaluar(`(function(){

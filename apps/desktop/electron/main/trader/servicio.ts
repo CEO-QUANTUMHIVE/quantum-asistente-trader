@@ -265,6 +265,18 @@ export class ServicioTrader {
     );
   }
 
+  /** Sólo TradingView Desktop: usa _chartWidgetCollection.setLayout(). */
+  async cambiarLayout(layout: unknown): Promise<unknown> {
+    const texto = String(layout ?? '').trim();
+    if (!texto) throw new ErrorValidacion('Falta el layout.');
+    if (!/^[1-8][hv]?$/.test(texto)) throw new ErrorValidacion(`Layout inválido: "${texto}". Valores válidos: 1, 2, 3, 4 (opcionalmente con h/v, ej. 2v).`);
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Cambiar layout necesita TradingView Desktop conectado.');
+    }
+    return como(tv.cambiarLayout(texto), ErrorTradingView);
+  }
+
   async crearAlerta(args: Record<string, unknown>): Promise<unknown> {
     if (args['confirmado'] !== true) {
       throw new ErrorValidacion('La alerta requiere confirmacion expresa del usuario.');
