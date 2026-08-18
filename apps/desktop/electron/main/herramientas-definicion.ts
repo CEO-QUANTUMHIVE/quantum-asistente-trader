@@ -400,6 +400,12 @@ export const HERRAMIENTAS_LIVE = [
         },
       },
       {
+        name: 'trader_leer_watchlist',
+        description:
+          'Lee los símbolos visibles en el panel de Watchlist de TradingView Desktop. El panel debe estar abierto. Devuelve la lista de símbolos detectados. Útil para escanear activos o verificar qué hay en la watchlist actual.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
         name: 'trader_crear_alerta',
         description:
           'Configura una alerta en el TradingView conectado localmente. Antes debe repetir simbolo y condicion y obtener confirmacion explicita del usuario.',

@@ -299,6 +299,15 @@ export class ServicioTrader {
     return como(tv.cambiarLayout(texto), ErrorTradingView);
   }
 
+  /** Lee los símbolos del panel de Watchlist. Sólo TradingView Desktop. */
+  async leerWatchlist(): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Leer watchlist necesita TradingView Desktop conectado.');
+    }
+    return como(tv.leerWatchlist(), ErrorTradingView);
+  }
+
   async crearAlerta(args: Record<string, unknown>): Promise<unknown> {
     if (args['confirmado'] !== true) {
       throw new ErrorValidacion('La alerta requiere confirmacion expresa del usuario.');

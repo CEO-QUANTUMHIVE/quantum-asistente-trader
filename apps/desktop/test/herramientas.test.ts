@@ -44,6 +44,7 @@ describe('herramientas del escritorio', () => {
       'trader_nueva_pestana',
       'trader_cerrar_pestana',
       'trader_cambiar_layout',
+      'trader_leer_watchlist',
       'trader_crear_alerta',
       'trader_preparar_orden',
       'trader_confirmar_orden',

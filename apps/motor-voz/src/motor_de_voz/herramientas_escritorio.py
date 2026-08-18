@@ -64,6 +64,11 @@ trader_cambiar_layout cambia la cantidad de paneles visibles (1, 2, 3,
 validos: 1, 2, 3, 4; opcionalmente con sufijo h (horizontal) o v
 (vertical), ej. 2v = dos paneles verticales.
 
+trader_leer_watchlist lee los simbolos visibles en el panel de Watchlist.
+El panel debe estar abierto en la UI. Para listar o borrar alertas
+existentes, usa trader_buscar_en_pantalla y trader_clickear_en_pantalla
+sobre el panel de alertas (la API interna de alertas no esta expuesta).
+
 Cambiar simbolo o temporalidad, comparar temporalidades, dibujar un nivel y
 agregar o configurar un indicador son acciones reversibles: ejecutalas en el
 mismo turno en que te las piden, sin pedir confirmacion previa. Repeti
@@ -365,6 +370,12 @@ def para(
         )
 
     @llm.function_tool(
+        description="Lee los simbolos visibles en el panel de Watchlist de TradingView Desktop. El panel debe estar abierto."
+    )
+    async def trader_leer_watchlist() -> str:
+        return await _ejecutar(participante, destino, "trader_leer_watchlist", {})
+
+    @llm.function_tool(
         description="Crea una alerta por MCP solo despues de repetir simbolo y condicion y recibir confirmacion explicita."
     )
     async def trader_crear_alerta(
@@ -480,6 +491,7 @@ def para(
                 trader_nueva_pestana,
                 trader_cerrar_pestana,
                 trader_cambiar_layout,
+                trader_leer_watchlist,
                 trader_crear_alerta,
                 trader_preparar_orden,
                 trader_confirmar_orden,

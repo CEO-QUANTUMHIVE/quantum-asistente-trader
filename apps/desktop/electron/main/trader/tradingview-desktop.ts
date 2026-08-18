@@ -463,21 +463,6 @@ export class TradingViewDesktop {
     })()`, true);
   }
 
-  /**
-   * Cambia el layout de paneles del workspace activo.
-   * Usa `_chartWidgetCollection.setLayout()` — API interna limpia, mucho
-   * valor por poco código. Base del "workspace automático" (Bloque 4).
-   *
-   * Valores válidos verificados en vivo:
-   *   '1' = un solo gráfico
-   *   '2' = dos paneles (izq/der o arriba/abajo)
-   *   '3' = tres paneles
-   *   '4' = cuadrícula 2×2
-   *
-   * La API acepta strings como '1h' (1 horizontal), '2v' (2 verticales),
-   * '3h' (3 horizontales), etc. — se pasa el valor tal cual al modelo
-   * para que pueda especificar orientación si quiere.
-   */
   async cambiarLayout(layout: string): Promise<unknown> {
     const seguro = JSON.stringify(layout);
     return this.evaluar(`(function(){
@@ -486,6 +471,39 @@ export class TradingViewDesktop {
       col.setLayout(${seguro});
       return {success:true,layout:${seguro}};
     })()`);
+  }
+
+  /**
+   * Lee los símbolos visibles en el panel de Watchlist de TradingView Desktop.
+   * Usa el árbol de accesibilidad — mismo enfoque que buscarEnPantalla.
+   * El panel de watchlist debe estar abierto (visible en la UI).
+   */
+  async leerWatchlist(): Promise<unknown> {
+    await this.enviar('DOM.enable', {});
+    await this.enviar('Accessibility.enable', {});
+    const { nodes } = await this.enviar('Accessibility.getFullAXTree', {}) as { nodes: NodoAX[] };
+
+    const simbolos: string[] = [];
+    const patronSimbolo = /^[A-Z0-9._:/!-]{1,20}$/;
+
+    for (const nodo of nodes) {
+      if (nodo.ignored) continue;
+      const rol = nodo.role?.value ?? '';
+      const texto = (nodo.name?.value ?? '').trim();
+      if (!texto) continue;
+
+      if (rol === 'listitem' || rol === 'button' || rol === 'option' || rol === 'statictext') {
+        const partes = texto.split(/[\s·|]/);
+        for (const parte of partes) {
+          const limpio = parte.trim().toUpperCase();
+          if (patronSimbolo.test(limpio) && !simbolos.includes(limpio)) {
+            simbolos.push(limpio);
+          }
+        }
+      }
+    }
+
+    return { success: true, simbolos: simbolos, cantidad: simbolos.length };
   }
 
   async crearAlerta(condicion: string, precio: number, mensaje: string): Promise<unknown> {
