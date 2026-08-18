@@ -47,8 +47,11 @@ trader_agregar_indicador busca y agrega un indicador por nombre completo en
 ingles, y devuelve sus parametros reales bajo ids sin nombre fijo (in_0,
 in_1...). Inferi por el valor actual y el orden convencional cual es cual
 antes de llamar trader_configurar_indicador; nunca inventes un id que esa
-respuesta no incluyo. trader_multi_temporalidad compara precio, maximo y
-minimo en varias temporalidades sin dejar el grafico cambiado.
+respuesta no incluyo. trader_eliminar_indicador borra un indicador por su
+entity_id (accion irreversible). trader_mostrar_indicador y
+trader_ocultar_indicador permiten alternar visibilidad sin eliminar.
+trader_multi_temporalidad compara precio, maximo y minimo en varias
+temporalidades sin dejar el grafico cambiado.
 
 trader_buscar_en_pantalla y trader_clickear_en_pantalla son el ultimo
 recurso, solo cuando ninguna herramienta trader_* especifica cubre lo
@@ -260,6 +263,30 @@ def para(
         )
 
     @llm.function_tool(
+        description="Elimina un indicador del grafico por su entity_id (el que devolvio trader_agregar_indicador). Accion irreversible."
+    )
+    async def trader_eliminar_indicador(entity_id: str) -> str:
+        return await _ejecutar(
+            participante, destino, "trader_eliminar_indicador", {"entityId": entity_id}
+        )
+
+    @llm.function_tool(
+        description="Muestra un indicador que estaba oculto, por su entity_id."
+    )
+    async def trader_mostrar_indicador(entity_id: str) -> str:
+        return await _ejecutar(
+            participante, destino, "trader_mostrar_indicador", {"entityId": entity_id}
+        )
+
+    @llm.function_tool(
+        description="Oculta un indicador del grafico sin eliminarlo, por su entity_id. Util para comparar con y sin el indicador."
+    )
+    async def trader_ocultar_indicador(entity_id: str) -> str:
+        return await _ejecutar(
+            participante, destino, "trader_ocultar_indicador", {"entityId": entity_id}
+        )
+
+    @llm.function_tool(
         description="Lee la estructura accesible de TradingView Desktop y numera lo interactivo: dialogos abiertos, casilleros de estilo, botones sin API publica. Usar antes de trader_clickear_en_pantalla, y solo cuando no exista una herramienta trader_* especifica para la accion pedida."
     )
     async def trader_buscar_en_pantalla() -> str:
@@ -441,6 +468,9 @@ def para(
                 trader_multi_temporalidad,
                 trader_agregar_indicador,
                 trader_configurar_indicador,
+                trader_eliminar_indicador,
+                trader_mostrar_indicador,
+                trader_ocultar_indicador,
                 trader_buscar_en_pantalla,
                 trader_clickear_en_pantalla,
                 trader_dibujar_nivel,

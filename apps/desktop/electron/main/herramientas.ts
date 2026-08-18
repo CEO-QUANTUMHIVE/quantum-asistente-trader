@@ -208,6 +208,21 @@ async function ejecutarUna(
         );
         break;
       }
+      case 'trader_eliminar_indicador': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.eliminarIndicador(args['entityId']));
+        break;
+      }
+      case 'trader_mostrar_indicador': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.alternarIndicador(args['entityId'], true));
+        break;
+      }
+      case 'trader_ocultar_indicador': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.alternarIndicador(args['entityId'], false));
+        break;
+      }
       case 'trader_dibujar_nivel': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(await servicios.trader.dibujarNivel(args));

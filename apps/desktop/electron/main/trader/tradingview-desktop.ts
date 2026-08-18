@@ -338,6 +338,43 @@ export class TradingViewDesktop {
     })()`);
   }
 
+  /** Elimina un indicador del gráfico por su entity_id (ver agregarIndicador). */
+  async eliminarIndicador(entityId: string): Promise<unknown> {
+    const idSeguro = JSON.stringify(entityId);
+    return this.evaluar(`(function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var model=chart._chartWidget.model();
+      var sources=model.dataSources();
+      var encontrado=null;
+      for(var i=0;i<sources.length;i++){
+        var s=sources[i];
+        var sid='';
+        try{sid=typeof s.id==='function'?s.id():'';}catch(e){}
+        if(sid===${idSeguro}){encontrado=s;break;}
+      }
+      if(!encontrado) return {success:false,error:'No encontré el indicador ${entityId.replace(/'/g, '')}.'};
+      var nombre='';
+      try{nombre=typeof encontrado.name==='function'?encontrado.name():'';}catch(e){}
+      model.removeSource(encontrado);
+      return {success:true,entity_id:${idSeguro},nombre:nombre,accion:'eliminado'};
+    })()`);
+  }
+
+  /** Muestra u oculta un indicador por su entity_id (ver agregarIndicador). */
+  async alternarIndicador(entityId: string, visible: boolean): Promise<unknown> {
+    const idSeguro = JSON.stringify(entityId);
+    return this.evaluar(`(function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var study;
+      try{study=chart.getStudyById(${idSeguro});}catch(e){study=null;}
+      if(!study) return {success:false,error:'No encontré el indicador ${entityId.replace(/'/g, '')}.'};
+      var nombre='';
+      try{var m=study.metaInfo&&study.metaInfo();nombre=(m&&m.description)||'';}catch(e){}
+      study.setVisible(${visible ? 'true' : 'false'});
+      return {success:true,entity_id:${idSeguro},nombre:nombre,visible:${visible ? 'true' : 'false'}};
+    })()`);
+  }
+
   async cambiarSimbolo(simbolo: string): Promise<unknown> {
     const seguro = JSON.stringify(simbolo);
     return this.evaluar(`(async function(){

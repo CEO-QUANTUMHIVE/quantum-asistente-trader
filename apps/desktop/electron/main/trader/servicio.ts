@@ -152,6 +152,28 @@ export class ServicioTrader {
     return como(tv.configurarIndicador(id, normalizados), ErrorTradingView);
   }
 
+  /** Elimina un indicador por su entity_id. Sólo TradingView Desktop. */
+  async eliminarIndicador(entityId: unknown): Promise<unknown> {
+    const id = String(entityId ?? '').trim();
+    if (!id) throw new ErrorValidacion('Falta el entity_id del indicador.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Eliminar indicadores necesita TradingView Desktop conectado.');
+    }
+    return como(tv.eliminarIndicador(id), ErrorTradingView);
+  }
+
+  /** Muestra u oculta un indicador por su entity_id. Sólo TradingView Desktop. */
+  async alternarIndicador(entityId: unknown, visible: boolean): Promise<unknown> {
+    const id = String(entityId ?? '').trim();
+    if (!id) throw new ErrorValidacion('Falta el entity_id del indicador.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Mostrar/ocultar indicadores necesita TradingView Desktop conectado.');
+    }
+    return como(tv.alternarIndicador(id, visible), ErrorTradingView);
+  }
+
   /**
    * Último recurso cuando no hay API interna: cerrar diálogos, tildar
    * casilleros de estilo (el fill de Bollinger Bands, que TradingView

@@ -272,6 +272,42 @@ export const HERRAMIENTAS_LIVE = [
         },
       },
       {
+        name: 'trader_eliminar_indicador',
+        description:
+          'Elimina un indicador del grafico por su entity_id (el que devolvio trader_agregar_indicador). Accion irreversible. Requiere TradingView Desktop.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            entityId: { type: 'STRING', description: 'entity_id del indicador a eliminar.' },
+          },
+          required: ['entityId'],
+        },
+      },
+      {
+        name: 'trader_mostrar_indicador',
+        description:
+          'Muestra un indicador que estaba oculto, por su entity_id. Requiere TradingView Desktop.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            entityId: { type: 'STRING', description: 'entity_id del indicador a mostrar.' },
+          },
+          required: ['entityId'],
+        },
+      },
+      {
+        name: 'trader_ocultar_indicador',
+        description:
+          'Oculta un indicador del grafico sin eliminarlo, por su entity_id. Util para comparar con y sin el indicador. Requiere TradingView Desktop.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            entityId: { type: 'STRING', description: 'entity_id del indicador a ocultar.' },
+          },
+          required: ['entityId'],
+        },
+      },
+      {
         name: 'trader_buscar_en_pantalla',
         description:
           'Lee la estructura accesible de TradingView Desktop y numera lo interactivo: diálogos abiertos, casilleros de estilo, botones sin API pública. Usar antes de trader_clickear_en_pantalla, y sólo cuando no exista una herramienta trader_* específica para la acción pedida. Requiere TradingView Desktop.',
