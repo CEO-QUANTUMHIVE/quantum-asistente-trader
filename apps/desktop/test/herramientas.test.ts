@@ -26,6 +26,8 @@ describe('herramientas del escritorio', () => {
       'navegar_pagina',
       'inspeccionar_windows',
       'trader_estado_grafico',
+      'trader_capturar_estado',
+      'trader_verificar_cambio',
       'trader_estado_mt5',
       'trader_cambiar_simbolo',
       'trader_cambiar_temporalidad',

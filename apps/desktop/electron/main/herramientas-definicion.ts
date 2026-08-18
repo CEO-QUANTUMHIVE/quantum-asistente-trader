@@ -204,6 +204,29 @@ export const HERRAMIENTAS_LIVE = [
         parameters: { type: 'OBJECT', properties: {} },
       },
       {
+        name: 'trader_capturar_estado',
+        description:
+          'Captura un snapshot ligero del estado actual del gráfico (symbol, resolution, studiesCount, studyIds, precio). Usar ANTES de una acción relevante para después pasar el resultado a trader_verificar_cambio. Patrón: capturar → actuar → verificar.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_verificar_cambio',
+        description:
+          'Verificador universal: compara un snapshot "antes" (de trader_capturar_estado) con el estado actual y devuelve qué cambió. Usar DESPUÉS de una acción para confirmar que realmente produjo el cambio esperado. Nunca asumir éxito sin verificar. Patrón: capturar → actuar → verificar.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            symbol: { type: 'STRING', description: 'symbol del snapshot "antes".' },
+            resolution: { type: 'STRING', description: 'resolution del snapshot "antes".' },
+            studiesCount: { type: 'NUMBER', description: 'studiesCount del snapshot "antes".' },
+            studyIds: { type: 'ARRAY', items: { type: 'STRING' }, description: 'studyIds del snapshot "antes".' },
+            precio: { type: 'OBJECT', description: 'precio del snapshot "antes".' },
+            timestamp: { type: 'NUMBER', description: 'timestamp del snapshot "antes".' },
+          },
+          required: ['symbol', 'resolution', 'studiesCount', 'timestamp'],
+        },
+      },
+      {
         name: 'trader_estado_mt5',
         description:
           'Consulta el puente local de MetaTrader 5 y devuelve si esta conectado, cuenta activa, servidor, moneda y si es demo. Usar antes de responder sobre MT5; nunca pedir una URL de conexion.',

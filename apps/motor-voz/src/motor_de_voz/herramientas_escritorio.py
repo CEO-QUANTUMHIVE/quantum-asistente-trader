@@ -75,6 +75,16 @@ mismo turno en que te las piden, sin pedir confirmacion previa. Repeti
 simbolo y condicion y esperá confirmacion expresa unicamente para crear una
 alerta o para preparar y enviar una orden.
 
+VERIFICADOR UNIVERSAL (OBSERVAR -> ACTUAR -> OBSERVAR -> COMPARAR -> CONFIRMAR):
+Nunca asumas que una herramienta que devolvio exito produjo realmente el
+cambio esperado. Para acciones relevantes (cambiar simbolo, agregar/
+eliminar indicador, dibujar):
+1. trader_capturar_estado -> snapshot "antes"
+2. Ejecutar la accion (ej. trader_cambiar_simbolo)
+3. trader_verificar_cambio con el snapshot "antes" -> confirma que hubo cambio
+Si verificarCambio.huboCambios es false, informa al usuario que la accion
+puede no haber surtido efecto.
+
 Si la persona te dice que mires, analices o revises el grafico, ese turno
 puede incluir una imagen actual de la ventana de TradingView que ella eligio;
 describi solo lo visible y contrastalo con los datos estructurados. La imagen
@@ -215,6 +225,37 @@ def para(
     )
     async def trader_estado_grafico() -> str:
         return await _ejecutar(participante, destino, "trader_estado_grafico", {})
+
+    @llm.function_tool(
+        description="Captura un snapshot ligero del estado actual (symbol, resolution, studiesCount, studyIds, precio). Usar ANTES de una accion relevante para despues pasar el resultado a trader_verificar_cambio. Patron: capturar -> actuar -> verificar."
+    )
+    async def trader_capturar_estado() -> str:
+        return await _ejecutar(participante, destino, "trader_capturar_estado", {})
+
+    @llm.function_tool(
+        description="Verificador universal: compara un snapshot 'antes' (de trader_capturar_estado) con el estado actual y devuelve que cambio. Usar DESPUES de una accion para confirmar que realmente produjo el cambio esperado. Nunca asumir exito sin verificar."
+    )
+    async def trader_verificar_cambio(
+        symbol: str,
+        resolution: str,
+        studies_count: int,
+        timestamp: int,
+        study_ids: list[str] | None = None,
+        precio: dict | None = None,
+    ) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_verificar_cambio",
+            {
+                "symbol": symbol,
+                "resolution": resolution,
+                "studiesCount": studies_count,
+                "studyIds": study_ids or [],
+                "precio": precio,
+                "timestamp": timestamp,
+            },
+        )
 
     @llm.function_tool(
         description="Consulta el puente local de MetaTrader 5 y devuelve si esta conectado, cuenta activa, servidor, moneda y si es demo. Usar antes de responder sobre MT5; nunca pedir una URL de conexion."
@@ -473,6 +514,8 @@ def para(
         tools.extend(
             [
                 trader_estado_grafico,
+                trader_capturar_estado,
+                trader_verificar_cambio,
                 trader_estado_mt5,
                 trader_cambiar_simbolo,
                 trader_cambiar_temporalidad,

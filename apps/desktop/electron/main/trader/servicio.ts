@@ -73,6 +73,72 @@ export class ServicioTrader {
     return como(this.mcp.llamarHerramienta('tradingview_get_chart_state', {}), ErrorTradingView);
   }
 
+  /**
+   * Captura un snapshot ligero del estado actual para usar como "antes" en
+   * verificarCambio(). Incluye symbol, resolution, cantidad de estudios,
+   * ids de estudios, cantidad de shapes, y precio actual.
+   */
+  async capturarEstado(): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Capturar estado necesita TradingView Desktop conectado.');
+    }
+    const estado = await como(tv.estadoGrafico(), ErrorTradingView) as Record<string, unknown>;
+    return {
+      symbol: estado.symbol,
+      resolution: estado.resolution,
+      studiesCount: Array.isArray(estado.studies) ? (estado.studies as unknown[]).length : 0,
+      studyIds: Array.isArray(estado.studies) ? (estado.studies as Array<{ id: string }>).map((s) => s.id) : [],
+      precio: estado.precio,
+      timestamp: Date.now(),
+    };
+  }
+
+  /**
+   * Verificador universal: OBSERVAR → ACTUAR → OBSERVAR → COMPARAR → CONFIRMAR.
+   * Compara un snapshot "antes" (de capturarEstado()) con el estado actual y
+   * devuelve qué cambió. Nunca asumir que una tool que devolvió éxito produjo
+   * realmente el cambio esperado.
+   */
+  async verificarCambio(antes: Record<string, unknown>): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Verificar cambio necesita TradingView Desktop conectado.');
+    }
+    const estado = await como(tv.estadoGrafico(), ErrorTradingView) as Record<string, unknown>;
+    const despues = {
+      symbol: estado.symbol,
+      resolution: estado.resolution,
+      studiesCount: Array.isArray(estado.studies) ? (estado.studies as unknown[]).length : 0,
+      studyIds: Array.isArray(estado.studies) ? (estado.studies as Array<{ id: string }>).map((s) => s.id) : [],
+      precio: estado.precio,
+    };
+
+    const cambios: string[] = [];
+
+    if (antes.symbol !== despues.symbol) cambios.push(`symbol: ${antes.symbol} → ${despues.symbol}`);
+    if (antes.resolution !== despues.resolution) cambios.push(`resolution: ${antes.resolution} → ${despues.resolution}`);
+
+    const antesStudies = (antes.studyIds as string[]) ?? [];
+    const despuesStudies = despues.studyIds ?? [];
+    const agregados = despuesStudies.filter((id: string) => !antesStudies.includes(id));
+    const eliminados = antesStudies.filter((id: string) => !despuesStudies.includes(id));
+    if (agregados.length > 0) cambios.push(`indicadores agregados: ${agregados.join(', ')}`);
+    if (eliminados.length > 0) cambios.push(`indicadores eliminados: ${eliminados.join(', ')}`);
+
+    const antesCount = (antes.studiesCount as number) ?? 0;
+    if (despues.studiesCount !== antesCount) {
+      cambios.push(`studiesCount: ${antesCount} → ${despues.studiesCount}`);
+    }
+
+    return {
+      huboCambios: cambios.length > 0,
+      cambios,
+      antes: { symbol: antes.symbol, resolution: antes.resolution, studiesCount: antes.studiesCount },
+      despues: { symbol: despues.symbol, resolution: despues.resolution, studiesCount: despues.studiesCount },
+    };
+  }
+
   async cambiarSimbolo(simbolo: string): Promise<unknown> {
     const normalizado = simboloTradingView(simbolo);
     if (!/^[A-Z0-9._:/!-]{1,40}$/.test(normalizado)) throw new ErrorValidacion('Símbolo inválido.');
