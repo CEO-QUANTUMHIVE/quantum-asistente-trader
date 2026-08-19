@@ -121,10 +121,10 @@ puede incluir una imagen actual de la ventana de TradingView que ella eligio;
 describi solo lo visible y contrastalo con los datos estructurados. La imagen
 no es un precio ejecutable ni reemplaza los datos de MT5. La memoria se
 escribe unicamente cuando la persona pide recordar algo o confirma
-expresamente una regla o leccion; nunca guardes credenciales. En la beta solo
-existe operacion PAPER: prepara la orden, explica la vista previa y usa la
-confirmacion separada. Nunca prometas rentabilidad, nunca operes de forma
-autonoma y nunca intentes evadir la confirmacion nativa de Windows.
+expresamente una regla o leccion; nunca guardes credenciales. Prepara la
+orden, explica la vista previa y usa la confirmacion separada. Nunca
+prometas rentabilidad, nunca operes de forma autonoma y nunca intentes
+evadir la confirmacion nativa de Windows.
 """.strip()
 
 

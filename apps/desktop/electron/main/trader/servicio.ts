@@ -447,12 +447,10 @@ export class ServicioTrader {
   async confirmarOrden(id: string): Promise<unknown> {
     const orden = this.ordenes.get(id);
     if (!orden) throw new ErrorValidacion('La orden preparada no existe o vencio.');
-    if (this.modo === 'real') {
-      throw new ErrorValidacion('Las operaciones con dinero real estan bloqueadas en esta beta.');
-    }
 
+    const esReal = this.modo === 'real';
     const detalle = [
-      `Modo: PAPER`,
+      `Modo: ${esReal ? 'REAL (DINERO REAL)' : 'PAPER (SIMULADO)'}`,
       `${orden.lado.toUpperCase()} ${orden.cantidad} ${orden.simbolo}`,
       `Tipo: ${orden.tipo}`,
       orden.precio ? `Precio: ${orden.precio}` : null,
@@ -460,18 +458,20 @@ export class ServicioTrader {
       orden.takeProfit ? `Take profit: ${orden.takeProfit}` : null,
     ].filter(Boolean).join('\n');
     const confirmacion = await dialog.showMessageBox({
-      type: 'warning',
-      title: 'Confirmar operacion simulada',
-      message: 'Quantum preparo esta operacion. Revisala antes de enviarla.',
+      type: esReal ? 'warning' : 'info',
+      title: esReal ? 'CONFIRMAR OPERACION REAL' : 'Confirmar operacion simulada',
+      message: esReal
+        ? 'ATENCION: esta operacion usa DINERO REAL. Revisala cuidadosamente.'
+        : 'Quantum preparo esta operacion. Revisala antes de enviarla.',
       detail: detalle,
-      buttons: ['Cancelar', 'Confirmar PAPER'],
+      buttons: ['Cancelar', esReal ? 'CONFIRMAR REAL' : 'Confirmar PAPER'],
       defaultId: 0,
       cancelId: 0,
       noLink: true,
     });
     if (confirmacion.response !== 1) return { estado: 'cancelada_por_usuario', id };
 
-    const pedido = { ...orden, modo: 'paper', confirmacionUsuario: true };
+    const pedido = { ...orden, modo: this.modo, confirmacionUsuario: true };
     const resultado = this.mt5Local && await this.mt5Local.disponible()
       ? await como(this.mt5Local.enviarOrdenDemo(pedido), ErrorMt5)
       : await como(this.mcp.llamarHerramienta('broker_place_order', pedido), ErrorTradingView);
@@ -481,7 +481,7 @@ export class ServicioTrader {
       lado: orden.lado,
       tipo: orden.tipo,
       cantidad: orden.cantidad,
-      modo: 'paper',
+      modo: this.modo,
     });
     return resultado;
   }
