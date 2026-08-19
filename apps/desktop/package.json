@@ -1,6 +1,6 @@
 {
   "name": "@quantumhive/trader-desktop",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Aplicacion de escritorio Quantum Asistente Trader",
   "author": {
