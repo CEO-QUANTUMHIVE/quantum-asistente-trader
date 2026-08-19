@@ -1,0 +1,71 @@
+{
+  "nombre": "Ejemplo Genérico",
+  "descripcion": "Estrategia de ejemplo. Cada usuario debe crear la suya propia basada en su estilo, experiencia y objetivos. Esta plantilla muestra la estructura esperada.",
+  "version": "1.0",
+  "mercados": ["EURUSD", "GBPUSD", "USDJPY", "NAS100", "SPX500"],
+  "temporalidades": {
+    "analisis": "D",
+    "confirmacion": "4H",
+    "entrada": "1H",
+    "timing": "15m"
+  },
+  "horarios": {
+    "permitidos": ["13:00-17:00 GMT"],
+    "prohibidos": ["viernes después de 20:00 GMT", "domingo apertura"]
+  },
+  "contexto": {
+    "tendencia": "Operar solo a favor de la tendencia del diario",
+    "estructura": "Buscar HH/HL en alcista, LH/LL en bajista",
+    "niveles": "Identificar soportes/resistencias con 2+ toques"
+  },
+  "setup": {
+    "condiciones": [
+      "Precio en zona de valor (soporte/resistencia)",
+      "Patrón de vela de reversión (hammer, engulfing)",
+      "RSI en sobrecompra/sobreventa",
+      "Volumen confirma el rechazo"
+    ],
+    "confirmaciones": [
+      "Divergencia RSI (opcional, fortalece)",
+      "Confluencia entre temporalidades",
+      "Pullback a EMA 20 o 50"
+    ]
+  },
+  "entrada": {
+    "tipo": "límite",
+    "precio": "En el retest del nivel roto o en la zona de valor",
+    "condicion": "Vela de confirmación cerrada"
+  },
+  "stop_loss": {
+    "distancia": "Por debajo/encima del nivel clave + spread",
+    "maximo_pips": 50,
+    "tipo": "fijo (no se mueve)"
+  },
+  "take_profit": {
+    "tipo": "fijo",
+    "distancia": "Mínimo 1.5R, ideal 2R+",
+    "parcial": "50% en 1R, trailing stop para el resto"
+  },
+  "riesgo": {
+    "por_trade": "1%",
+    "diario_maximo": "3%",
+    "consecutivas_maximo": 3,
+    "lote_calculo": "automático según distancia al stop"
+  },
+  "reglas_especiales": {
+    "no_operar_si": [
+      "Hay noticias de alto impacto en los próximos 30 minutos",
+      "Ya hubo 3 pérdidas consecutivas hoy",
+      "El spread está por encima del promedio",
+      "Estoy operando por venganza o FOMO"
+    ],
+    "pausa_obligatoria": "15 minutos después de cada pérdida",
+    "revision_semanal": "Domingo: revisar trades de la semana, identificar patrones"
+  },
+  "indicadores": {
+    "principales": ["RSI(14)", "EMA(20)", "EMA(50)"],
+    "secundarios": ["MACD(12,26,9)", "Bollinger(20,2)"],
+    "maximo_por_grafico": 3
+  },
+  "notas": "Esta es una plantilla de ejemplo. Tu estrategia debe reflejar TU estilo de trading, no el de alguien más. Si no tenés una estrategia definida, empezá por la más simple posible y refinála con el tiempo."
+}

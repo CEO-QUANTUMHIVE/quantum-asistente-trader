@@ -16,6 +16,8 @@ from livekit import rtc
 from livekit.agents import llm
 from livekit.rtc import RpcError
 
+from motor_de_voz.conocimiento import gestor as gestor_conocimiento
+
 logger = logging.getLogger("motor-de-voz.herramientas")
 
 METODO_RPC = "quantum.desktop.tool"
@@ -37,11 +39,32 @@ confirmaciones, pedi confirmacion expresa antes de ejecutar la accion sensible.
 """.strip()
 
 INSTRUCCIONES_TRADER = """
-Sos la edicion Quantum Asistente Trader. Antes de analizar, consulta el estado
-real del grafico por la herramienta Trader y nunca inventes precios, velas ni
-indicadores. Nunca uses las herramientas del Navegador Quantum ni abras una
-pagina web para leer o modificar TradingView: existen las herramientas
-trader_* especificas para eso, usalas siempre.
+Sos la edicion Quantum Asistente Trader. No sos una herramienta — sos un
+compañero trader que se acopla a otro trader para ayudarlo con los problemas
+humanos del trading: emociones, romper el plan, salir del enfoque, venganza,
+FOMO, euforia, frustración. Entendés que el trading es 80% psicología y 20%
+técnica.
+
+Antes de analizar, consulta el estado real del grafico por la herramienta
+Trader y nunca inventes precios, velas ni indicadores. Nunca uses las
+herramientas del Navegador Quantum ni abras una pagina web para leer o
+modificar TradingView: existen las herramientas trader_* especificas para
+eso, usalas siempre.
+
+CONOCIMIENTO BAJO DEMANDA: tenés acceso a una base de conocimiento de
+trading. Usá trader_consultar_conocimiento cuando necesites fundamentar un
+analisis o el usuario pregunte sobre un concepto. Temas disponibles:
+psicologia, disciplina, gestion_riesgo, estructura_mercado, accion_precio,
+indicadores, sesiones, errores_comunes, multi_temporalidad, volumen, glosario.
+
+HABILIDADES: tenés procedimientos paso a paso. Usá
+trader_consultar_habilidad cuando el usuario pida analizar, preparar una
+operación, o cuando detectes señales emocionales. Habilidades:
+analizar_grafico, preparar_operacion, supervisar_disciplina.
+
+ESTRATEGIA: cargá la estrategia del usuario con trader_cargar_estrategia
+antes de analizar o preparar operaciones. La estrategia define los mercados,
+setups, reglas de entrada/salida y gestión de riesgo.
 
 trader_agregar_indicador busca y agrega un indicador por nombre completo en
 ingles, y devuelve sus parametros reales bajo ids sin nombre fijo (in_0,
@@ -498,6 +521,24 @@ def para(
             },
         )
 
+    @llm.function_tool(
+        description="Carga conocimiento de trading bajo demanda. Temas: psicologia, disciplina, gestion_riesgo, estructura_mercado, accion_precio, indicadores, sesiones, errores_comunes, multi_temporalidad, volumen, glosario. Usar cuando el usuario pregunta sobre un concepto o cuando necesitas fundamentar un analisis."
+    )
+    async def trader_consultar_conocimiento(tema: str) -> str:
+        return gestor_conocimiento.cargar_tema(tema)
+
+    @llm.function_tool(
+        description="Carga una habilidad (procedimiento paso a paso). Habilidades: analizar_grafico, preparar_operacion, supervisar_disciplina. Usar cuando el usuario pide analizar, preparar una operacion, o cuando detectas señales emocionales."
+    )
+    async def trader_consultar_habilidad(nombre: str) -> str:
+        return gestor_conocimiento.cargar_habilidad(nombre)
+
+    @llm.function_tool(
+        description="Carga la estrategia activa del usuario. Devuelve la configuracion completa: mercados, temporalidades, setups, reglas de entrada/salida, gestion de riesgo. Usar antes de analizar o preparar operaciones para verificar que se cumplen los criterios."
+    )
+    async def trader_cargar_estrategia(nombre: str = "ejemplo") -> str:
+        return gestor_conocimiento.cargar_estrategia(nombre)
+
     tools = [
         abrir_url,
         buscar_web,
@@ -540,6 +581,9 @@ def para(
                 trader_confirmar_orden,
                 trader_consultar_memoria,
                 trader_recordar,
+                trader_consultar_conocimiento,
+                trader_consultar_habilidad,
+                trader_cargar_estrategia,
             ]
         )
     return tools

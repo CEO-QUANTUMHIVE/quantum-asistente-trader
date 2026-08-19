@@ -500,6 +500,41 @@ export const HERRAMIENTAS_LIVE = [
           required: ['categoria', 'contenido'],
         },
       },
+      {
+        name: 'trader_consultar_conocimiento',
+        description:
+          'Carga conocimiento de trading bajo demanda. Temas: psicologia, disciplina, gestion_riesgo, estructura_mercado, accion_precio, indicadores, sesiones, errores_comunes, multi_temporalidad, volumen, glosario.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            tema: { type: 'STRING', description: 'Tema de conocimiento a cargar.' },
+          },
+          required: ['tema'],
+        },
+      },
+      {
+        name: 'trader_consultar_habilidad',
+        description:
+          'Carga una habilidad (procedimiento paso a paso). Habilidades: analizar_grafico, preparar_operacion, supervisar_disciplina.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            nombre: { type: 'STRING', description: 'Nombre de la habilidad a cargar.' },
+          },
+          required: ['nombre'],
+        },
+      },
+      {
+        name: 'trader_cargar_estrategia',
+        description:
+          'Carga la estrategia activa del usuario. Devuelve mercados, temporalidades, setups, reglas de entrada/salida, gestión de riesgo.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            nombre: { type: 'STRING', description: 'Nombre de la estrategia (default: ejemplo).' },
+          },
+        },
+      },
     ],
   },
 ] as const;

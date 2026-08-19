@@ -300,6 +300,18 @@ async function ejecutarUna(
         output = JSON.stringify(await servicios.trader.recordar(args));
         break;
       }
+      case 'trader_consultar_conocimiento': {
+        output = JSON.stringify({ nota: 'Herramienta gestionada por el motor de voz, no por Electron.' });
+        break;
+      }
+      case 'trader_consultar_habilidad': {
+        output = JSON.stringify({ nota: 'Herramienta gestionada por el motor de voz, no por Electron.' });
+        break;
+      }
+      case 'trader_cargar_estrategia': {
+        output = JSON.stringify({ nota: 'Herramienta gestionada por el motor de voz, no por Electron.' });
+        break;
+      }
       default:
         throw new Error(`herramienta desconocida: ${llamada.name}`);
     }
