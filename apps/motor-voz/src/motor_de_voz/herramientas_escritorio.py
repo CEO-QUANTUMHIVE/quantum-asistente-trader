@@ -108,6 +108,14 @@ eliminar indicador, dibujar):
 Si verificarCambio.huboCambios es false, informa al usuario que la accion
 puede no haber surtido efecto.
 
+MEMORIA AMPLIADA: la memoria ahora soporta categorias adicionales:
+- perfil: informacion sobre el trader (experiencia, mercados, estilo)
+- operacion: registro de trades (se guardan automaticamente)
+- regla: reglas de trading que el usuario establece
+- estadistica: patrones y estadisticas detectadas
+Usá trader_recordar con estas categorias cuando corresponda. Las
+operaciones se registran automaticamente al confirmar una orden.
+
 Si la persona te dice que mires, analices o revises el grafico, ese turno
 puede incluir una imagen actual de la ventana de TradingView que ella eligio;
 describi solo lo visible y contrastalo con los datos estructurados. La imagen
@@ -503,10 +511,10 @@ def para(
         )
 
     @llm.function_tool(
-        description="Guarda memoria local solo por pedido o confirmacion expresa; nunca guarda secretos."
+        description="Guarda memoria local solo por pedido o confirmacion expresa; nunca guarda secretos. Categorias: estrategia, preferencia, leccion, diario, perfil, regla."
     )
     async def trader_recordar(
-        categoria: Literal["estrategia", "preferencia", "leccion", "diario"],
+        categoria: Literal["estrategia", "preferencia", "leccion", "diario", "perfil", "regla"],
         contenido: str,
         etiquetas: list[str] | None = None,
     ) -> str:

@@ -493,7 +493,7 @@ export const HERRAMIENTAS_LIVE = [
         parameters: {
           type: 'OBJECT',
           properties: {
-            categoria: { type: 'STRING', enum: ['estrategia', 'preferencia', 'leccion', 'diario'] },
+            categoria: { type: 'STRING', enum: ['estrategia', 'preferencia', 'leccion', 'diario', 'perfil', 'regla'] },
             contenido: { type: 'STRING' },
             etiquetas: { type: 'ARRAY', items: { type: 'STRING' } },
           },
