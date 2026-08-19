@@ -7,9 +7,9 @@ from pathlib import Path
 
 logger = logging.getLogger("motor-de-voz.conocimiento")
 
-_DIR = Path(__file__).parent / "conocimiento"
-_DIR_HABILIDADES = Path(__file__).parent / "habilidades"
-_DIR_ESTRATEGIAS = Path(__file__).parent / "estrategias"
+_DIR = Path(__file__).parent
+_DIR_HABILIDADES = Path(__file__).parent.parent / "habilidades"
+_DIR_ESTRATEGIAS = Path(__file__).parent.parent / "estrategias"
 
 # Índice de temas disponibles: nombre_corto -> archivo
 TEMAS: dict[str, str] = {
