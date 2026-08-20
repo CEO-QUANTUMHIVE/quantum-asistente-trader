@@ -26,7 +26,7 @@ import {
   FaltaClaveProductoError,
 } from './live/configuracion.js';
 import { NavegadorQuantum } from './navegador.js';
-import { crearOrbe, expandirOrbe } from './ventanas.js';
+import { crearOrbe, crearCentroControl, expandirOrbe } from './ventanas.js';
 import { InspectorWindows } from './windows-uia.js';
 import { MemoriaTrader } from './trader/memoria.js';
 import { EventosTrader } from './trader/eventos.js';
@@ -497,7 +497,6 @@ function registrarIpc(): void {
       centroControl.focus();
       return;
     }
-    const { crearCentroControl } = require('./ventanas.js') as typeof import('./ventanas.js');
     centroControl = crearCentroControl();
   });
 
