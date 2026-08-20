@@ -447,6 +447,36 @@ export const HERRAMIENTAS_LIVE = [
         parameters: { type: 'OBJECT', properties: {} },
       },
       {
+        name: 'trader_dibujar_long_position',
+        description:
+          'Dibuja una posición Long en el gráfico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView. Devuelve el entity_id para eliminar después.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            entrada: { type: 'NUMBER', description: 'Precio de entrada.' },
+            sl: { type: 'NUMBER', description: 'Precio de Stop Loss.' },
+            tp: { type: 'NUMBER', description: 'Precio de Take Profit.' },
+            etiqueta: { type: 'STRING', description: 'Etiqueta opcional (max 60 chars).' },
+          },
+          required: ['entrada', 'sl', 'tp'],
+        },
+      },
+      {
+        name: 'trader_dibujar_short_position',
+        description:
+          'Dibuja una posición Short en el gráfico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView. Devuelve el entity_id para eliminar después.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            entrada: { type: 'NUMBER', description: 'Precio de entrada.' },
+            sl: { type: 'NUMBER', description: 'Precio de Stop Loss.' },
+            tp: { type: 'NUMBER', description: 'Precio de Take Profit.' },
+            etiqueta: { type: 'STRING', description: 'Etiqueta opcional (max 60 chars).' },
+          },
+          required: ['entrada', 'sl', 'tp'],
+        },
+      },
+      {
         name: 'trader_crear_alerta',
         description:
           'Configura una alerta en el TradingView conectado localmente. Antes debe repetir simbolo y condicion y obtener confirmacion explicita del usuario.',

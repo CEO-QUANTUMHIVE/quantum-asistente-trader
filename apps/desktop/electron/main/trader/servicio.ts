@@ -353,6 +353,32 @@ export class ServicioTrader {
     );
   }
 
+  async dibujarLongPosition(args: Record<string, unknown>): Promise<unknown> {
+    const entrada = Number(args['entrada']);
+    const sl = Number(args['sl']);
+    const tp = Number(args['tp']);
+    const etiqueta = String(args['etiqueta'] ?? 'Long').trim().slice(0, 60);
+    if (!entrada || !sl || !tp) throw new ErrorValidacion('Faltan entrada, sl o tp.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Dibujar posición long necesita TradingView Desktop conectado.');
+    }
+    return como(tv.dibujarLongPosition(entrada, sl, tp, etiqueta), ErrorTradingView);
+  }
+
+  async dibujarShortPosition(args: Record<string, unknown>): Promise<unknown> {
+    const entrada = Number(args['entrada']);
+    const sl = Number(args['sl']);
+    const tp = Number(args['tp']);
+    const etiqueta = String(args['etiqueta'] ?? 'Short').trim().slice(0, 60);
+    if (!entrada || !sl || !tp) throw new ErrorValidacion('Faltan entrada, sl o tp.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Dibujar posición short necesita TradingView Desktop conectado.');
+    }
+    return como(tv.dibujarShortPosition(entrada, sl, tp, etiqueta), ErrorTradingView);
+  }
+
   /** Sólo TradingView Desktop: usa _chartWidgetCollection.setLayout(). */
   async cambiarLayout(layout: unknown): Promise<unknown> {
     const texto = String(layout ?? '').trim();

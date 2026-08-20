@@ -106,11 +106,15 @@ simbolo y condicion y esperá confirmacion expresa unicamente para crear una
 alerta o para preparar y enviar una orden.
 
 MARCAR ENTRADAS / SEÑALES: cuando el usuario pida "marcar una entrada",
-"marcar un long", "marcar un short", "poner una flecha de compra/venta",
-o similar, usá trader_dibujar_nivel (línea horizontal al precio de entrada)
-o trader_dibujar_tendencia (línea de tendencia entre dos puntos). NUNCA
-uses trader_clickear_en_pantalla para clickear el botón "Operar" de
-TradingView — eso abre el panel de broker, no marca entradas en el gráfico.
+"marcar un long", "marcar un short", "dibujar posición", "poner el cuadro
+de riesgo", o similar:
+- Para LONG: usá trader_dibujar_long_position(entrada, sl, tp) — dibuja el
+  cuadro nativo de TradingView con Entry, Stop Loss y Take Profit.
+- Para SHORT: usá trader_dibujar_short_position(entrada, sl, tp).
+- Si solo pide marcar un nivel de precio sin SL/TP, usá trader_dibujar_nivel.
+- Si pide una línea de tendencia, usá trader_dibujar_tendencia.
+- NUNCA uses trader_clickear_en_pantalla para clickear el botón "Operar" de
+  TradingView — eso abre el panel de broker, no marca entradas.
 
 CERRAR DIALOGOS: si un dialogo queda abierto (indicadores, alertas, broker,
 etc.), usá trader_buscar_en_pantalla para encontrar el botón de cerrar (X)
@@ -481,6 +485,38 @@ def para(
         return await _ejecutar(participante, destino, "trader_eliminar_todos_dibujos", {})
 
     @llm.function_tool(
+        description="Dibuja una posicion Long en el grafico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView (cuadro de risk/reward). Devuelve entity_id para eliminar despues."
+    )
+    async def trader_dibujar_long_position(
+        entrada: float,
+        sl: float,
+        tp: float,
+        etiqueta: str = "Long",
+    ) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_dibujar_long_position",
+            {"entrada": entrada, "sl": sl, "tp": tp, "etiqueta": etiqueta},
+        )
+
+    @llm.function_tool(
+        description="Dibuja una posicion Short en el grafico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView (cuadro de risk/reward). Devuelve entity_id para eliminar despues."
+    )
+    async def trader_dibujar_short_position(
+        entrada: float,
+        sl: float,
+        tp: float,
+        etiqueta: str = "Short",
+    ) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_dibujar_short_position",
+            {"entrada": entrada, "sl": sl, "tp": tp, "etiqueta": etiqueta},
+        )
+
+    @llm.function_tool(
         description="Crea una alerta por MCP solo despues de repetir simbolo y condicion y recibir confirmacion explicita."
     )
     async def trader_crear_alerta(
@@ -619,6 +655,8 @@ def para(
                 trader_leer_watchlist,
                 trader_eliminar_dibujo,
                 trader_eliminar_todos_dibujos,
+                trader_dibujar_long_position,
+                trader_dibujar_short_position,
                 trader_crear_alerta,
                 trader_preparar_orden,
                 trader_confirmar_orden,

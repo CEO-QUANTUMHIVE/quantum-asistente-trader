@@ -485,6 +485,77 @@ export class TradingViewDesktop {
     })()`, true);
   }
 
+  /**
+   * Dibuja una posición Long en el gráfico con Entry, Stop Loss y Take Profit.
+   * Usa la herramienta nativa de TradingView `long_position`.
+   * `sl` y `tp` son precios reales; se convierten a ticks internos via pricescale.
+   */
+  async dibujarLongPosition(
+    entrada: number,
+    sl: number,
+    tp: number,
+    etiqueta: string,
+  ): Promise<unknown> {
+    return this.evaluar(`(async function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var model=chart._chartWidget.model();
+      var pricescale=model.mainSeries().symbolInfo().pricescale||1;
+      var stopLevel=Math.round(Math.abs(entrada-sl)*pricescale);
+      var profitLevel=Math.round(Math.abs(tp-entrada)*pricescale);
+      if(stopLevel<1) stopLevel=1;
+      if(profitLevel<1) profitLevel=1;
+      var before=chart.getAllShapes().map(function(s){return s.id;});
+      await chart.createShape(
+        {time:Math.floor(Date.now()/1000),price:${entrada}},
+        {shape:'long_position',overrides:{
+          stopLevel:stopLevel,
+          profitLevel:profitLevel,
+          text:${JSON.stringify(etiqueta)}
+        }}
+      );
+      var after=chart.getAllShapes();
+      var nuevo=after.find(function(s){return before.indexOf(s.id)===-1;});
+      return {success:true,shape:'long_position',entry:${entrada},sl:${sl},tp:${tp},
+        stopLevel:stopLevel,profitLevel:profitLevel,pricescale:pricescale,
+        entity_id:nuevo?nuevo.id:null};
+    })()`, true);
+  }
+
+  /**
+   * Dibuja una posición Short en el gráfico con Entry, Stop Loss y Take Profit.
+   * Usa la herramienta nativa de TradingView `short_position`.
+   */
+  async dibujarShortPosition(
+    entrada: number,
+    sl: number,
+    tp: number,
+    etiqueta: string,
+  ): Promise<unknown> {
+    return this.evaluar(`(async function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var model=chart._chartWidget.model();
+      var pricescale=model.mainSeries().symbolInfo().pricescale||1;
+      var stopLevel=Math.round(Math.abs(sl-entrada)*pricescale);
+      var profitLevel=Math.round(Math.abs(entrada-tp)*pricescale);
+      if(stopLevel<1) stopLevel=1;
+      if(profitLevel<1) profitLevel=1;
+      var before=chart.getAllShapes().map(function(s){return s.id;});
+      await chart.createShape(
+        {time:Math.floor(Date.now()/1000),price:${entrada}},
+        {shape:'short_position',overrides:{
+          stopLevel:stopLevel,
+          profitLevel:profitLevel,
+          text:${JSON.stringify(etiqueta)}
+        }}
+      );
+      var after=chart.getAllShapes();
+      var nuevo=after.find(function(s){return before.indexOf(s.id)===-1;});
+      return {success:true,shape:'short_position',entry:${entrada},sl:${sl},tp:${tp},
+        stopLevel:stopLevel,profitLevel:profitLevel,pricescale:pricescale,
+        entity_id:nuevo?nuevo.id:null};
+    })()`, true);
+  }
+
   async cambiarLayout(layout: string): Promise<unknown> {
     const seguro = JSON.stringify(layout);
     return this.evaluar(`(function(){

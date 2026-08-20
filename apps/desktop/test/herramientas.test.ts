@@ -49,6 +49,8 @@ describe('herramientas del escritorio', () => {
       'trader_leer_watchlist',
       'trader_eliminar_dibujo',
       'trader_eliminar_todos_dibujos',
+      'trader_dibujar_long_position',
+      'trader_dibujar_short_position',
       'trader_crear_alerta',
       'trader_preparar_orden',
       'trader_confirmar_orden',

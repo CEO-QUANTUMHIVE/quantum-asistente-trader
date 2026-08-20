@@ -283,6 +283,16 @@ async function ejecutarUna(
         output = JSON.stringify(await servicios.trader.eliminarTodosLosDibujos());
         break;
       }
+      case 'trader_dibujar_long_position': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.dibujarLongPosition(args));
+        break;
+      }
+      case 'trader_dibujar_short_position': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.dibujarShortPosition(args));
+        break;
+      }
       case 'trader_crear_alerta': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(await servicios.trader.crearAlerta(args));
