@@ -69,6 +69,7 @@ await build({
     rollupOptions: {
       input: {
         orbe: resolve(raiz, 'src/orbe.html'),
+        centro: resolve(raiz, 'src/centro.html'),
       },
     },
   },

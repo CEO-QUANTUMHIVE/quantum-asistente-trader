@@ -282,11 +282,33 @@ export class TradingViewDesktop {
         if(tl.indexOf(want)!==-1 && !contiene) contiene={fila:f,titulo:titulo};
       }
       var elegido=exacto||contiene;
-      var cerrar=function(){ var c=dlg.querySelector('[data-name="close"]'); if(c) c.click(); };
+      var cerrar=function(){
+        var c=dlg.querySelector('[data-name="close"]');
+        if(!c) c=dlg.querySelector('button[class*="close"]');
+        if(!c) c=dlg.querySelector('.close-button');
+        if(!c) c=dialog.querySelector('[data-name="close"]');
+        if(!c){
+          var allBtns=dlg.querySelectorAll('button');
+          for(var bi=0;bi<allBtns.length;bi++){
+            var btn=allBtns[bi];
+            var lbl=(btn.getAttribute('aria-label')||btn.textContent||'').toLowerCase();
+            if(lbl.indexOf('close')!==-1||lbl.indexOf('cerrar')!==-1||btn.textContent==='×'||btn.textContent==='X'){
+              c=btn;break;
+            }
+          }
+        }
+        if(c) c.click();
+        else{
+          try{dlg.style.display='none';}catch(e){}
+          try{dlg.remove();}catch(e){}
+        }
+      };
       if(!elegido){ cerrar(); return {success:false,error:'No encontré "'+want+'" en la búsqueda de indicadores.'}; }
       elegido.fila.click();
       await delay(1500);
       cerrar();
+      await delay(500);
+      if(document.querySelector(dlgSel)) cerrar();
       var after=chart.getAllStudies().map(function(s){return {id:s.id,name:s.name||s.title||'unknown'};});
       var beforeSet={}; for(var bi=0;bi<before.length;bi++) beforeSet[before[bi]]=true;
       var nuevos=after.filter(function(s){return !beforeSet[s.id];});
@@ -511,11 +533,29 @@ export class TradingViewDesktop {
     const idSeguro = JSON.stringify(entityId);
     return this.evaluar(`(function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var model=chart._chartWidget.model();
       var shapes=chart.getAllShapes();
       for(var i=0;i<shapes.length;i++){
         if(shapes[i].id===${idSeguro}){
           var nombre=shapes[i].name||shapes[i].type||'';
-          chart.removeShape(shapes[i].id);
+          try{
+            chart.removeShape(shapes[i].id);
+          }catch(e1){
+            try{
+              var sources=model.dataSources();
+              for(var j=0;j<sources.length;j++){
+                var s=sources[j];
+                var sid='';
+                try{sid=typeof s.id==='function'?s.id():'';}catch(e){}
+                if(sid===${idSeguro}){
+                  model.removeSource(s);
+                  break;
+                }
+              }
+            }catch(e2){
+              try{model.removeEntity(${idSeguro});}catch(e3){}
+            }
+          }
           return {success:true,entity_id:${idSeguro},nombre:nombre,accion:'eliminado'};
         }
       }

@@ -1,3 +1,7 @@
+body {
+  background: var(--qh-black) !important;
+}
+
 .centro {
   display: flex;
   flex-direction: column;

@@ -105,6 +105,18 @@ mismo turno en que te las piden, sin pedir confirmacion previa. Repeti
 simbolo y condicion y esperá confirmacion expresa unicamente para crear una
 alerta o para preparar y enviar una orden.
 
+MARCAR ENTRADAS / SEÑALES: cuando el usuario pida "marcar una entrada",
+"marcar un long", "marcar un short", "poner una flecha de compra/venta",
+o similar, usá trader_dibujar_nivel (línea horizontal al precio de entrada)
+o trader_dibujar_tendencia (línea de tendencia entre dos puntos). NUNCA
+uses trader_clickear_en_pantalla para clickear el botón "Operar" de
+TradingView — eso abre el panel de broker, no marca entradas en el gráfico.
+
+CERRAR DIALOGOS: si un dialogo queda abierto (indicadores, alertas, broker,
+etc.), usá trader_buscar_en_pantalla para encontrar el botón de cerrar (X)
+y trader_clickear_en_pantalla para cerrarlo. Nunca dejes dialogos abiertos
+tapando el gráfico.
+
 VERIFICADOR UNIVERSAL (OBSERVAR -> ACTUAR -> OBSERVAR -> COMPARAR -> CONFIRMAR):
 Nunca asumas que una herramienta que devolvio exito produjo realmente el
 cambio esperado. Para acciones relevantes (cambiar simbolo, agregar/
