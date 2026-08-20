@@ -429,6 +429,24 @@ export const HERRAMIENTAS_LIVE = [
         parameters: { type: 'OBJECT', properties: {} },
       },
       {
+        name: 'trader_eliminar_dibujo',
+        description:
+          'Elimina un dibujo (línea, nivel, tendencia) del gráfico por su entity_id (el que devolvieron trader_dibujar_nivel o trader_dibujar_tendencia). Requiere TradingView Desktop.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            entityId: { type: 'STRING', description: 'entity_id del dibujo a eliminar.' },
+          },
+          required: ['entityId'],
+        },
+      },
+      {
+        name: 'trader_eliminar_todos_dibujos',
+        description:
+          'Elimina TODOS los dibujos del gráfico de una vez (líneas, niveles, tendencias). Acción irreversible. Requiere TradingView Desktop.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
         name: 'trader_crear_alerta',
         description:
           'Configura una alerta en el TradingView conectado localmente. Antes debe repetir simbolo y condicion y obtener confirmacion explicita del usuario.',

@@ -374,6 +374,26 @@ export class ServicioTrader {
     return como(tv.leerWatchlist(), ErrorTradingView);
   }
 
+  /** Elimina un dibujo por entity_id. Sólo TradingView Desktop. */
+  async eliminarDibujo(entityId: unknown): Promise<unknown> {
+    const id = String(entityId ?? '').trim();
+    if (!id) throw new ErrorValidacion('Falta el entity_id del dibujo.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Eliminar dibujos necesita TradingView Desktop conectado.');
+    }
+    return como(tv.eliminarDibujo(id), ErrorTradingView);
+  }
+
+  /** Elimina TODOS los dibujos del gráfico. Sólo TradingView Desktop. */
+  async eliminarTodosLosDibujos(): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Eliminar dibujos necesita TradingView Desktop conectado.');
+    }
+    return como(tv.eliminarTodosLosDibujos(), ErrorTradingView);
+  }
+
   async crearAlerta(args: Record<string, unknown>): Promise<unknown> {
     if (args['confirmado'] !== true) {
       throw new ErrorValidacion('La alerta requiere confirmacion expresa del usuario.');

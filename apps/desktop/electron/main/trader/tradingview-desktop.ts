@@ -506,6 +506,33 @@ export class TradingViewDesktop {
     return { success: true, simbolos: simbolos, cantidad: simbolos.length };
   }
 
+  /** Elimina un dibujo (línea, nivel, tendencia) por su entity_id. */
+  async eliminarDibujo(entityId: string): Promise<unknown> {
+    const idSeguro = JSON.stringify(entityId);
+    return this.evaluar(`(function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var shapes=chart.getAllShapes();
+      for(var i=0;i<shapes.length;i++){
+        if(shapes[i].id===${idSeguro}){
+          var nombre=shapes[i].name||shapes[i].type||'';
+          chart.removeShape(shapes[i].id);
+          return {success:true,entity_id:${idSeguro},nombre:nombre,accion:'eliminado'};
+        }
+      }
+      return {success:false,error:'No encontré el dibujo ${entityId.replace(/'/g, '')}.'};
+    })()`);
+  }
+
+  /** Elimina TODOS los dibujos del gráfico de una vez. */
+  async eliminarTodosLosDibujos(): Promise<unknown> {
+    return this.evaluar(`(function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var antes=chart.getAllShapes().length;
+      chart.removeAllShapes();
+      return {success:true,eliminados:antes};
+    })()`);
+  }
+
   async crearAlerta(condicion: string, precio: number, mensaje: string): Promise<unknown> {
     const tipo = /menor|debajo|</i.test(condicion) ? 'less' : /mayor|encima|>/i.test(condicion) ? 'greater' : 'cross';
     return this.evaluar(`(function(){
@@ -626,15 +653,56 @@ export class TradingViewDesktop {
     })()`);
   }
 
-  /** Abre una tab nueva (queda en "Nueva pestaña", sin símbolo cargado). */
+  /** Abre una tab nueva y la navega a un gráfico. */
   async nuevaPestana(): Promise<unknown> {
-    return this.evaluarTabs(`(function(){
+    // 1. Abrir la tab nueva
+    const resultado = await this.evaluarTabs(`(function(){
       var boton=document.querySelector('.create-new-tab-button');
       if(!boton) return {success:false,error:'No encontré el botón de pestaña nueva.'};
       var antes=document.querySelectorAll('.tabs-container > .tab').length;
       boton.click();
       return {success:true,antes:antes};
     })()`);
+
+    // 2. Esperar a que la tab se abra
+    await new Promise<void>((r) => setTimeout(r, 1500));
+
+    // 3. Navegar la tab activa a un chart
+    //    La tab nueva abre "Nueva pestaña" sin gráfico. Necesitamos encontrar
+    //    el target CDP de esa tab y navegarlo a chart.
+    try {
+      const respuesta = await this.fetchImpl('http://127.0.0.1:9222/json/list', {
+        signal: AbortSignal.timeout(2000),
+      });
+      if (respuesta.ok) {
+        const objetivos = (await respuesta.json()) as ObjetivoCdp[];
+        // Buscar el target "Nueva pestaña" (about:blank o tradingview sin chart)
+        const nuevaTab = objetivos.find(
+          (t) => t.type === 'page' && t.url && (t.url === 'about:blank' || /new.tab/i.test(t.url) || /tradingview\.com\/chart\/?$/i.test(t.url)),
+        );
+        if (nuevaTab?.webSocketDebuggerUrl) {
+          const socket = new WebSocket(nuevaTab.webSocketDebuggerUrl);
+          await new Promise<void>((resolver, rechazar) => {
+            const timer = setTimeout(() => rechazar(new Error('timeout')), 3000);
+            socket.once('open', () => { clearTimeout(timer); resolver(); });
+            socket.once('error', (e) => { clearTimeout(timer); rechazar(e); });
+          });
+          // Navegar a chart
+          const navId = 1;
+          socket.send(JSON.stringify({
+            id: navId,
+            method: 'Page.navigate',
+            params: { url: 'https://www.tradingview.com/chart/' },
+          }));
+          await new Promise<void>((r) => setTimeout(r, 2000));
+          socket.close();
+        }
+      }
+    } catch {
+      // Si falla la navegación, al menos la tab se abrió
+    }
+
+    return resultado;
   }
 
   /**

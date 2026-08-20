@@ -455,6 +455,20 @@ def para(
         return await _ejecutar(participante, destino, "trader_leer_watchlist", {})
 
     @llm.function_tool(
+        description="Elimina un dibujo (linea, nivel, tendencia) del grafico por su entity_id (el que devolvieron trader_dibujar_nivel o trader_dibujar_tendencia)."
+    )
+    async def trader_eliminar_dibujo(entity_id: str) -> str:
+        return await _ejecutar(
+            participante, destino, "trader_eliminar_dibujo", {"entityId": entity_id}
+        )
+
+    @llm.function_tool(
+        description="Elimina TODOS los dibujos del grafico de una vez (lineas, niveles, tendencias). Accion irreversible."
+    )
+    async def trader_eliminar_todos_dibujos() -> str:
+        return await _ejecutar(participante, destino, "trader_eliminar_todos_dibujos", {})
+
+    @llm.function_tool(
         description="Crea una alerta por MCP solo despues de repetir simbolo y condicion y recibir confirmacion explicita."
     )
     async def trader_crear_alerta(
@@ -591,6 +605,8 @@ def para(
                 trader_cerrar_pestana,
                 trader_cambiar_layout,
                 trader_leer_watchlist,
+                trader_eliminar_dibujo,
+                trader_eliminar_todos_dibujos,
                 trader_crear_alerta,
                 trader_preparar_orden,
                 trader_confirmar_orden,
