@@ -24,6 +24,7 @@ export const CANALES = {
   conectarTradingViewWeb: 'trader:conectar-tv-web',
   conectarTradingViewDesktop: 'trader:conectar-tv-desktop',
   conectarMt5: 'trader:conectar-mt5',
+  abrirCentroControl: 'centro:abrir',
 
   // main → renderer
   estado: 'orbe:estado',
@@ -34,6 +35,13 @@ export const CANALES = {
   interrumpido: 'orbe:interrumpido',
   desconexionInactividad: 'orbe:desconexion-inactividad',
   error: 'orbe:error',
+
+  // centro de control ↔ main
+  centroMemoria: 'centro:memoria',
+  centroEventos: 'centro:eventos',
+  centroEstado: 'centro:estado',
+  centroConocimiento: 'centro:conocimiento',
+  centroEstrategia: 'centro:estrategia',
 } as const;
 
 export type Canal = (typeof CANALES)[keyof typeof CANALES];

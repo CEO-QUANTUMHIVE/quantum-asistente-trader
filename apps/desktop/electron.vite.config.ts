@@ -35,6 +35,7 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         input: {
           orbe: resolve(__dirname, 'src/orbe.html'),
+          centro: resolve(__dirname, 'src/centro.html'),
         },
       },
     },

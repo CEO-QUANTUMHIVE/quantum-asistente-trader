@@ -105,3 +105,47 @@ export function expandirOrbe(ventana: BrowserWindow, expandido: boolean): void {
   if (ventana.isDestroyed()) return;
   anclarTamano(ventana, expandido ? ORBE_EXPANDIDO : ORBE_COLAPSADO);
 }
+
+export function crearCentroControl(): BrowserWindow {
+  const area = screen.getPrimaryDisplay().workArea;
+
+  const ventana = new BrowserWindow({
+    width: Math.min(1200, area.width - 80),
+    height: Math.min(800, area.height - 80),
+    x: area.x + 40,
+    y: area.y + 40,
+    frame: true,
+    resizable: true,
+    maximizable: true,
+    minimizable: true,
+    skipTaskbar: false,
+    alwaysOnTop: false,
+    show: false,
+    title: 'Quantum Trader — Centro de Control',
+    webPreferences: {
+      preload: PRECARGA,
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: false,
+      webSecurity: true,
+    },
+  });
+
+  const destino = urlDe('centro');
+  if (destino.url) void ventana.loadURL(destino.url);
+  else if (destino.archivo) void ventana.loadFile(destino.archivo);
+
+  ventana.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  ventana.webContents.on('will-navigate', (evento) => evento.preventDefault());
+
+  ventana.webContents.on('console-message', (_e, nivel, mensaje, linea, origen) => {
+    const etiqueta = ['log', 'warn', 'error'][nivel] ?? 'log';
+    process.stdout.write(`[centro:${etiqueta}] ${mensaje} (${origen}:${linea})\n`);
+  });
+
+  ventana.once('ready-to-show', () => ventana.show());
+  return ventana;
+}

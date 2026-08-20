@@ -71,6 +71,7 @@ function saludoVoz(voz: VozDisponible): string {
 }
 
 let orbe: BrowserWindow | null = null;
+let centroControl: BrowserWindow | null = null;
 let bandeja: Tray | null = null;
 
 const capturador = new ScreenCapturer();
@@ -79,6 +80,8 @@ const inspectorWindows = new InspectorWindows();
 let servicioTrader: ServicioTrader | null = null;
 let conexionesTrader: ConexionesTrader | null = null;
 let mt5Local: Mt5Local | null = null;
+let memoriaTrader: MemoriaTrader | null = null;
+let eventosTrader: EventosTrader | null = null;
 const tradingViewDesktop = new TradingViewDesktop();
 let sesion: SesionLive | null = null;
 let sesionPrevia: SesionLive | null = null;
@@ -487,6 +490,36 @@ function registrarIpc(): void {
   // El micrófono se pide desde el renderer; sin esto Electron lo niega en
   // silencio y el orbe se queda mudo sin explicación.
   ipcMain.handle('orbe:estado-actual', () => estado);
+
+  // Centro de Control
+  ipcMain.handle(CANALES.abrirCentroControl, () => {
+    if (centroControl && !centroControl.isDestroyed()) {
+      centroControl.focus();
+      return;
+    }
+    const { crearCentroControl } = require('./ventanas.js') as typeof import('./ventanas.js');
+    centroControl = crearCentroControl();
+  });
+
+  ipcMain.handle(CANALES.centroMemoria, async (_evento, consulta: unknown) => {
+    if (!memoriaTrader) return { entradas: [] };
+    const limite = typeof consulta === 'object' && consulta !== null && 'limite' in consulta
+      ? Number((consulta as Record<string, unknown>).limite) || 50
+      : 50;
+    const entradas = await memoriaTrader.buscar('', limite);
+    return { entradas };
+  });
+
+  ipcMain.handle(CANALES.centroEventos, async () => {
+    if (!eventosTrader) return { eventos: [] };
+    const eventosLista = await eventosTrader.leerTodos();
+    return { eventos: eventosLista.slice(-100) };
+  });
+
+  ipcMain.handle(CANALES.centroEstado, async () => {
+    const conexiones = conexionesTrader?.actual() ?? null;
+    return { conexiones, modo: servicioTrader ? 'disponible' : 'no_disponible' };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -516,8 +549,8 @@ app.whenReady().then(() => {
   const modoConfigurado = process.env['QH_TRADING_MODE']?.trim() || __QH_TRADING_MODE__;
   const modo = (modoConfigurado === 'real' ? 'real' : 'paper') as ModoTrading;
   const usuario = process.env['QH_USUARIO']?.trim() || __QH_USUARIO__ || 'usuario';
-  const memoria = new MemoriaTrader(join(app.getPath('userData'), 'memoria-trader'), usuario);
-  const eventos = new EventosTrader(join(app.getPath('userData'), 'eventos-trader'), usuario);
+  memoriaTrader = new MemoriaTrader(join(app.getPath('userData'), 'memoria-trader'), usuario);
+  eventosTrader = new EventosTrader(join(app.getPath('userData'), 'eventos-trader'), usuario);
   const mcp = new ClienteMcpTrader({
     url: process.env['QH_TRADER_MCP_URL']?.trim() || __QH_TRADER_MCP_URL__ || '',
     token: process.env['QH_TRADER_MCP_TOKEN']?.trim() || undefined,
@@ -526,7 +559,7 @@ app.whenReady().then(() => {
     ? join(process.resourcesPath, 'mt5-bridge', 'quantum-mt5-bridge.exe')
     : join(app.getAppPath(), '..', 'mt5-bridge', 'dist', 'quantum-mt5-bridge.exe');
   mt5Local = new Mt5Local({ ejecutable: ejecutableMt5 });
-  servicioTrader = new ServicioTrader(mcp, memoria, modo, tradingViewDesktop, mt5Local, navegador, eventos);
+  servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader);
   conexionesTrader = new ConexionesTrader({ navegador, mt5Local });
 
   registrarIpc();

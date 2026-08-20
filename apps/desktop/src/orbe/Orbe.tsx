@@ -359,6 +359,13 @@ export function Orbe(): JSX.Element {
         {abierto ? (
           <div className="orbe__acciones qh-no-drag">
             <button
+              className="orbe__btn-centro"
+              onClick={() => void qh?.abrirCentroControl()}
+              title="Abrir Centro de Control"
+            >
+              ⬚
+            </button>
+            <button
               className="orbe__mic"
               data-on={escuchando}
               onClick={() => void alternarMicrofono()}

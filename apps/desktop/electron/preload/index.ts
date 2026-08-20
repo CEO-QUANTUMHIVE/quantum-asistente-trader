@@ -73,6 +73,15 @@ const api = {
   alDesconexionInactividad: (f: (detalle: string) => void): Baja =>
     escuchar(CANALES.desconexionInactividad, f),
   alError: (f: (detalle: string) => void): Baja => escuchar(CANALES.error, f),
+
+  // --- centro de control -------------------------------------------------
+  abrirCentroControl: (): Promise<void> => ipcRenderer.invoke(CANALES.abrirCentroControl),
+  centroMemoria: (limite?: number): Promise<{ entradas: Array<{ id: string; categoria: string; contenido: string; etiquetas: string[]; creadaEn: string }> }> =>
+    ipcRenderer.invoke(CANALES.centroMemoria, { limite }),
+  centroEventos: (): Promise<{ eventos: Array<{ tipo: string; datos: Record<string, unknown>; cuando: string }> }> =>
+    ipcRenderer.invoke(CANALES.centroEventos),
+  centroEstado: (): Promise<{ conexiones: EstadoConexionesTrader | null; modo: string }> =>
+    ipcRenderer.invoke(CANALES.centroEstado),
 } as const;
 
 export type ApiOrbe = typeof api;

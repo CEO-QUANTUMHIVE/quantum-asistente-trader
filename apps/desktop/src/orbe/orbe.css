@@ -662,3 +662,19 @@ body,
   padding: 0;
   font-size: 14px;
 }
+
+.orbe__btn-centro {
+  background: rgba(212, 175, 55, 0.1);
+  border: 1px solid rgba(212, 175, 55, 0.3);
+  color: var(--qh-gold);
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+.orbe__btn-centro:hover { background: rgba(212, 175, 55, 0.25); }
