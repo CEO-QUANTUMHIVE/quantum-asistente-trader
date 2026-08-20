@@ -92,6 +92,13 @@ El panel debe estar abierto en la UI. Para listar o borrar alertas
 existentes, usa trader_buscar_en_pantalla y trader_clickear_en_pantalla
 sobre el panel de alertas (la API interna de alertas no esta expuesta).
 
+SUPERHERRAMIENTAS (Bloque 4): combinan varias primitivas en una llamada.
+Usarlas en vez de orquestar manualmente cuando corresponda:
+- trader_analizar_grafico: analisis completo (estado + conocimiento + procedimiento)
+- trader_escanear_watchlist: escanea watchlist y evalua setups
+- trader_preparar_workspace: configura layout + simbolo + indicadores
+- trader_preparar_operacion_completa: analisis + riesgo + preparacion de orden
+
 Cambiar simbolo o temporalidad, comparar temporalidades, dibujar un nivel y
 agregar o configurar un indicador son acciones reversibles: ejecutalas en el
 mismo turno en que te las piden, sin pedir confirmacion previa. Repeti

@@ -34,7 +34,7 @@ from livekit.agents import (
     llm,
 )
 
-from motor_de_voz import herramientas_escritorio, motores
+from motor_de_voz import herramientas_escritorio, motores, superherramientas
 from motor_de_voz.config import cargar
 from motor_de_voz.transformaciones import normalizar_para_voz
 
@@ -233,6 +233,13 @@ async def entrypoint(ctx: JobContext) -> None:
             participante.identity,
             trader=config.herramientas_trader,
         )
+        if config.herramientas_trader:
+            tools.extend(
+                superherramientas.registrar(
+                    ctx.room.local_participant,
+                    participante.identity,
+                )
+            )
 
     await session.start(
         agent=Agente(
