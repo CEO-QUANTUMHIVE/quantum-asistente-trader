@@ -28,6 +28,7 @@ from livekit.agents import (
     JobContext,
     JobExecutorType,
     MetricsCollectedEvent,
+    SpeechCreatedEvent,
     UserInputTranscribedEvent,
     cli,
     metrics,
@@ -35,7 +36,13 @@ from livekit.agents import (
     llm,
 )
 
-from motor_de_voz import herramientas_escritorio, modalidad, motores, superherramientas
+from motor_de_voz import (
+    herramientas_escritorio,
+    imagen,
+    modalidad,
+    motores,
+    superherramientas,
+)
 from motor_de_voz.config import cargar
 from motor_de_voz.transformaciones import normalizar_para_voz
 
@@ -73,6 +80,7 @@ class Agente(Agent):
         super().__init__(instructions=instructions, tools=tools or [])
         self._saludo = saludo
         self._imagen_actual = imagen_actual
+        self.foto = imagen.FotoDelTurno()
 
     async def on_enter(self) -> None:
         """Lo primero que dice al entrar alguien.
@@ -106,6 +114,7 @@ class Agente(Agent):
                 inference_detail="high",
             )
         )
+        self.foto.pegada_en(new_message)
 
 
 # Medido en este motor: importar livekit y los plugins cuesta 440 MB, el modelo
@@ -254,13 +263,24 @@ async def entrypoint(ctx: JobContext) -> None:
                 )
             )
 
+    agente = Agente(
+        prompt,
+        config.saludo,
+        tools,
+        imagen_actual=(lambda: ultimo_cuadro) if config.herramientas_trader else None,
+    )
+
+    # La foto del grafico dura un solo turno: cuando la respuesta termina --con
+    # sus llamadas a herramientas incluidas, que es cuando el SpeechHandle se da
+    # por hecho-- se saca del historial. Ver `imagen.py`: si se queda, se
+    # re-manda en cada pedido que sigue y el modelo termina mirando cinco fotos
+    # del mismo chart sin saber cual es la de ahora.
+    @session.on("speech_created")
+    def _foto_de_un_solo_turno(ev: SpeechCreatedEvent) -> None:
+        ev.speech_handle.add_done_callback(lambda _: agente.foto.olvidar())
+
     await session.start(
-        agent=Agente(
-            prompt,
-            config.saludo,
-            tools,
-            imagen_actual=(lambda: ultimo_cuadro) if config.herramientas_trader else None,
-        ),
+        agent=agente,
         room=ctx.room,
         room_options=room_io.RoomOptions(
             text_input=room_io.TextInputOptions(text_input_cb=modal.al_escribir),

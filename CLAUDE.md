@@ -256,6 +256,34 @@ El interruptor se lee **una sola vez**, al crear la respuesta. Si hace falta
 cambiar la modalidad de un turno, hay que hacerlo antes de `generate_reply` —
 tocarlo después no cambia nada de lo que ya está en vuelo.
 
+### La foto del gráfico dura un turno
+
+Cuando alguien pide mirar el gráfico, `Agente.on_user_turn_completed` le pega
+un cuadro de la ventana compartida al mensaje. Ese mensaje **queda en el
+historial** — livekit-agents lo inserta en el chat context
+(`voice/agent_activity.py`, `self._agent._chat_ctx.insert(new_message)`) y
+**nada del framework saca las imágenes después**: no hay una sola mención de
+`ImageContent` en toda la capa `voice/`.
+
+Sin limpiarla, cada mirada se re-manda entera en todos los pedidos que siguen.
+A 1280x720 son **1196 visual tokens** por foto (Claude cobra por parches de
+28x28: `⌈1280/28⌉ × ⌈720/28⌉ = 46 × 26`), más o menos lo que pesa
+`INSTRUCCIONES_TRADER`, repetido en cada turno hasta que se corta la sesión. Y
+lo caro no es la plata: a la quinta mirada el modelo tiene cinco fotos del
+mismo chart en momentos distintos y ninguna forma de saber cuál es la de ahora.
+
+`apps/motor-voz/src/motor_de_voz/imagen.py` la borra apenas termina la
+respuesta, enganchado en `speech_created` → `add_done_callback`. Se usa ese
+momento y no el fin del turno porque el `SpeechHandle` recién se da por hecho
+cuando terminaron **también las llamadas a herramientas** — que sí pueden
+necesitar la imagen. `pegada_en()` además borra la anterior antes de anotar la
+nueva, para el caso raro de un turno que adjunta foto y nunca llega a
+contestar.
+
+Lo que sobrevive es el texto: por eso `INSTRUCCIONES_TRADER` le pide al modelo
+que deje escrito lo que vio. Si contesta "ok" y nada más, la información se
+pierde con la foto.
+
 ### Incidente 2026-08-16: "conecta pero no contesta"
 
 **Síntoma:** la app llega a "conectado", el micrófono prende, el chat de texto
