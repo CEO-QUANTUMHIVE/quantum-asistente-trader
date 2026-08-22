@@ -638,17 +638,19 @@ async function fotografiar(dir: string): Promise<void> {
     informe.push(`fuente: ${elegida.name}`);
   }
 
-  await conectar();
-  await esperar(2500);
+  // La foto de la interfaz va ANTES de conectar y no depende de que la
+  // conexion salga bien. Si `conectar()` falla --credenciales vencidas, motor
+  // caido-- la excepcion se comia toda la corrida y quedaba unicamente
+  // `orbe-colapsado`, que es justo la que no sirve para revisar el panel.
   await tirar('orbe-abierto');
 
-  if (orbe && !orbe.isDestroyed()) {
-    await orbe.webContents.executeJavaScript(
-      "document.querySelector('.orbe__conexiones-resumen')?.click()",
-    );
+  try {
+    await conectar();
+    await esperar(2500);
+    await tirar('orbe-conectado');
+  } catch (error) {
+    informe.push(`conectar: ${error instanceof Error ? error.message : String(error)}`);
   }
-  await esperar(500);
-  await tirar('orbe-conexiones');
 
   // Con el ojo prendido: es lo único que prueba que el bucle de visión llega
   // hasta el modelo. Sin esto, la captura sólo demuestra que la ventana pinta.

@@ -3,7 +3,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SesionRemota, type EstadoSesionRemota } from './sesion-remota.js';
 import logoQuantumHive from '../assets/quantumhive-logo.png';
 
-/** Mismas voces que `electron/canales.ts` — no se importa por estar en otro proyecto de TS. */
+/**
+ * Sobrevive sólo para tipar el `estado.voz` que viaja por IPC: el selector de
+ * voces se sacó de la interfaz porque no elegía nada. La app manda `voz` en el
+ * pedido del token y el servidor la descarta —`emitir_token` sólo lee
+ * `usuario`—; el producto corre el motor `pipeline` y habla con la voz clonada
+ * de Fish (`FISH_VOICE_ID`), que no sale de esta lista. Estos nombres son el
+ * catálogo de OpenAI Realtime, que este producto no usa.
+ */
 const VOCES_DISPONIBLES = [
   'alloy',
   'ash',
@@ -17,20 +24,6 @@ const VOCES_DISPONIBLES = [
   'cedar',
 ] as const;
 type VozDisponible = (typeof VOCES_DISPONIBLES)[number];
-
-/** Nombres propios, para que se entienda de un vistazo quien es varon y quien mujer. */
-const NOMBRE_VOZ: Record<VozDisponible, string> = {
-  alloy: 'Bruno',
-  ash: 'Facu',
-  ballad: 'Santi',
-  coral: 'Juli',
-  echo: 'Lauti',
-  sage: 'Flor',
-  shimmer: 'Vale',
-  verse: 'Thiago',
-  marin: 'Pili',
-  cedar: 'Caro',
-};
 
 /** Espejo de `electron/canales.ts`. `escuchando` no está: lo lleva el orbe. */
 interface EstadoOrbe {
@@ -95,11 +88,8 @@ export function Orbe(): JSX.Element {
   const [turnos, setTurnos] = useState<Turno[]>([]);
   const [borrador, setBorrador] = useState('');
   const [aviso, setAviso] = useState<string | null>(null);
-  const [probandoVoz, setProbandoVoz] = useState(false);
-  const [vocesAbierto, setVocesAbierto] = useState(false);
   const [fuentes, setFuentes] = useState<FuenteInfo[]>([]);
   const [conexiones, setConexiones] = useState<EstadoConexionesTrader | null>(null);
-  const [conexionesAbierto, setConexionesAbierto] = useState(false);
 
   const registro = useRef<HTMLDivElement>(null);
   const [sesionRemotaEstado, setSesionRemotaEstado] = useState<EstadoSesionRemota>('cerrada');
@@ -178,7 +168,6 @@ export function Orbe(): JSX.Element {
       qh.alTexto((f) => agregar('copiloto', f)),
       qh.alTurnoFin(() => {
         cerrarTurno();
-        setProbandoVoz(false);
       }),
       qh.alInterrumpido(() => {
         // El usuario habló encima: lo que quedaba en la cola ya no vale.
@@ -193,7 +182,6 @@ export function Orbe(): JSX.Element {
       }),
       qh.alError((detalle) => {
         setAviso(detalle);
-        setProbandoVoz(false);
       }),
     ];
 
@@ -251,18 +239,6 @@ export function Orbe(): JSX.Element {
     }
   }, [qh, escuchando, sesionRemota]);
 
-  const elegirYProbarVoz = useCallback(
-    async (voz: VozDisponible) => {
-      if (qh === null || probandoVoz) return;
-      setProbandoVoz(true);
-      setAviso(null);
-      setVocesAbierto(false);
-      await qh.elegirVoz(voz);
-      setProbandoVoz(false);
-    },
-    [qh, probandoVoz],
-  );
-
   const enviar = useCallback(async () => {
     const texto = borrador.trim();
     if (!texto || qh === null) return;
@@ -284,23 +260,20 @@ export function Orbe(): JSX.Element {
     await qh?.frenar(!estado.frenado);
   }, [qh, estado.frenado]);
 
-  const elegirFuente = useCallback(
-    async (sourceId: string) => {
-      if (qh === null || estado.observando) return;
-      const fuente = fuentes.find((item) => item.source_id === sourceId);
-      if (!fuente) return;
-      await qh.elegirFuente(fuente.source_id, fuente.name);
-      setAviso(null);
-    },
-    [estado.observando, fuentes, qh],
-  );
-
   const alternarVision = useCallback(async () => {
     if (qh === null) return;
     const activar = !estado.observando;
-    if (activar && !estado.fuente) {
-      setAviso('Primero elegí la ventana de TradingView que querés compartir.');
-      return;
+    // Un botón, no un desplegable: siempre la pantalla entera. Elegir ventana
+    // era un paso más para el usuario y la mitad de las veces elegía la
+    // equivocada. `desktopCapturer` marca las pantallas con el prefijo
+    // `screen:`; si no hubiera ninguna, cae en la primera fuente que haya.
+    if (activar) {
+      const pantalla = fuentes.find((f) => f.source_id.startsWith('screen:')) ?? fuentes[0];
+      if (!pantalla) {
+        setAviso('Windows no devolvió ninguna pantalla para compartir.');
+        return;
+      }
+      await qh.elegirFuente(pantalla.source_id, pantalla.name);
     }
     try {
       await sesionRemota.pantalla(activar);
@@ -312,7 +285,7 @@ export function Orbe(): JSX.Element {
         `No pude compartir esa ventana: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
-  }, [estado.fuente, estado.observando, qh, sesionRemota]);
+  }, [estado.observando, fuentes, qh, sesionRemota]);
 
   const conectarServicio = useCallback(
     async (servicio: 'desktop' | 'mt5') => {
@@ -359,13 +332,6 @@ export function Orbe(): JSX.Element {
         {abierto ? (
           <div className="orbe__acciones qh-no-drag">
             <button
-              className="orbe__btn-centro"
-              onClick={() => void qh?.abrirCentroControl()}
-              title="Abrir Centro de Control"
-            >
-              ⬚
-            </button>
-            <button
               className="orbe__mic"
               data-on={escuchando}
               onClick={() => void alternarMicrofono()}
@@ -398,98 +364,41 @@ export function Orbe(): JSX.Element {
         <>
           <button
             type="button"
-            className="orbe__fuentes-resumen qh-no-drag"
-            onClick={() => setVocesAbierto((v) => !v)}
+            className="orbe__accion-ancha qh-no-drag"
+            onClick={() => void qh?.abrirCentroControl()}
           >
-            <span className="orbe__fuentes-resumen-texto">Elegí a tu asistente: {NOMBRE_VOZ[estado.voz]}</span>
-            <span className="orbe__fuentes-resumen-flecha">{vocesAbierto ? '▴' : '▾'}</span>
+            Panel de Control
           </button>
 
-          {vocesAbierto ? (
-            <div className="orbe__voces qh-no-drag">
-              {VOCES_DISPONIBLES.map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  className="orbe__voz-chip"
-                  data-activa={estado.voz === v}
-                  disabled={escuchando || probandoVoz}
-                  onClick={() => void elegirYProbarVoz(v)}
-                  title={`Elegir y escuchar a ${NOMBRE_VOZ[v]}`}
-                >
-                  {NOMBRE_VOZ[v]}
-                </button>
-              ))}
-            </div>
-          ) : null}
-
-          <button
-            type="button"
-            className="orbe__fuentes-resumen orbe__conexiones-resumen qh-no-drag"
-            onClick={() => setConexionesAbierto((valor) => !valor)}
-          >
-            <span className="orbe__fuentes-resumen-texto">
-              Conexiones · {cantidadConectadas(conexiones)} listas
-            </span>
-            <span className="orbe__fuentes-resumen-flecha">{conexionesAbierto ? '▴' : '▾'}</span>
-          </button>
-
-          {conexionesAbierto && conexiones ? (
-            <div className="orbe__conexiones qh-no-drag">
-              <ConexionCard
+          {conexiones ? (
+            <div className="orbe__conexiones-directas qh-no-drag">
+              <BotonConexion
                 conexion={conexiones.tradingViewDesktop}
-                accion="Conectar aplicación"
-                pasos={[
-                  'Cerrá TradingView por completo si ya estaba abierto.',
-                  'Quantum lo abre con su canal local de control.',
-                  'Tu sesión y suscripción siguen siendo las de TradingView.',
-                ]}
+                accion="Conectar TradingView"
                 onConectar={() => void conectarServicio('desktop')}
               />
-              <ConexionCard
+              <BotonConexion
                 conexion={conexiones.mt5}
                 accion="Conectar MT5"
-                pasos={[
-                  `Abrí MT5 en esta PC o VM (${conexiones.vm}).`,
-                  'Iniciá sesión en la cuenta y guardala en el terminal.',
-                  'Quantum mostrará la cuenta activa antes de preparar una orden.',
-                  'Durante la beta sólo ejecuta en cuentas demo; las reales quedan bloqueadas.',
-                ]}
                 onConectar={() => void conectarServicio('mt5')}
               />
-              <p className="orbe__conexion-ayuda">
-                TradingView Desktop para gráficos. MT5 para operar. El Navegador Quantum queda libre para investigaciones.
-              </p>
             </div>
           ) : null}
 
           <div className="orbe__pantalla qh-no-drag">
-            <select
-              value={estado.fuente ?? ''}
-              disabled={estado.observando}
-              onChange={(evento) => void elegirFuente(evento.target.value)}
-              aria-label="Ventana que puede mirar el asistente"
-            >
-              <option value="">¿Qué ventana querés que mire?</option>
-              {fuentes.map((fuente) => (
-                <option key={fuente.source_id} value={fuente.source_id}>
-                  {fuente.name}
-                </option>
-              ))}
-            </select>
             <button
               type="button"
               data-on={estado.observando}
               onClick={() => void alternarVision()}
-              title="La imagen se envía al asistente únicamente cuando se la pedís"
+              title="Mientras esté compartida, el asistente ve la pantalla en cada mensaje"
             >
-              {estado.observando ? 'Dejar de mirar' : 'Compartir'}
+              {estado.observando ? 'Dejar de ver la pantalla' : 'Compartir pantalla'}
             </button>
           </div>
 
           {estado.observando ? (
             <p className="orbe__vision-nota qh-no-drag">
-              Ventana lista. La analiza sólo cuando le decís “mirá el gráfico”.
+              Está viendo tu pantalla en cada mensaje.
             </p>
           ) : null}
 
@@ -535,39 +444,49 @@ export function Orbe(): JSX.Element {
   );
 }
 
-function cantidadConectadas(conexiones: EstadoConexionesTrader | null): number {
-  if (!conexiones) return 0;
-  return [conexiones.tradingViewDesktop, conexiones.mt5].filter(
-    (conexion) => conexion.estado === 'conectado',
-  ).length;
-}
-
-function ConexionCard({
+/**
+ * Un botón por conexión, sin desplegable ni pasos plegados.
+ *
+ * Antes esto era un `<details>` adentro de otro desplegable: apretabas
+ * "Conectar", el proceso tardaba sus segundos y no pasaba nada visible, así
+ * que no sabías si el clic había entrado. Ahora el botón mismo se convierte
+ * en el indicador —"Conectando…" con la rueda girando— y el detalle sólo
+ * aparece cuando hay algo que resolver.
+ */
+function BotonConexion({
   conexion,
   accion,
-  pasos,
   onConectar,
 }: {
   conexion: ConexionTrader;
   accion: string;
-  pasos: string[];
   onConectar: () => void;
 }): JSX.Element {
+  const conectando = conexion.estado === 'conectando';
+  const conectado = conexion.estado === 'conectado';
   return (
-    <details className="conexion" data-estado={conexion.estado}>
-      <summary>
-        <span className="conexion__punto" aria-hidden="true" />
-        <span className="conexion__nombre">{conexion.titulo}</span>
-        <span className="conexion__estado">{etiquetaConexion(conexion.estado)}</span>
-      </summary>
-      <p>{conexion.detalle}</p>
-      <ol>
-        {pasos.map((paso) => <li key={paso}>{paso}</li>)}
-      </ol>
-      <button type="button" disabled={conexion.estado === 'conectando'} onClick={onConectar}>
-        {conexion.estado === 'conectando' ? 'Conectando…' : accion}
+    <div className="conexion-directa" data-estado={conexion.estado}>
+      <button
+        type="button"
+        className="conexion-directa__boton"
+        disabled={conectando || conectado}
+        aria-busy={conectando}
+        onClick={onConectar}
+        title={conexion.detalle}
+      >
+        {conectando ? (
+          <span className="conexion-directa__rueda" aria-hidden="true" />
+        ) : (
+          <span className="conexion-directa__punto" aria-hidden="true" />
+        )}
+        <span className="conexion-directa__texto">
+          {conectando ? 'Conectando…' : conectado ? `${conexion.titulo} listo` : accion}
+        </span>
       </button>
-    </details>
+      {!conectando && !conectado && conexion.detalle ? (
+        <p className="conexion-directa__detalle">{conexion.detalle}</p>
+      ) : null}
+    </div>
   );
 }
 
