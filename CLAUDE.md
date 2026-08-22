@@ -228,6 +228,34 @@ local, `gcloud` y la shell remota. Si necesita un pipe, hacelo en dos pasos.
 `journalctl -f` (follow) corta el túnel en unos segundos; para mirar en vivo,
 sondeá con `--since '1 minute ago'` cada rato en vez de seguir el stream.
 
+### La respuesta sale por donde entró el mensaje
+
+Lo que se escribe se contesta por escrito; lo que se habla, hablando. El
+interruptor es `session.output.audio_enabled` y **no es un mute**:
+livekit-agents resuelve `audio_output = session.output.audio if
+session.output.audio_enabled else None` justo cuando crea cada respuesta
+(`voice/agent_activity.py`), y con `None` ni siquiera llama al TTS. Un mensaje
+escrito no gasta caracteres de Fish y el texto sale de una, sin ir al ritmo del
+habla.
+
+Vive en `apps/motor-voz/src/motor_de_voz/modalidad.py`, enganchado en
+`agente.py` por dos lados:
+
+- `RoomOptions(text_input=TextInputOptions(text_input_cb=modal.al_escribir))`
+  intercepta lo que llega por `lk.chat` y apaga el audio antes de generar.
+- el evento `user_input_transcribed` lo vuelve a encender apenas alguien habla.
+  Ese evento, y no `on_user_turn_completed`, porque los motores de voz a voz
+  (gemini/openai) no pasan por ese método: enganchado sólo ahí, quien escribiera
+  una vez se quedaba sin voz para el resto de la sesión.
+
+`modalidad.py` **no importa livekit a propósito** — así el test lo ejercita con
+una sesión falsa. La transcripción queda siempre prendida: el que habla ve la
+respuesta escrita en el chat igual que antes.
+
+El interruptor se lee **una sola vez**, al crear la respuesta. Si hace falta
+cambiar la modalidad de un turno, hay que hacerlo antes de `generate_reply` —
+tocarlo después no cambia nada de lo que ya está en vuelo.
+
 ### Incidente 2026-08-16: "conecta pero no contesta"
 
 **Síntoma:** la app llega a "conectado", el micrófono prende, el chat de texto

@@ -28,13 +28,14 @@ from livekit.agents import (
     JobContext,
     JobExecutorType,
     MetricsCollectedEvent,
+    UserInputTranscribedEvent,
     cli,
     metrics,
     room_io,
     llm,
 )
 
-from motor_de_voz import herramientas_escritorio, motores, superherramientas
+from motor_de_voz import herramientas_escritorio, modalidad, motores, superherramientas
 from motor_de_voz.config import cargar
 from motor_de_voz.transformaciones import normalizar_para_voz
 
@@ -183,6 +184,18 @@ async def entrypoint(ctx: JobContext) -> None:
 
     session: AgentSession = AgentSession(**motores.componentes(config), **extras)
 
+    # Lo escrito se contesta escribiendo, lo hablado hablando. Ver
+    # `modalidad.py`: el interruptor apaga el TTS, no solo la pista de audio.
+    modal = modalidad.RespuestaModal()
+
+    # El audio vuelve apenas la persona habla, aunque el ultimo mensaje haya
+    # sido escrito. Se engancha en este evento y no en `on_user_turn_completed`
+    # porque los motores de voz a voz no pasan por ese metodo: sin esto, quien
+    # escribiera una vez se quedaba sin voz para el resto de la sesion.
+    @session.on("user_input_transcribed")
+    def _volvio_la_voz(_ev: UserInputTranscribedEvent) -> None:
+        modal.al_hablar(session)
+
     @session.on("metrics_collected")
     def _metricas(ev: MetricsCollectedEvent) -> None:
         metrics.log_metrics(ev.metrics)
@@ -249,7 +262,9 @@ async def entrypoint(ctx: JobContext) -> None:
             imagen_actual=(lambda: ultimo_cuadro) if config.herramientas_trader else None,
         ),
         room=ctx.room,
-        room_options=room_io.RoomOptions(),
+        room_options=room_io.RoomOptions(
+            text_input=room_io.TextInputOptions(text_input_cb=modal.al_escribir),
+        ),
     )
 
 
