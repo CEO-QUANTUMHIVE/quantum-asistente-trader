@@ -282,9 +282,8 @@ tocarlo después no cambia nada de lo que ya está en vuelo.
 
 ### La foto del gráfico dura un turno
 
-Cuando alguien pide mirar el gráfico, `Agente.on_user_turn_completed` le pega
-un cuadro de la ventana compartida al mensaje. Ese mensaje **queda en el
-historial** — livekit-agents lo inserta en el chat context
+Mientras haya pantalla compartida, **cada** mensaje del usuario —hablado o
+escrito— se va con un cuadro adjunto. Ese mensaje **queda en el historial** — livekit-agents lo inserta en el chat context
 (`voice/agent_activity.py`, `self._agent._chat_ctx.insert(new_message)`) y
 **nada del framework saca las imágenes después**: no hay una sola mención de
 `ImageContent` en toda la capa `voice/`.
@@ -307,6 +306,18 @@ contestar.
 Lo que sobrevive es el texto: por eso `INSTRUCCIONES_TRADER` le pide al modelo
 que deje escrito lo que vio. Si contesta "ok" y nada más, la información se
 pierde con la foto.
+
+**No hay heurística de palabras clave decidiendo cuándo mirar, y no la
+vuelvas a poner.** La hubo, y no puede funcionar: "que vez" con z, "marcame
+las veces que se salió de las bandas", "hay alguna posibilidad de scalping"
+son todos pedidos de mirar y ninguno se parece al anterior. Cuando fallaba, el
+modelo no decía "no veo" — describía el gráfico igual, con números de turnos
+viejos. Llegó a decir *"el RSI está en 42"* con un **30,30** en pantalla,
+porque el 42 era de veinte minutos antes. Adivinar la intención con `in` sobre
+un string es el error de fondo: quien sabe si el mensaje habla del gráfico es
+el modelo, y para saberlo necesita verlo. `pide_ver_grafico` sobrevive para un
+solo trabajo sin riesgo — avisar que falta apretar Compartir cuando encima no
+hay ningún cuadro que mandar.
 
 ### Incidente 2026-08-16: "conecta pero no contesta"
 

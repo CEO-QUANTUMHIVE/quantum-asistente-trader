@@ -85,28 +85,40 @@ class Agente(Agent):
         self.mirar_si_lo_piden(new_message)
 
     def mirar_si_lo_piden(self, mensaje: llm.ChatMessage) -> None:
-        """Adjunta un solo cuadro cuando la persona pide mirar el grafico.
+        """Le adjunta al mensaje el cuadro actual de la ventana compartida.
 
-        Lo llaman los DOS caminos, el hablado y el escrito.
-        `on_user_turn_completed` corre unicamente cuando el turno vino del
-        STT: enganchada nada mas ahi, la vision no existia para quien
-        escribe. Con el microfono apagado el agente contestaba "no tengo
-        acceso a la pantalla que estas compartiendo" aunque estuviera
-        compartida y el cartel dijera "Ventana lista" -- y peor, a veces
-        describia niveles sacados del texto anterior como si los estuviera
-        mirando. Visto en vivo el 2026-08-22.
+        **Mientras haya pantalla compartida se adjunta siempre**, no cuando
+        una lista de palabras adivina que la persona queria que mire.
+
+        Esa lista existio y no funcionaba, porque no puede funcionar: "que
+        vez" con z, "marcame las veces que se salio de las bandas", "hay
+        alguna posibilidad de scalping" son todos pedidos de mirar y ninguno
+        se parece al anterior. Cada vez que fallaba, el modelo no decia "no
+        veo": describia el grafico igual, con numeros de turnos anteriores.
+        Llego a decir "el RSI esta en 42" con un 30,30 en pantalla, porque el
+        42 era de veinte minutos antes.
+
+        Adivinar la intencion con `in` sobre un string es el error de fondo.
+        Quien sabe si el mensaje habla del grafico es el modelo, y para
+        saberlo necesita verlo: dandole el cuadro siempre, la pregunta
+        desaparece en vez de contestarse mal.
+
+        Sale barato porque la foto dura un solo turno (ver `imagen.py`): son
+        1196 tokens por turno mientras se comparte, y nunca se acumulan.
+        `pide_ver_grafico` queda para un solo trabajo, sin riesgo: avisar que
+        falta apretar Compartir cuando encima no hay nada que mandar.
         """
         if self._imagen_actual is None:
             return
-        if not imagen.pide_ver_grafico(mensaje.text_content or ""):
-            return
         cuadro = self._imagen_actual()
         if cuadro is None:
-            mensaje.content.append(
-                "No hay una ventana compartida: en este turno NO recibiste "
-                "ninguna imagen. Decilo asi de claro y pedile a la persona que "
-                "elija la ventana y pulse Compartir. No describas el grafico."
-            )
+            if imagen.pide_ver_grafico(mensaje.text_content or ""):
+                mensaje.content.append(
+                    "No hay una ventana compartida: en este turno NO recibiste "
+                    "ninguna imagen. Decilo asi de claro y pedile a la persona "
+                    "que elija la ventana y pulse Compartir. No describas el "
+                    "grafico."
+                )
             return
         mensaje.content.append(
             llm.ImageContent(
