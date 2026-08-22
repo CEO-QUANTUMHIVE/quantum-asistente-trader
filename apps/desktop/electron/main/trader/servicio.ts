@@ -359,6 +359,16 @@ export class ServicioTrader {
     const tp = Number(args['tp']);
     const etiqueta = String(args['etiqueta'] ?? 'Long').trim().slice(0, 60);
     if (!entrada || !sl || !tp) throw new ErrorValidacion('Faltan entrada, sl o tp.');
+    // Un long con el stop arriba y el objetivo abajo es un short mal escrito.
+    // El dibujo usa Math.abs(), así que sin este control saldría un cuadro
+    // prolijo con el stop del lado equivocado: el peor error posible acá.
+    // Ya pasó: propuso "compra" con entrada 53180, sl 53532 y tp 53000.
+    if (!(sl < entrada && entrada < tp)) {
+      throw new ErrorValidacion(
+        `Un long necesita sl < entrada < tp y vino sl=${sl}, entrada=${entrada}, tp=${tp}. ` +
+          'Si lo que querés marcar es una venta, usá trader_dibujar_short_position.',
+      );
+    }
     const tv = this.tradingViewDesktop;
     if (!tv || !(await tv.disponible())) {
       throw new ErrorTradingView('Dibujar posición long necesita TradingView Desktop conectado.');
@@ -372,6 +382,13 @@ export class ServicioTrader {
     const tp = Number(args['tp']);
     const etiqueta = String(args['etiqueta'] ?? 'Short').trim().slice(0, 60);
     if (!entrada || !sl || !tp) throw new ErrorValidacion('Faltan entrada, sl o tp.');
+    // Espejo del long: en una venta el stop va arriba y el objetivo abajo.
+    if (!(tp < entrada && entrada < sl)) {
+      throw new ErrorValidacion(
+        `Un short necesita tp < entrada < sl y vino tp=${tp}, entrada=${entrada}, sl=${sl}. ` +
+          'Si lo que querés marcar es una compra, usá trader_dibujar_long_position.',
+      );
+    }
     const tv = this.tradingViewDesktop;
     if (!tv || !(await tv.disponible())) {
       throw new ErrorTradingView('Dibujar posición short necesita TradingView Desktop conectado.');

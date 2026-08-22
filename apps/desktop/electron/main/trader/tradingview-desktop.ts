@@ -497,6 +497,7 @@ export class TradingViewDesktop {
     etiqueta: string,
   ): Promise<unknown> {
     return this.evaluar(`(async function(){
+      var entrada=${entrada},sl=${sl},tp=${tp};
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var model=chart._chartWidget.model();
       var pricescale=model.mainSeries().symbolInfo().pricescale||1;
@@ -506,7 +507,7 @@ export class TradingViewDesktop {
       if(profitLevel<1) profitLevel=1;
       var before=chart.getAllShapes().map(function(s){return s.id;});
       await chart.createShape(
-        {time:Math.floor(Date.now()/1000),price:${entrada}},
+        {time:Math.floor(Date.now()/1000),price:entrada},
         {shape:'long_position',overrides:{
           stopLevel:stopLevel,
           profitLevel:profitLevel,
@@ -515,7 +516,7 @@ export class TradingViewDesktop {
       );
       var after=chart.getAllShapes();
       var nuevo=after.find(function(s){return before.indexOf(s.id)===-1;});
-      return {success:true,shape:'long_position',entry:${entrada},sl:${sl},tp:${tp},
+      return {success:true,shape:'long_position',entry:entrada,sl:sl,tp:tp,
         stopLevel:stopLevel,profitLevel:profitLevel,pricescale:pricescale,
         entity_id:nuevo?nuevo.id:null};
     })()`, true);
@@ -532,6 +533,7 @@ export class TradingViewDesktop {
     etiqueta: string,
   ): Promise<unknown> {
     return this.evaluar(`(async function(){
+      var entrada=${entrada},sl=${sl},tp=${tp};
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var model=chart._chartWidget.model();
       var pricescale=model.mainSeries().symbolInfo().pricescale||1;
@@ -541,7 +543,7 @@ export class TradingViewDesktop {
       if(profitLevel<1) profitLevel=1;
       var before=chart.getAllShapes().map(function(s){return s.id;});
       await chart.createShape(
-        {time:Math.floor(Date.now()/1000),price:${entrada}},
+        {time:Math.floor(Date.now()/1000),price:entrada},
         {shape:'short_position',overrides:{
           stopLevel:stopLevel,
           profitLevel:profitLevel,
@@ -550,7 +552,7 @@ export class TradingViewDesktop {
       );
       var after=chart.getAllShapes();
       var nuevo=after.find(function(s){return before.indexOf(s.id)===-1;});
-      return {success:true,shape:'short_position',entry:${entrada},sl:${sl},tp:${tp},
+      return {success:true,shape:'short_position',entry:entrada,sl:sl,tp:tp,
         stopLevel:stopLevel,profitLevel:profitLevel,pricescale:pricescale,
         entity_id:nuevo?nuevo.id:null};
     })()`, true);
