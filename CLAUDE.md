@@ -138,7 +138,31 @@ TradingView o MT5, envolvé la llamada externa con `como(promesa, ErrorTradingVi
 o `como(promesa, ErrorMt5)` en `servicio.ts` — si no, cualquier falla cae en
 `ELECTRON_ERROR` por defecto y pierde la categoría real.
 
-### 5. Las herramientas del modelo se declaran en dos lados que pueden desincronizarse
+### 5. El JS de `tradingview-desktop.ts` viaja como string: el compilador no lo mira
+
+Cada herramienta CDP arma un `(async function(){...})()` en un template
+literal y lo manda por `Runtime.evaluate`. TypeScript ve un string. Una
+variable sin interpolar no es un error de compilación: es un
+`ReferenceError` en la página, en producción.
+
+**Ya rompió**: `trader_dibujar_long_position` y `trader_dibujar_short_position`
+usaban `entrada`, `sl` y `tp` como variables sueltas —sólo el `${entrada}` del
+campo `price` estaba interpolado. Fallaron el **100% de las veces desde el día
+que se escribieron**, y se publicaron en dos instaladores. En la app se veía
+como *"Hubo un error al marcar la posición"*, que no apunta a nada.
+
+- `apps/desktop/test/tradingview-dibujos.test.ts` corre el string de verdad
+  contra un gráfico de mentira (`new Function('window', ...)` + stubs de
+  `createShape`/`getAllShapes`). Sacándole el arreglo, falla con el mismo
+  `ReferenceError` que se veía en producción.
+- **Si agregás una herramienta que arme JS, agregale un test ahí.** Mockear la
+  capa CDP no prueba nada: deja pasar el string como texto opaco.
+- Ojo también con la geometría: el dibujo usa `Math.abs()`, así que un long con
+  el stop arriba sale como un cuadro prolijo con el stop del lado equivocado.
+  `servicio.ts` lo rechaza antes, con un mensaje que nombra la herramienta
+  correcta para que el modelo se corrija solo.
+
+### 6. Las herramientas del modelo se declaran en dos lados que pueden desincronizarse
 
 El modelo (via Bedrock/LiveKit) solo puede pedir lo que
 `apps/motor-voz/src/motor_de_voz/herramientas_escritorio.py` declara con
