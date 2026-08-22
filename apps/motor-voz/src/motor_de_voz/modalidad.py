@@ -24,6 +24,7 @@ sesion falsa, sin worker ni sala de por medio.
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -39,8 +40,9 @@ class RespuestaModal:
     voz al segundo, que todavia se esta contestando.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, preparar: Callable[[str], Any] | None = None) -> None:
         self._escritos = 0
+        self._preparar = preparar
 
     @property
     def escritos_en_curso(self) -> int:
@@ -57,12 +59,21 @@ class RespuestaModal:
         if not texto:
             return
 
+        # `preparar` puede devolver un ChatMessage en vez del texto pelado, y
+        # ahi es donde el camino escrito consigue ojos: `generate_reply` usa el
+        # mensaje TAL CUAL cuando no es un str (`agent_session.py`), asi que se
+        # le puede adjuntar la foto del grafico igual que en el camino hablado.
+        # Sin esto la vision no existia para quien escribe: con el microfono
+        # apagado el agente contestaba "no tengo acceso a la pantalla" aunque
+        # estuviera compartida.
+        entrada: Any = self._preparar(texto) if self._preparar is not None else texto
+
         self._escritos += 1
         _audio(sesion, encendido=False)
         try:
             async with _turno_de_usuario(sesion):
                 await sesion.interrupt()
-                respuesta = sesion.generate_reply(user_input=texto, input_modality="text")
+                respuesta = sesion.generate_reply(user_input=entrada, input_modality="text")
         except BaseException:
             # Si la respuesta no llego a crearse no hay `done_callback` que
             # devuelva la voz: hay que devolverla aca o la sesion queda muda.

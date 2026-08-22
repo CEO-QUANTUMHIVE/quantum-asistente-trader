@@ -17,7 +17,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import unicodedata
 from collections.abc import Callable
 
 from livekit import rtc
@@ -48,19 +47,6 @@ from motor_de_voz.transformaciones import normalizar_para_voz
 
 logger = logging.getLogger("motor-de-voz")
 
-
-def pide_ver_grafico(texto: str) -> bool:
-    """Detecta un pedido explicito de vision sin dejarla encendida siempre."""
-    normalizado = "".join(
-        caracter
-        for caracter in unicodedata.normalize("NFD", texto.lower())
-        if unicodedata.category(caracter) != "Mn"
-    )
-    acciones = ("mira", "analiza", "revisa", "observa", "que ves", "ves el", "ver el")
-    objetos = ("grafico", "chart", "pantalla", "tradingview", "trading view")
-    return any(accion in normalizado for accion in acciones) and any(
-        objeto in normalizado for objeto in objetos
-    )
 
 
 class Agente(Agent):
@@ -94,19 +80,35 @@ class Agente(Agent):
     async def on_user_turn_completed(
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
     ) -> None:
-        """Adjunta un solo cuadro cuando la persona pide mirar el grafico."""
+        """El camino hablado. Solo corre cuando el turno vino del STT."""
         del turn_ctx
-        texto = new_message.text_content or ""
-        if self._imagen_actual is None or not pide_ver_grafico(texto):
+        self.mirar_si_lo_piden(new_message)
+
+    def mirar_si_lo_piden(self, mensaje: llm.ChatMessage) -> None:
+        """Adjunta un solo cuadro cuando la persona pide mirar el grafico.
+
+        Lo llaman los DOS caminos, el hablado y el escrito.
+        `on_user_turn_completed` corre unicamente cuando el turno vino del
+        STT: enganchada nada mas ahi, la vision no existia para quien
+        escribe. Con el microfono apagado el agente contestaba "no tengo
+        acceso a la pantalla que estas compartiendo" aunque estuviera
+        compartida y el cartel dijera "Ventana lista" -- y peor, a veces
+        describia niveles sacados del texto anterior como si los estuviera
+        mirando. Visto en vivo el 2026-08-22.
+        """
+        if self._imagen_actual is None:
+            return
+        if not imagen.pide_ver_grafico(mensaje.text_content or ""):
             return
         cuadro = self._imagen_actual()
         if cuadro is None:
-            new_message.content.append(
-                "No hay una ventana compartida. Pedile a la persona que elija "
-                "TradingView y pulse Compartir."
+            mensaje.content.append(
+                "No hay una ventana compartida: en este turno NO recibiste "
+                "ninguna imagen. Decilo asi de claro y pedile a la persona que "
+                "elija la ventana y pulse Compartir. No describas el grafico."
             )
             return
-        new_message.content.append(
+        mensaje.content.append(
             llm.ImageContent(
                 image=cuadro,
                 inference_width=1280,
@@ -114,7 +116,18 @@ class Agente(Agent):
                 inference_detail="high",
             )
         )
-        self.foto.pegada_en(new_message)
+        self.foto.pegada_en(mensaje)
+
+    def preparar_escrito(self, texto: str) -> llm.ChatMessage:
+        """Arma el mensaje del camino escrito, con foto si la piden.
+
+        Devuelve un ChatMessage y no el texto pelado porque `generate_reply`
+        usa el objeto tal cual cuando no es un str, y sobre ese objeto se
+        puede adjuntar la imagen.
+        """
+        mensaje = llm.ChatMessage(role="user", content=[texto])
+        self.mirar_si_lo_piden(mensaje)
+        return mensaje
 
 
 # Medido en este motor: importar livekit y los plugins cuesta 440 MB, el modelo
@@ -193,18 +206,6 @@ async def entrypoint(ctx: JobContext) -> None:
 
     session: AgentSession = AgentSession(**motores.componentes(config), **extras)
 
-    # Lo escrito se contesta escribiendo, lo hablado hablando. Ver
-    # `modalidad.py`: el interruptor apaga el TTS, no solo la pista de audio.
-    modal = modalidad.RespuestaModal()
-
-    # El audio vuelve apenas la persona habla, aunque el ultimo mensaje haya
-    # sido escrito. Se engancha en este evento y no en `on_user_turn_completed`
-    # porque los motores de voz a voz no pasan por ese metodo: sin esto, quien
-    # escribiera una vez se quedaba sin voz para el resto de la sesion.
-    @session.on("user_input_transcribed")
-    def _volvio_la_voz(_ev: UserInputTranscribedEvent) -> None:
-        modal.al_hablar(session)
-
     @session.on("metrics_collected")
     def _metricas(ev: MetricsCollectedEvent) -> None:
         metrics.log_metrics(ev.metrics)
@@ -269,6 +270,20 @@ async def entrypoint(ctx: JobContext) -> None:
         tools,
         imagen_actual=(lambda: ultimo_cuadro) if config.herramientas_trader else None,
     )
+
+    # Lo escrito se contesta escribiendo, lo hablado hablando. Ver
+    # `modalidad.py`: el interruptor apaga el TTS, no solo la pista de audio.
+    # `preparar` es lo que le da ojos al camino escrito: arma el mensaje del
+    # usuario con la foto adjunta, igual que hace el camino hablado.
+    modal = modalidad.RespuestaModal(preparar=agente.preparar_escrito)
+
+    # El audio vuelve apenas la persona habla, aunque el ultimo mensaje haya
+    # sido escrito. Se engancha en este evento y no en `on_user_turn_completed`
+    # porque los motores de voz a voz no pasan por ese metodo: sin esto, quien
+    # escribiera una vez se quedaba sin voz para el resto de la sesion.
+    @session.on("user_input_transcribed")
+    def _volvio_la_voz(_ev: UserInputTranscribedEvent) -> None:
+        modal.al_hablar(session)
 
     # La foto del grafico dura un solo turno: cuando la respuesta termina --con
     # sus llamadas a herramientas incluidas, que es cuando el SpeechHandle se da

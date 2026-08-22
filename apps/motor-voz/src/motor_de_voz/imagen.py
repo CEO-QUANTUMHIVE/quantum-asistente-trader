@@ -27,9 +27,50 @@ ejercita con mensajes falsos.
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Any
 
 TIPO_IMAGEN = "image_content"
+
+# Que cuenta como "mirá esto". Hace falta una palabra de cada lista: sola,
+# "mira" no distingue "mira el grafico" de "mira que raro". La lista crecio
+# despues de ver una sesion real: "que vez" (con z), "marcame las veces que
+# se salio de las bandas" y "mira ahi te marque una entrada" no disparaban
+# ninguna, y el modelo, en vez de decir que no veia nada, describia niveles
+# sacados del texto anterior como si los estuviera mirando.
+ACCIONES = (
+    "mira", "mire", "miro", "fijate", "fijese",
+    "analiza", "revisa", "observa", "detecta", "identifica",
+    "marca", "marcame", "senala", "senalame", "mostra", "mostrame",
+    "ves el", "vez el", "ver el", "que hay",
+)
+
+# Estas ya son un pedido de vision por si solas y no necesitan objeto: "que
+# ves" a secas no tiene con que emparejarse, y sin embargo es la forma mas
+# directa de pedir que mire. Va con y sin la "z" del tipeo rapido.
+PEDIDOS_DIRECTOS = (
+    "que ves", "que vez", "que estas viendo", "que se ve",
+    "ves algo", "ves esto", "lo ves", "la vez", "lo vez",
+)
+OBJETOS = (
+    "grafico", "chart", "pantalla", "tradingview", "trading view",
+    "bandas", "banda", "velas", "vela", "rsi", "indicador", "indicadores",
+    "zona", "aca", "aqui", "ahi", "esto",
+)
+
+
+def pide_ver_grafico(texto: str) -> bool:
+    """Detecta un pedido explicito de vision sin dejarla encendida siempre."""
+    normalizado = "".join(
+        caracter
+        for caracter in unicodedata.normalize("NFD", texto.lower())
+        if unicodedata.category(caracter) != "Mn"
+    )
+    if any(pedido in normalizado for pedido in PEDIDOS_DIRECTOS):
+        return True
+    return any(accion in normalizado for accion in ACCIONES) and any(
+        objeto in normalizado for objeto in OBJETOS
+    )
 
 
 class FotoDelTurno:
