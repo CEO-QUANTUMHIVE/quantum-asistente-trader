@@ -17,6 +17,22 @@ graphify path "ConexionesTrader" "AdaptadorMt5"
 
 Reconstruir tras cambios grandes: `graphify . --update`.
 
+El grafo se reconstruye **solo, en cada commit**: hay un hook de post-commit
+instalado (`graphify hook install`). Corre detached, así que `git commit` vuelve
+enseguida; el log queda en `~/.cache/graphify-rebuild.log`.
+
+Dos límites de ese hook, que ya nos costaron un grafo de una semana de viejo:
+
+- **Sólo mira archivos de código.** Un cambio en `.md` —CLAUDE.md, el prompt, la
+  base de conocimiento, los documentos de negocio— no dispara nada. Para eso va
+  `graphify . --update` a mano.
+- **`.git/hooks/` no se versiona.** Un clon nuevo del repo **no trae el hook**.
+  El primer comando después de clonar es `graphify hook install`, o el grafo se
+  queda clavado sin que nadie se entere.
+
+Si dudás, mirá la fecha: `git log -1 --format=%cd` contra la de `graph.json`.
+
+
 Comunidades clave para el trabajo de conexiones: *Servicio Trader y MT5* (63
 nodos), *Canales IPC y conexiones* (47), *Puente MT5 Python* (28), *Cliente CDP
 TradingView* (17) y *Copia local de TradingView*.
