@@ -206,7 +206,7 @@ export const HERRAMIENTAS_LIVE = [
       {
         name: 'trader_capturar_estado',
         description:
-          'Captura un snapshot ligero del estado actual del gráfico (symbol, resolution, studiesCount, studyIds, precio). Usar ANTES de una acción relevante para después pasar el resultado a trader_verificar_cambio. Patrón: capturar → actuar → verificar.',
+          'Captura un snapshot ligero del estado actual del gráfico (symbol, resolution, studiesCount, studies: lista de {id, name} -- el name es el que hay que mirar para saber si un indicador como Bandas de Bollinger (aparece como "MBB") está puesto, un id solo no dice nada -- precio). Usar ANTES de una acción relevante para después pasar el resultado a trader_verificar_cambio. Patrón: capturar → actuar → verificar.',
         parameters: { type: 'OBJECT', properties: {} },
       },
       {

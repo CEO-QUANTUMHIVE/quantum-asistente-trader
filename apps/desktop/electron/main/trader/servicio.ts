@@ -75,8 +75,9 @@ export class ServicioTrader {
 
   /**
    * Captura un snapshot ligero del estado actual para usar como "antes" en
-   * verificarCambio(). Incluye symbol, resolution, cantidad de estudios,
-   * ids de estudios, cantidad de shapes, y precio actual.
+   * verificarCambio(). Incluye symbol, resolution, estudios (id + nombre,
+   * ej. "MBB" para Bandas de Bollinger -- sin el nombre el modelo no puede
+   * saber cual id corresponde a que indicador) y precio actual.
    */
   async capturarEstado(): Promise<unknown> {
     const tv = this.tradingViewDesktop;
@@ -84,11 +85,22 @@ export class ServicioTrader {
       throw new ErrorTradingView('Capturar estado necesita TradingView Desktop conectado.');
     }
     const estado = await como(tv.estadoGrafico(), ErrorTradingView) as Record<string, unknown>;
+    const estudios = Array.isArray(estado.studies)
+      ? (estado.studies as Array<{ id: string; name?: string }>)
+      : [];
     return {
       symbol: estado.symbol,
       resolution: estado.resolution,
-      studiesCount: Array.isArray(estado.studies) ? (estado.studies as unknown[]).length : 0,
-      studyIds: Array.isArray(estado.studies) ? (estado.studies as Array<{ id: string }>).map((s) => s.id) : [],
+      studiesCount: estudios.length,
+      // Antes esto era solo el id (studyIds: ["xj3k2...", ...]) -- una lista
+      // de identificadores internos de TradingView sin ningún nombre. El
+      // modelo no tiene forma de saber cuál de esos ids es "Bollinger
+      // Bands" (que en TradingView aparece como "MBB"), así que cualquier
+      // pedido de eliminar/ocultar/verificar un indicador que la persona no
+      // agregó en el mismo turno fallaba siempre, no a veces. Visto en vivo
+      // el 2026-08-24: dijo "las Bandas de Bollinger no están activas"
+      // mirando un gráfico que las tenía puestas.
+      studies: estudios.map((s) => ({ id: s.id, name: s.name })),
       precio: estado.precio,
       timestamp: Date.now(),
     };
@@ -106,11 +118,14 @@ export class ServicioTrader {
       throw new ErrorTradingView('Verificar cambio necesita TradingView Desktop conectado.');
     }
     const estado = await como(tv.estadoGrafico(), ErrorTradingView) as Record<string, unknown>;
+    const estudiosDespues = Array.isArray(estado.studies)
+      ? (estado.studies as Array<{ id: string; name?: string }>)
+      : [];
     const despues = {
       symbol: estado.symbol,
       resolution: estado.resolution,
-      studiesCount: Array.isArray(estado.studies) ? (estado.studies as unknown[]).length : 0,
-      studyIds: Array.isArray(estado.studies) ? (estado.studies as Array<{ id: string }>).map((s) => s.id) : [],
+      studiesCount: estudiosDespues.length,
+      studies: estudiosDespues.map((s) => ({ id: s.id, name: s.name })),
       precio: estado.precio,
     };
 
@@ -119,12 +134,17 @@ export class ServicioTrader {
     if (antes.symbol !== despues.symbol) cambios.push(`symbol: ${antes.symbol} → ${despues.symbol}`);
     if (antes.resolution !== despues.resolution) cambios.push(`resolution: ${antes.resolution} → ${despues.resolution}`);
 
-    const antesStudies = (antes.studyIds as string[]) ?? [];
-    const despuesStudies = despues.studyIds ?? [];
-    const agregados = despuesStudies.filter((id: string) => !antesStudies.includes(id));
-    const eliminados = antesStudies.filter((id: string) => !despuesStudies.includes(id));
-    if (agregados.length > 0) cambios.push(`indicadores agregados: ${agregados.join(', ')}`);
-    if (eliminados.length > 0) cambios.push(`indicadores eliminados: ${eliminados.join(', ')}`);
+    // Diferenciar por id (dos indicadores pueden compartir nombre), pero
+    // reportar el nombre: un id sin nombre no le sirve de nada al modelo
+    // para decir qué cambió. Antes esto comparaba puros ids ("indicadores
+    // eliminados: xj3k2...") -- informacion tecnicamente correcta e inutil.
+    const antesStudies = (antes.studies as Array<{ id: string; name?: string }>) ?? [];
+    const despuesStudies = despues.studies;
+    const nombrar = (s: { id: string; name?: string }) => s.name || s.id;
+    const agregados = despuesStudies.filter((s) => !antesStudies.some((a) => a.id === s.id));
+    const eliminados = antesStudies.filter((a) => !despuesStudies.some((s) => s.id === a.id));
+    if (agregados.length > 0) cambios.push(`indicadores agregados: ${agregados.map(nombrar).join(', ')}`);
+    if (eliminados.length > 0) cambios.push(`indicadores eliminados: ${eliminados.map(nombrar).join(', ')}`);
 
     const antesCount = (antes.studiesCount as number) ?? 0;
     if (despues.studiesCount !== antesCount) {

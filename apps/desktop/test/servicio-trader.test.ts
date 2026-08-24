@@ -226,6 +226,60 @@ describe('ServicioTrader con TradingView Desktop local', () => {
     });
   });
 
+  it('capturarEstado devuelve el nombre de cada indicador, no solo el id', async () => {
+    // Antes esto era studyIds: ["xj3k2..."] -- una lista de ids internos de
+    // TradingView sin nombre. El modelo no puede buscar "Bollinger" ahi
+    // porque nada dice "Bollinger": TradingView lo llama internamente "MBB".
+    // Visto en vivo el 2026-08-24: dijo "las Bandas de Bollinger no estan
+    // activas" mirando un grafico que las tenia puestas.
+    const { mcp, memoria } = dependencias();
+    const desktop = {
+      disponible: vi.fn(async () => true),
+      estadoGrafico: vi.fn(async () => ({
+        symbol: 'OANDA:XAUUSD',
+        resolution: '1',
+        studies: [{ id: 'st1', name: 'MBB' }, { id: 'st2', name: 'RSI' }],
+        precio: 4658.7,
+      })),
+    };
+    const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
+
+    const estado = await servicio.capturarEstado();
+
+    expect(estado).toMatchObject({
+      studiesCount: 2,
+      studies: [{ id: 'st1', name: 'MBB' }, { id: 'st2', name: 'RSI' }],
+    });
+  });
+
+  it('verificarCambio informa el nombre del indicador eliminado, no un id opaco', async () => {
+    const { mcp, memoria } = dependencias();
+    const desktop = {
+      disponible: vi.fn(async () => true),
+      // Despues de "eliminar" solo queda RSI: MBB (Bollinger) se fue.
+      estadoGrafico: vi.fn(async () => ({
+        symbol: 'OANDA:XAUUSD',
+        resolution: '1',
+        studies: [{ id: 'st2', name: 'RSI' }],
+        precio: 4658.7,
+      })),
+    };
+    const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
+
+    const antes = {
+      symbol: 'OANDA:XAUUSD',
+      resolution: '1',
+      studiesCount: 2,
+      studies: [{ id: 'st1', name: 'MBB' }, { id: 'st2', name: 'RSI' }],
+    };
+    const resultado = await servicio.verificarCambio(antes);
+
+    expect(resultado).toMatchObject({
+      huboCambios: true,
+      cambios: expect.arrayContaining([expect.stringContaining('indicadores eliminados: MBB')]),
+    });
+  });
+
   it('si la persona cancela el dialogo, no se guarda nada en la bitacora', async () => {
     const electron = await import('electron');
     (electron.dialog.showMessageBox as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ response: 0 });
