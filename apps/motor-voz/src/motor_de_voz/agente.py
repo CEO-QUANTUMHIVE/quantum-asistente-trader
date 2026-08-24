@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from livekit import rtc
 from livekit.agents import (
@@ -61,7 +61,7 @@ class Agente(Agent):
         instructions: str,
         saludo: str,
         tools: list | None = None,
-        imagen_actual: Callable[[], rtc.VideoFrame | None] | None = None,
+        imagen_actual: Callable[[], Awaitable[rtc.VideoFrame | None]] | None = None,
     ) -> None:
         super().__init__(instructions=instructions, tools=tools or [])
         self._saludo = saludo
@@ -82,9 +82,9 @@ class Agente(Agent):
     ) -> None:
         """El camino hablado. Solo corre cuando el turno vino del STT."""
         del turn_ctx
-        self.mirar_si_lo_piden(new_message)
+        await self.mirar_si_lo_piden(new_message)
 
-    def mirar_si_lo_piden(self, mensaje: llm.ChatMessage) -> None:
+    async def mirar_si_lo_piden(self, mensaje: llm.ChatMessage) -> None:
         """Le adjunta al mensaje el cuadro actual de la ventana compartida.
 
         **Mientras haya pantalla compartida se adjunta siempre**, no cuando
@@ -107,10 +107,18 @@ class Agente(Agent):
         1196 tokens por turno mientras se comparte, y nunca se acumulan.
         `pide_ver_grafico` queda para un solo trabajo, sin riesgo: avisar que
         falta apretar Compartir cuando encima no hay nada que mandar.
+
+        `_imagen_actual` es async y puede tardar un momento en vez de leer
+        una variable ya lista: si la pantalla se acaba de compartir, el
+        primer cuadro de video puede no haber llegado todavia (negociacion
+        WebRTC + decodificar el primer frame no es instantaneo). Sin esperar
+        ese momento, quien comparte y pregunta enseguida --el caso mas
+        comun-- se encontraba con "no hay ventana compartida" a pesar de
+        tenerla prendida. Queja repetida de usuarios reales el 2026-08-24.
         """
         if self._imagen_actual is None:
             return
-        cuadro = self._imagen_actual()
+        cuadro = await self._imagen_actual()
         if cuadro is None:
             if imagen.pide_ver_grafico(mensaje.text_content or ""):
                 mensaje.content.append(
@@ -130,7 +138,7 @@ class Agente(Agent):
         )
         self.foto.pegada_en(mensaje)
 
-    def preparar_escrito(self, texto: str) -> llm.ChatMessage:
+    async def preparar_escrito(self, texto: str) -> llm.ChatMessage:
         """Arma el mensaje del camino escrito, con foto si la piden.
 
         Devuelve un ChatMessage y no el texto pelado porque `generate_reply`
@@ -138,7 +146,7 @@ class Agente(Agent):
         puede adjuntar la imagen.
         """
         mensaje = llm.ChatMessage(role="user", content=[texto])
-        self.mirar_si_lo_piden(mensaje)
+        await self.mirar_si_lo_piden(mensaje)
         return mensaje
 
 
@@ -229,6 +237,16 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ultimo_cuadro: rtc.VideoFrame | None = None
     tareas_video: set[asyncio.Task[None]] = set()
+    tracks_video_activos = 0
+    llego_un_cuadro = asyncio.Event()
+
+    # Segundos que se espera un primer cuadro cuando la pantalla se acaba de
+    # compartir. Leer `ultimo_cuadro` directamente sin esto fallaba justo en
+    # el caso mas comun: compartir y preguntar enseguida. La negociacion
+    # WebRTC y decodificar el primer frame de video no son instantaneos, y
+    # antes no habia ninguna espera -- si el cuadro no habia llegado todavia,
+    # la respuesta era "no hay ventana compartida" con la pantalla prendida.
+    ESPERA_PRIMER_CUADRO_S = float(os.environ.get("AGENTE_ESPERA_PRIMER_CUADRO_S", "3"))
 
     async def consumir_video(track: rtc.Track) -> None:
         nonlocal ultimo_cuadro
@@ -236,17 +254,52 @@ async def entrypoint(ctx: JobContext) -> None:
         try:
             async for evento in stream:
                 ultimo_cuadro = evento.frame
+                llego_un_cuadro.set()
         finally:
             await stream.aclose()
 
     def al_suscribir_track(track: rtc.Track, *_args: object) -> None:
+        nonlocal tracks_video_activos
         if track.kind != rtc.TrackKind.KIND_VIDEO:
             return
+        # Se cuenta ACA, sincronico, no adentro de consumir_video: esa
+        # corrutina recien arranca en la proxima vuelta del loop de eventos
+        # (create_task no ejecuta nada al toque). Contarlo alla dejaba una
+        # ventana angosta donde ya habia un track suscrito pero
+        # tracks_video_activos seguia en 0.
+        tracks_video_activos += 1
+
+        def al_terminar(_t: asyncio.Task[None]) -> None:
+            nonlocal tracks_video_activos
+            tracks_video_activos -= 1
+            tareas_video.discard(_t)
+
         tarea = asyncio.create_task(consumir_video(track))
         tareas_video.add(tarea)
-        tarea.add_done_callback(tareas_video.discard)
+        tarea.add_done_callback(al_terminar)
 
     ctx.room.on("track_subscribed", al_suscribir_track)
+
+    async def obtener_cuadro() -> rtc.VideoFrame | None:
+        """El cuadro actual, esperando un instante si recien empezo a compartir.
+
+        No es `lambda: ultimo_cuadro`: eso lee una variable en el momento
+        exacto en que se pregunta, sin importarle si el video esta a mitad
+        de camino de llegar. Si hay un track de video suscrito pero todavia
+        ningun cuadro decodificado, vale la pena esperar unos segundos antes
+        de decir "no veo nada" -- la persona SI esta compartiendo, el cuadro
+        esta en camino.
+        """
+        if ultimo_cuadro is not None:
+            return ultimo_cuadro
+        if tracks_video_activos == 0:
+            return None
+        llego_un_cuadro.clear()
+        try:
+            await asyncio.wait_for(llego_un_cuadro.wait(), timeout=ESPERA_PRIMER_CUADRO_S)
+        except TimeoutError:
+            return None
+        return ultimo_cuadro
 
     async def cerrar_video() -> None:
         for tarea in list(tareas_video):
@@ -280,7 +333,7 @@ async def entrypoint(ctx: JobContext) -> None:
         prompt,
         config.saludo,
         tools,
-        imagen_actual=(lambda: ultimo_cuadro) if config.herramientas_trader else None,
+        imagen_actual=obtener_cuadro if config.herramientas_trader else None,
     )
 
     # Lo escrito se contesta escribiendo, lo hablado hablando. Ver

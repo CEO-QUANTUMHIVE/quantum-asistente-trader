@@ -24,7 +24,7 @@ sesion falsa, sin worker ni sala de por medio.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -40,7 +40,7 @@ class RespuestaModal:
     voz al segundo, que todavia se esta contestando.
     """
 
-    def __init__(self, preparar: Callable[[str], Any] | None = None) -> None:
+    def __init__(self, preparar: Callable[[str], Awaitable[Any]] | None = None) -> None:
         self._escritos = 0
         self._preparar = preparar
 
@@ -66,7 +66,7 @@ class RespuestaModal:
         # Sin esto la vision no existia para quien escribe: con el microfono
         # apagado el agente contestaba "no tengo acceso a la pantalla" aunque
         # estuviera compartida.
-        entrada: Any = self._preparar(texto) if self._preparar is not None else texto
+        entrada: Any = await self._preparar(texto) if self._preparar is not None else texto
 
         self._escritos += 1
         _audio(sesion, encendido=False)
