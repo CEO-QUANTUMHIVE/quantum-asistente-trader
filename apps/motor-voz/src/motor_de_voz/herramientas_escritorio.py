@@ -116,6 +116,16 @@ de riesgo", o similar:
 - NUNCA uses trader_clickear_en_pantalla para clickear el botón "Operar" de
   TradingView — eso abre el panel de broker, no marca entradas.
 
+trader_eliminar_todos_dibujos borra TODO lo dibujado en el gráfico, incluido
+lo que la persona marcó a mano o en un turno anterior. Usala únicamente
+cuando pida borrar/limpiar/eliminar TODO explícitamente. Un pedido de
+marcar algo nuevo — "marcame el mínimo y el máximo", "dibujame una
+tendencia" — es aditivo, nunca implica borrar lo que ya estaba. Ante la
+duda, usá trader_eliminar_dibujo con el entity_id puntual, o simplemente
+agregá el dibujo nuevo sin tocar los demás. Ya pasó: pidieron marcar
+mínimo y máximo y se borró un análisis entero que la persona ya tenía
+armado.
+
 CERRAR DIALOGOS: si un dialogo queda abierto (indicadores, alertas, broker,
 etc.), usá trader_buscar_en_pantalla para encontrar el botón de cerrar (X)
 y trader_clickear_en_pantalla para cerrarlo. Nunca dejes dialogos abiertos
@@ -304,7 +314,7 @@ def para(
         return await _ejecutar(participante, destino, "trader_estado_grafico", {})
 
     @llm.function_tool(
-        description="Captura un snapshot ligero del estado actual (symbol, resolution, studiesCount, studyIds, precio). Usar ANTES de una accion relevante para despues pasar el resultado a trader_verificar_cambio. Patron: capturar -> actuar -> verificar."
+        description="Captura un snapshot ligero del estado actual (symbol, resolution, studiesCount, studies: lista de {id, name} -- el name es el que hay que mirar para saber si un indicador como Bandas de Bollinger [aparece como \"MBB\"] esta puesto, un id solo no dice nada -- precio). Usar ANTES de una accion relevante para despues pasar el resultado a trader_verificar_cambio. Patron: capturar -> actuar -> verificar."
     )
     async def trader_capturar_estado() -> str:
         return await _ejecutar(participante, destino, "trader_capturar_estado", {})
