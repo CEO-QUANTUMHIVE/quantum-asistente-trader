@@ -546,6 +546,20 @@ export class ServicioTrader {
       cantidad: orden.cantidad,
       modo: this.modo,
     });
+    // La bitácora no puede depender de que el modelo se acuerde de llamar a
+    // trader_recordar: INSTRUCCIONES_TRADER le dice al usuario que las
+    // operaciones "se registran automáticamente al confirmar una orden", y
+    // hasta acá era falso — registrarOperacion() existe hace rato en
+    // memoria.ts (con su resumen formateado y todo) pero nada la llamaba.
+    await this.memoria.registrarOperacion({
+      simbolo: orden.simbolo,
+      lado: orden.lado,
+      tipo: orden.tipo,
+      cantidad: orden.cantidad,
+      entrada: orden.precio ?? 0,
+      stopLoss: orden.stopLoss,
+      takeProfit: orden.takeProfit,
+    });
     return resultado;
   }
 

@@ -1,12 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ServicioTrader } from '../electron/main/trader/servicio.js';
+
+// confirmarOrden() abre un dialog nativo antes de ejecutar: sin mockear
+// 'electron' esto revienta con "Cannot read properties of undefined", porque
+// `dialog` importado fuera de un proceso Electron real resuelve a una ruta de
+// string, no al modulo. `response: 1` simula que la persona confirmo.
+vi.mock('electron', () => ({
+  dialog: { showMessageBox: vi.fn(async () => ({ response: 1 })) },
+}));
+
+const { ServicioTrader } = await import('../electron/main/trader/servicio.js');
 
 function dependencias() {
   const mcp = {
     estaConfigurado: vi.fn(() => true),
     llamarHerramienta: vi.fn(async () => ({ origen: 'mcp' })),
   };
-  const memoria = { guardar: vi.fn(), buscar: vi.fn() };
+  const memoria = { guardar: vi.fn(), buscar: vi.fn(), registrarOperacion: vi.fn() };
   const desktop = {
     disponible: vi.fn(async () => true),
     estadoGrafico: vi.fn(async () => ({ symbol: 'NASDAQ:AAPL', resolution: '15' })),
@@ -182,5 +191,57 @@ describe('ServicioTrader con TradingView Desktop local', () => {
     await expect(servicio.cerrarPestana({})).rejects.toThrow(/falta el id/i);
     expect(desktop.cambiarPestana).not.toHaveBeenCalled();
     expect(desktop.cerrarPestana).not.toHaveBeenCalled();
+  });
+
+  it('confirmar una orden la guarda sola en la bitacora, sin trader_recordar', async () => {
+    // INSTRUCCIONES_TRADER le dice al modelo que "las operaciones se
+    // registran automaticamente al confirmar una orden" -- esto es lo que
+    // hace que eso sea cierto. registrarOperacion() vive hace rato en
+    // memoria.ts (resumen formateado, categoria 'operacion') pero nada la
+    // llamaba desde confirmarOrden.
+    const { mcp, memoria, desktop } = dependencias();
+    const mt5 = {
+      disponible: vi.fn(async () => true),
+      prepararOrden: vi.fn(async () => ({ revision: { retcode: 0 } })),
+      enviarOrdenDemo: vi.fn(async () => ({ exito: true })),
+    };
+    const servicio = new ServicioTrader(
+      mcp as never, memoria as never, 'paper', desktop as never, mt5 as never,
+    );
+
+    const { id } = await servicio.prepararOrden({
+      simbolo: 'EURUSD', lado: 'compra', tipo: 'mercado', cantidad: 0.1,
+      precio: 1.085, stopLoss: 1.08, takeProfit: 1.095,
+    });
+    await servicio.confirmarOrden(id);
+
+    expect(memoria.registrarOperacion).toHaveBeenCalledWith({
+      simbolo: 'EURUSD',
+      lado: 'compra',
+      tipo: 'mercado',
+      cantidad: 0.1,
+      entrada: 1.085,
+      stopLoss: 1.08,
+      takeProfit: 1.095,
+    });
+  });
+
+  it('si la persona cancela el dialogo, no se guarda nada en la bitacora', async () => {
+    const electron = await import('electron');
+    (electron.dialog.showMessageBox as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ response: 0 });
+
+    const { mcp, memoria, desktop } = dependencias();
+    const mt5 = { disponible: vi.fn(async () => true), prepararOrden: vi.fn(async () => ({})) };
+    const servicio = new ServicioTrader(
+      mcp as never, memoria as never, 'paper', desktop as never, mt5 as never,
+    );
+
+    const { id } = await servicio.prepararOrden({
+      simbolo: 'EURUSD', lado: 'venta', tipo: 'mercado', cantidad: 0.1,
+    });
+    const resultado = await servicio.confirmarOrden(id);
+
+    expect(resultado).toEqual({ estado: 'cancelada_por_usuario', id });
+    expect(memoria.registrarOperacion).not.toHaveBeenCalled();
   });
 });
