@@ -14,6 +14,37 @@ import { TradingViewDesktop } from '../electron/main/trader/tradingview-desktop.
  * Estos tests lo corren de verdad, contra un gráfico de mentira.
  */
 
+/** Chart falso con velas reales, para probar el resolver que comparten tendencia/fibonacci/rectángulo. */
+function graficoConVelas() {
+  // [time, open, high, low, close]
+  const velas = [
+    [1000, 10, 12, 9, 11],
+    [1060, 11, 15, 10, 14],
+    [1120, 14, 14.5, 13, 13.5],
+  ];
+  const creadas: Array<{ puntos: unknown[]; opciones: Record<string, unknown> }> = [];
+  const formas = [{ id: 'forma-vieja' }];
+  const chart = {
+    _chartWidget: {
+      model: () => ({
+        mainSeries: () => ({
+          bars: () => ({
+            lastIndex: () => velas.length - 1,
+            firstIndex: () => 0,
+            valueAt: (i: number) => velas[i],
+          }),
+        }),
+      }),
+    },
+    getAllShapes: () => formas.slice(),
+    createMultipointShape: async (puntos: unknown[], opciones: Record<string, unknown>) => {
+      creadas.push({ puntos, opciones });
+      formas.push({ id: 'forma-nueva' });
+    },
+  };
+  return { chart, creadas };
+}
+
 function graficoFalso(pricescale = 100) {
   const creadas: Array<{ punto: Record<string, number>; opciones: Record<string, unknown> }> = [];
   const formas = [{ id: 'forma-vieja' }];
@@ -98,13 +129,104 @@ describe('el JS de las posiciones corre en la pagina', () => {
   });
 });
 
-describe('una posicion al reves se rechaza antes de dibujarse', () => {
-  function servicioCon(desktop: Record<string, unknown>) {
-    const mcp = { estaConfigurado: vi.fn(() => true), llamarHerramienta: vi.fn() };
-    const memoria = { guardar: vi.fn(), buscar: vi.fn() };
-    return new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
-  }
+describe('el JS de tendencia, fibonacci y rectangulo corre en la pagina', () => {
+  it('dibujarTendencia manda shape:"trend_line"', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.dibujarTendencia('ultimo_maximo', 'ultimo_minimo', 'Tendencia', 'rojo');
 
+    const { chart } = graficoConVelas();
+    const resultado = (await ejecutarComoLaPagina(expresiones[0]!, chart)) as unknown as { shape: string };
+    expect(resultado.shape).toBe('trend_line');
+  });
+
+  it('dibujarFibonacci manda shape:"fib_retracement"', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.dibujarFibonacci('ultimo_maximo', 'ultimo_minimo', 'Fib');
+
+    const { chart } = graficoConVelas();
+    const resultado = (await ejecutarComoLaPagina(expresiones[0]!, chart)) as unknown as { shape: string };
+    expect(resultado.shape).toBe('fib_retracement');
+  });
+
+  it('dibujarRectangulo manda shape:"rectangle" con los dos puntos reales resueltos', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.dibujarRectangulo('ultimo_maximo', 'ultimo_minimo', 'Zona');
+
+    const { chart, creadas } = graficoConVelas();
+    const resultado = (await ejecutarComoLaPagina(expresiones[0]!, chart)) as unknown as {
+      success: boolean;
+      shape: string;
+      desde: { time: number; price: number };
+      hasta: { time: number; price: number };
+    };
+
+    expect(resultado.success).toBe(true);
+    expect(resultado.shape).toBe('rectangle');
+    // ultimo_maximo: el high mas alto entre las 3 velas es 15 (vela en time=1060).
+    expect(resultado.desde).toEqual({ time: 1060, price: 15 });
+    // ultimo_minimo: el low mas bajo es 9 (vela en time=1000).
+    expect(resultado.hasta).toEqual({ time: 1000, price: 9 });
+    expect(creadas[0]!.opciones['shape']).toBe('rectangle');
+  });
+});
+
+function servicioCon(desktop: Record<string, unknown>) {
+  const mcp = { estaConfigurado: vi.fn(() => true), llamarHerramienta: vi.fn() };
+  const memoria = { guardar: vi.fn(), buscar: vi.fn() };
+  return new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
+}
+
+describe('ratio riesgo/beneficio calcula el take profit solo', () => {
+  it('un long con ratio 2 pone el tp al doble de distancia que el stop', async () => {
+    const desktop = { disponible: vi.fn(async () => true), dibujarLongPosition: vi.fn(async () => ({ success: true })) };
+    const servicio = servicioCon(desktop);
+
+    await servicio.dibujarLongPosition({ entrada: 100, sl: 90, ratio: 2 });
+
+    // Distancia al stop: 10. Con ratio 2, el tp queda 20 arriba de la entrada.
+    expect(desktop.dibujarLongPosition).toHaveBeenCalledWith(100, 90, 120, 'Long');
+  });
+
+  it('un short con ratio 3 pone el tp al triple de distancia que el stop', async () => {
+    const desktop = { disponible: vi.fn(async () => true), dibujarShortPosition: vi.fn(async () => ({ success: true })) };
+    const servicio = servicioCon(desktop);
+
+    await servicio.dibujarShortPosition({ entrada: 100, sl: 110, ratio: 3 });
+
+    // Distancia al stop: 10. Con ratio 3, el tp queda 30 abajo de la entrada.
+    expect(desktop.dibujarShortPosition).toHaveBeenCalledWith(100, 110, 70, 'Short');
+  });
+
+  it('un tp explicito no se pisa aunque venga un ratio', async () => {
+    const desktop = { disponible: vi.fn(async () => true), dibujarLongPosition: vi.fn(async () => ({ success: true })) };
+    const servicio = servicioCon(desktop);
+
+    await servicio.dibujarLongPosition({ entrada: 100, sl: 90, tp: 130, ratio: 2 });
+
+    expect(desktop.dibujarLongPosition).toHaveBeenCalledWith(100, 90, 130, 'Long');
+  });
+
+  it('sin tp ni ratio se rechaza con un mensaje claro', async () => {
+    const desktop = { disponible: vi.fn(async () => true), dibujarLongPosition: vi.fn() };
+    const servicio = servicioCon(desktop);
+
+    await expect(servicio.dibujarLongPosition({ entrada: 100, sl: 90 })).rejects.toThrow(/ratio/i);
+    expect(desktop.dibujarLongPosition).not.toHaveBeenCalled();
+  });
+
+  it('un ratio absurdamente alto se rechaza antes de calcular nada', async () => {
+    const desktop = { disponible: vi.fn(async () => true), dibujarLongPosition: vi.fn() };
+    const servicio = servicioCon(desktop);
+
+    await expect(servicio.dibujarLongPosition({ entrada: 100, sl: 90, ratio: 500 })).rejects.toThrow(/demasiado alto/i);
+    expect(desktop.dibujarLongPosition).not.toHaveBeenCalled();
+  });
+});
+
+describe('una posicion al reves se rechaza antes de dibujarse', () => {
   it('un long con el stop arriba no llega a TradingView', async () => {
     // El caso real: propuso "compra" con entrada 53180, sl 53532 y tp 53000.
     // Como el dibujo usa Math.abs(), sin este control salia un cuadro prolijo

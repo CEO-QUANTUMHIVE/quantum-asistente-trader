@@ -18,6 +18,7 @@ TEMAS: dict[str, str] = {
     "gestion_riesgo": "gestion_riesgo.md",
     "estructura_mercado": "estructura_mercado.md",
     "accion_precio": "accion_precio.md",
+    "patrones_grafico": "patrones_grafico.md",
     "indicadores": "indicadores.md",
     "sesiones": "sesiones.md",
     "errores_comunes": "errores_comunes.md",
@@ -28,9 +29,9 @@ TEMAS: dict[str, str] = {
 
 # Temas que el modelo puede necesitar según la situación
 TEMAS_POR_SITUACION: dict[str, list[str]] = {
-    "analizar": ["estructura_mercado", "accion_precio", "multi_temporalidad"],
+    "analizar": ["estructura_mercado", "accion_precio", "patrones_grafico", "multi_temporalidad"],
     "indicadores": ["indicadores", "accion_precio"],
-    "entrada": ["accion_precio", "gestion_riesgo", "estructura_mercado"],
+    "entrada": ["accion_precio", "patrones_grafico", "gestion_riesgo", "estructura_mercado"],
     "riesgo": ["gestion_riesgo", "disciplina"],
     "emociones": ["psicologia", "disciplina", "errores_comunes"],
     "perdida": ["psicologia", "errores_comunes", "gestion_riesgo"],
@@ -38,7 +39,7 @@ TEMAS_POR_SITUACION: dict[str, list[str]] = {
     "horario": ["sesiones", "disciplina"],
     "volumen": ["volumen", "accion_precio"],
     "temporalidad": ["multi_temporalidad", "estructura_mercado"],
-    "setup": ["accion_precio", "estructura_mercado", "indicadores"],
+    "setup": ["accion_precio", "patrones_grafico", "estructura_mercado", "indicadores"],
     "definicion": ["glosario"],
 }
 

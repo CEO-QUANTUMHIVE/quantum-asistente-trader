@@ -34,6 +34,24 @@ function numeroPositivo(valor: unknown, nombre: string, obligatorio = true): num
   return numero;
 }
 
+// TradingView documenta que la herramienta nativa long_position/short_position
+// no acepta un ratio como input: le das los tres precios y ella te MUESTRA el
+// ratio resultante, no al revés (verificado contra tradingview.com/support/
+// solutions/43000517002-long-position). Por eso el take profit para "comprá
+// con 1 a 2" se calcula acá, determinístico, en vez de dejarlo en manos de la
+// aritmética del modelo.
+const RATIO_RIESGO_BENEFICIO_MAXIMO = 50;
+
+function calcularTakeProfitPorRatio(
+  entrada: number,
+  stopLoss: number,
+  ratio: number,
+  lado: 'long' | 'short',
+): number {
+  const distanciaStop = Math.abs(entrada - stopLoss);
+  return lado === 'long' ? entrada + distanciaStop * ratio : entrada - distanciaStop * ratio;
+}
+
 function simboloTradingView(valor: string): string {
   const normalizado = valor.trim().toUpperCase().replace(/\s+/g, '');
   const alias: Record<string, string> = {
@@ -373,12 +391,74 @@ export class ServicioTrader {
     );
   }
 
+  async dibujarFibonacci(args: Record<string, unknown>): Promise<unknown> {
+    const puntos = ServicioTrader.PUNTOS_TENDENCIA;
+    const desde = args['desde'];
+    const hasta = args['hasta'];
+    if (!puntos.includes(desde as (typeof puntos)[number])) {
+      throw new ErrorValidacion(`"desde" invalido. Validos: ${puntos.join(', ')}.`);
+    }
+    if (!puntos.includes(hasta as (typeof puntos)[number])) {
+      throw new ErrorValidacion(`"hasta" invalido. Validos: ${puntos.join(', ')}.`);
+    }
+    if (desde === hasta) throw new ErrorValidacion('"desde" y "hasta" no pueden ser el mismo punto.');
+    const etiqueta = String(args['etiqueta'] ?? 'Fibonacci').trim().slice(0, 120);
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Dibujar un Fibonacci necesita TradingView Desktop conectado.');
+    }
+    return como(
+      tv.dibujarFibonacci(
+        desde as 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
+        hasta as 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
+        etiqueta,
+      ),
+      ErrorTradingView,
+    );
+  }
+
+  async dibujarRectangulo(args: Record<string, unknown>): Promise<unknown> {
+    const puntos = ServicioTrader.PUNTOS_TENDENCIA;
+    const desde = args['desde'];
+    const hasta = args['hasta'];
+    if (!puntos.includes(desde as (typeof puntos)[number])) {
+      throw new ErrorValidacion(`"desde" invalido. Validos: ${puntos.join(', ')}.`);
+    }
+    if (!puntos.includes(hasta as (typeof puntos)[number])) {
+      throw new ErrorValidacion(`"hasta" invalido. Validos: ${puntos.join(', ')}.`);
+    }
+    if (desde === hasta) throw new ErrorValidacion('"desde" y "hasta" no pueden ser el mismo punto.');
+    const etiqueta = String(args['etiqueta'] ?? 'Rectángulo').trim().slice(0, 120);
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Dibujar un rectángulo necesita TradingView Desktop conectado.');
+    }
+    return como(
+      tv.dibujarRectangulo(
+        desde as 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
+        hasta as 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
+        etiqueta,
+      ),
+      ErrorTradingView,
+    );
+  }
+
   async dibujarLongPosition(args: Record<string, unknown>): Promise<unknown> {
     const entrada = Number(args['entrada']);
     const sl = Number(args['sl']);
-    const tp = Number(args['tp']);
+    const ratio = numeroPositivo(args['ratio'], 'ratio', false);
+    let tp = Number(args['tp']);
+    if (!entrada || !sl) throw new ErrorValidacion('Faltan entrada o sl.');
+    if (!tp) {
+      if (!ratio) {
+        throw new ErrorValidacion('Falta tp, o mandá "ratio" (ej. 2 para una relación 1:2) para que se calcule solo.');
+      }
+      if (ratio > RATIO_RIESGO_BENEFICIO_MAXIMO) {
+        throw new ErrorValidacion(`ratio demasiado alto (${ratio}). Máximo razonable: ${RATIO_RIESGO_BENEFICIO_MAXIMO}.`);
+      }
+      tp = calcularTakeProfitPorRatio(entrada, sl, ratio, 'long');
+    }
     const etiqueta = String(args['etiqueta'] ?? 'Long').trim().slice(0, 60);
-    if (!entrada || !sl || !tp) throw new ErrorValidacion('Faltan entrada, sl o tp.');
     // Un long con el stop arriba y el objetivo abajo es un short mal escrito.
     // El dibujo usa Math.abs(), así que sin este control saldría un cuadro
     // prolijo con el stop del lado equivocado: el peor error posible acá.
@@ -399,9 +479,19 @@ export class ServicioTrader {
   async dibujarShortPosition(args: Record<string, unknown>): Promise<unknown> {
     const entrada = Number(args['entrada']);
     const sl = Number(args['sl']);
-    const tp = Number(args['tp']);
+    const ratio = numeroPositivo(args['ratio'], 'ratio', false);
+    let tp = Number(args['tp']);
+    if (!entrada || !sl) throw new ErrorValidacion('Faltan entrada o sl.');
+    if (!tp) {
+      if (!ratio) {
+        throw new ErrorValidacion('Falta tp, o mandá "ratio" (ej. 2 para una relación 1:2) para que se calcule solo.');
+      }
+      if (ratio > RATIO_RIESGO_BENEFICIO_MAXIMO) {
+        throw new ErrorValidacion(`ratio demasiado alto (${ratio}). Máximo razonable: ${RATIO_RIESGO_BENEFICIO_MAXIMO}.`);
+      }
+      tp = calcularTakeProfitPorRatio(entrada, sl, ratio, 'short');
+    }
     const etiqueta = String(args['etiqueta'] ?? 'Short').trim().slice(0, 60);
-    if (!entrada || !sl || !tp) throw new ErrorValidacion('Faltan entrada, sl o tp.');
     // Espejo del long: en una venta el stop va arriba y el objetivo abajo.
     if (!(tp < entrada && entrada < sl)) {
       throw new ErrorValidacion(
@@ -508,15 +598,26 @@ export class ServicioTrader {
     if (!LADOS_ORDEN.includes(lado as OrdenPreparada['lado'])) throw new ErrorValidacion('Lado de orden invalido.');
     if (!TIPOS_ORDEN.includes(tipo as OrdenPreparada['tipo'])) throw new ErrorValidacion('Tipo de orden invalido.');
 
+    const precio = numeroPositivo(args['precio'], 'precio', false);
+    const stopLoss = numeroPositivo(args['stopLoss'], 'stopLoss', false);
+    let takeProfit = numeroPositivo(args['takeProfit'], 'takeProfit', false);
+    const ratio = numeroPositivo(args['ratioRiesgoBeneficio'], 'ratioRiesgoBeneficio', false);
+    if (!takeProfit && ratio !== undefined && precio !== undefined && stopLoss !== undefined) {
+      if (ratio > RATIO_RIESGO_BENEFICIO_MAXIMO) {
+        throw new ErrorValidacion(`ratioRiesgoBeneficio demasiado alto (${ratio}). Máximo razonable: ${RATIO_RIESGO_BENEFICIO_MAXIMO}.`);
+      }
+      takeProfit = calcularTakeProfitPorRatio(precio, stopLoss, ratio, lado === 'compra' ? 'long' : 'short');
+    }
+
     const orden: OrdenPreparada = {
       id: randomUUID(),
       simbolo,
       lado: lado as OrdenPreparada['lado'],
       tipo: tipo as OrdenPreparada['tipo'],
       cantidad: numeroPositivo(args['cantidad'], 'cantidad')!,
-      precio: numeroPositivo(args['precio'], 'precio', false),
-      stopLoss: numeroPositivo(args['stopLoss'], 'stopLoss', false),
-      takeProfit: numeroPositivo(args['takeProfit'], 'takeProfit', false),
+      precio,
+      stopLoss,
+      takeProfit,
       creadaEn: new Date().toISOString(),
     };
     const pedido = { ...orden, modo: this.modo };

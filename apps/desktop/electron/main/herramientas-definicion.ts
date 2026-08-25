@@ -380,6 +380,34 @@ export const HERRAMIENTAS_LIVE = [
         },
       },
       {
+        name: 'trader_dibujar_fibonacci',
+        description:
+          'Traza un retroceso de Fibonacci real (dos puntos) entre el ultimo maximo, el ultimo minimo o el precio actual de las ultimas 30 velas. Nunca inventa fechas: lee los puntos reales del grafico. Requiere TradingView Desktop.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            desde: { type: 'STRING', enum: ['ultimo_maximo', 'ultimo_minimo', 'precio_actual'], description: 'Punto de inicio del retroceso.' },
+            hasta: { type: 'STRING', enum: ['ultimo_maximo', 'ultimo_minimo', 'precio_actual'], description: 'Punto final del retroceso.' },
+            etiqueta: { type: 'STRING', description: 'Nombre visible del retroceso.' },
+          },
+          required: ['desde', 'hasta'],
+        },
+      },
+      {
+        name: 'trader_dibujar_rectangulo',
+        description:
+          'Dibuja un rectángulo real (dos puntos opuestos) entre el ultimo maximo, el ultimo minimo o el precio actual de las ultimas 30 velas. Para marcar una zona o rango de precios, no una linea. Nunca inventa fechas: lee los puntos reales del grafico. Requiere TradingView Desktop.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            desde: { type: 'STRING', enum: ['ultimo_maximo', 'ultimo_minimo', 'precio_actual'], description: 'Primera esquina del rectangulo.' },
+            hasta: { type: 'STRING', enum: ['ultimo_maximo', 'ultimo_minimo', 'precio_actual'], description: 'Esquina opuesta del rectangulo.' },
+            etiqueta: { type: 'STRING', description: 'Nombre visible del rectangulo.' },
+          },
+          required: ['desde', 'hasta'],
+        },
+      },
+      {
         name: 'trader_listar_pestanas',
         description: 'Lista las pestañas abiertas en TradingView Desktop: id real, título visible y cuál está activa. Requiere TradingView Desktop.',
         parameters: { type: 'OBJECT', properties: {} },
@@ -449,31 +477,33 @@ export const HERRAMIENTAS_LIVE = [
       {
         name: 'trader_dibujar_long_position',
         description:
-          'Dibuja una posición Long en el gráfico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView. Devuelve el entity_id para eliminar después.',
+          'Dibuja una posición Long en el gráfico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView. Mandá "tp" si el usuario dio un precio de take profit explícito, o "ratio" (ej. 2 para una relación riesgo/beneficio de 1:2) si dio una relación en vez de un precio -- el take profit se calcula solo, nunca lo calcules vos mentalmente. Devuelve el entity_id para eliminar después.',
         parameters: {
           type: 'OBJECT',
           properties: {
             entrada: { type: 'NUMBER', description: 'Precio de entrada.' },
             sl: { type: 'NUMBER', description: 'Precio de Stop Loss.' },
-            tp: { type: 'NUMBER', description: 'Precio de Take Profit.' },
+            tp: { type: 'NUMBER', description: 'Precio de Take Profit. Opcional si se manda "ratio".' },
+            ratio: { type: 'NUMBER', description: 'Relación riesgo/beneficio (ej. 2 para 1:2, 3 para 1:3). Se usa solo si no se manda "tp".' },
             etiqueta: { type: 'STRING', description: 'Etiqueta opcional (max 60 chars).' },
           },
-          required: ['entrada', 'sl', 'tp'],
+          required: ['entrada', 'sl'],
         },
       },
       {
         name: 'trader_dibujar_short_position',
         description:
-          'Dibuja una posición Short en el gráfico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView. Devuelve el entity_id para eliminar después.',
+          'Dibuja una posición Short en el gráfico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView. Mandá "tp" si el usuario dio un precio de take profit explícito, o "ratio" (ej. 2 para una relación riesgo/beneficio de 1:2) si dio una relación en vez de un precio -- el take profit se calcula solo, nunca lo calcules vos mentalmente. Devuelve el entity_id para eliminar después.',
         parameters: {
           type: 'OBJECT',
           properties: {
             entrada: { type: 'NUMBER', description: 'Precio de entrada.' },
             sl: { type: 'NUMBER', description: 'Precio de Stop Loss.' },
-            tp: { type: 'NUMBER', description: 'Precio de Take Profit.' },
+            tp: { type: 'NUMBER', description: 'Precio de Take Profit. Opcional si se manda "ratio".' },
+            ratio: { type: 'NUMBER', description: 'Relación riesgo/beneficio (ej. 2 para 1:2, 3 para 1:3). Se usa solo si no se manda "tp".' },
             etiqueta: { type: 'STRING', description: 'Etiqueta opcional (max 60 chars).' },
           },
-          required: ['entrada', 'sl', 'tp'],
+          required: ['entrada', 'sl'],
         },
       },
       {
@@ -497,7 +527,7 @@ export const HERRAMIENTAS_LIVE = [
       {
         name: 'trader_preparar_orden',
         description:
-          'Prepara y valida una orden PAPER, pero no la envia. Devuelve un id y una vista previa que deben mostrarse al usuario.',
+          'Prepara y valida una orden PAPER, pero no la envia. Devuelve un id y una vista previa que deben mostrarse al usuario. Si el usuario dio una relación riesgo/beneficio (ej. "1 a 2") en vez de un take profit explícito, mandá "ratioRiesgoBeneficio" junto con "precio" y "stopLoss" -- el take profit se calcula solo.',
         parameters: {
           type: 'OBJECT',
           properties: {
@@ -507,7 +537,8 @@ export const HERRAMIENTAS_LIVE = [
             cantidad: { type: 'NUMBER' },
             precio: { type: 'NUMBER' },
             stopLoss: { type: 'NUMBER' },
-            takeProfit: { type: 'NUMBER' },
+            takeProfit: { type: 'NUMBER', description: 'Opcional si se manda "ratioRiesgoBeneficio" junto con precio y stopLoss.' },
+            ratioRiesgoBeneficio: { type: 'NUMBER', description: 'Relación riesgo/beneficio (ej. 2 para 1:2). Se usa solo si no se manda "takeProfit".' },
           },
           required: ['simbolo', 'lado', 'tipo', 'cantidad'],
         },

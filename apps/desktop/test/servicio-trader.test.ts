@@ -23,6 +23,7 @@ function dependencias() {
     cambiarTemporalidad: vi.fn(async (resolution: string) => ({ resolution })),
     dibujarNivel: vi.fn(),
     dibujarTendencia: vi.fn(async () => ({ entity_id: 'shape-1' })),
+    dibujarRectangulo: vi.fn(async () => ({ entity_id: 'shape-rect' })),
     listarPestanas: vi.fn(async () => ({ pestanas: [{ id: 'a', titulo: 'Nueva pestaña', activa: true }] })),
     cambiarPestana: vi.fn(async () => ({ success: true })),
     nuevaPestana: vi.fn(async () => ({ success: true })),
@@ -166,6 +167,43 @@ describe('ServicioTrader con TradingView Desktop local', () => {
     await expect(servicio.dibujarTendencia({ desde: 'ultimo_maximo', hasta: 'ultimo_maximo', etiqueta: 'x' }))
       .rejects.toThrow(/mismo punto/i);
     expect(desktop.dibujarTendencia).not.toHaveBeenCalled();
+  });
+
+  it('dibuja un rectangulo valido delegando en TradingView Desktop', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
+
+    const resultado = await servicio.dibujarRectangulo({
+      desde: 'ultimo_minimo', hasta: 'ultimo_maximo', etiqueta: 'zona de valor',
+    });
+
+    expect(desktop.dibujarRectangulo).toHaveBeenCalledWith('ultimo_minimo', 'ultimo_maximo', 'zona de valor');
+    expect(resultado).toEqual({ entity_id: 'shape-rect' });
+  });
+
+  it('rechaza un punto invalido en dibujarRectangulo', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
+
+    await expect(servicio.dibujarRectangulo({ desde: 'ayer', hasta: 'precio_actual', etiqueta: 'x' }))
+      .rejects.toThrow(/desde.*invalido/i);
+    expect(desktop.dibujarRectangulo).not.toHaveBeenCalled();
+  });
+
+  it('prepararOrden calcula el take profit solo con ratioRiesgoBeneficio', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const mt5 = { disponible: vi.fn(async () => true), prepararOrden: vi.fn(async () => ({})) };
+    const servicio = new ServicioTrader(
+      mcp as never, memoria as never, 'paper', desktop as never, mt5 as never,
+    );
+
+    const orden = await servicio.prepararOrden({
+      simbolo: 'EURUSD', lado: 'compra', tipo: 'mercado', cantidad: 0.1,
+      precio: 1.1, stopLoss: 1.09, ratioRiesgoBeneficio: 2,
+    });
+
+    // Distancia al stop: 0.01. Con ratio 2, el take profit queda 0.02 arriba de la entrada.
+    expect(orden.takeProfit).toBeCloseTo(1.12, 10);
   });
 
   it('lista, cambia, abre y cierra pestañas delegando en TradingView Desktop', async () => {

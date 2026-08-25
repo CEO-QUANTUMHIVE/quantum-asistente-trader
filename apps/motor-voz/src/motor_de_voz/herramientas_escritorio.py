@@ -114,12 +114,25 @@ preparar y enviar una orden.
 
 MARCAR ENTRADAS / SEÑALES: cuando el usuario pida "marcar una entrada",
 "marcar un long", "marcar un short", "dibujar posición", "poner el cuadro
-de riesgo", o similar:
-- Para LONG: usá trader_dibujar_long_position(entrada, sl, tp) — dibuja el
-  cuadro nativo de TradingView con Entry, Stop Loss y Take Profit.
-- Para SHORT: usá trader_dibujar_short_position(entrada, sl, tp).
+de riesgo", "marcame una compra", "marcame una venta", "quiero comprar
+acá", "señalá una venta", o cualquier variante con "comprar"/"compra" o
+"vender"/"venta" en vez de "long"/"short":
+- "Comprar"/"compra" es sinónimo de LONG. "Vender"/"venta" es sinónimo de
+  SHORT — salvo que el contexto sea claramente cerrar una posición existente,
+  no marcar una nueva.
+- Para LONG (o "comprar"): usá trader_dibujar_long_position(entrada, sl, tp)
+  — dibuja el cuadro nativo de TradingView con Entry, Stop Loss y Take Profit.
+- Para SHORT (o "vender"): usá trader_dibujar_short_position(entrada, sl, tp).
+- Si el usuario da una relación riesgo/beneficio en vez de un precio de take
+  profit — "con 1 a 2", "riesgo beneficio 1 a 3" — mandá "ratio" (2, 3, etc.)
+  en lugar de "tp" en la misma herramienta. El take profit lo calcula el
+  código, nunca lo calcules vos de memoria: la herramienta nativa de
+  TradingView tampoco lo hace — muestra el ratio resultante de los tres
+  precios, no lo calcula a partir de uno.
 - Si solo pide marcar un nivel de precio sin SL/TP, usá trader_dibujar_nivel.
 - Si pide una línea de tendencia, usá trader_dibujar_tendencia.
+- Si pide un retroceso o nivel de Fibonacci, usá trader_dibujar_fibonacci.
+- Si pide marcar una zona o un rango de precios, usá trader_dibujar_rectangulo.
 - NUNCA uses trader_clickear_en_pantalla para clickear el botón "Operar" de
   TradingView — eso abre el panel de broker, no marca entradas.
 
@@ -479,6 +492,36 @@ def para(
         )
 
     @llm.function_tool(
+        description="Traza un retroceso de Fibonacci real (dos puntos) entre el ultimo maximo, el ultimo minimo o el precio actual de las ultimas 30 velas. Nunca inventa fechas: lee los puntos reales del grafico."
+    )
+    async def trader_dibujar_fibonacci(
+        desde: Literal["ultimo_maximo", "ultimo_minimo", "precio_actual"],
+        hasta: Literal["ultimo_maximo", "ultimo_minimo", "precio_actual"],
+        etiqueta: str = "Fibonacci",
+    ) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_dibujar_fibonacci",
+            {"desde": desde, "hasta": hasta, "etiqueta": etiqueta},
+        )
+
+    @llm.function_tool(
+        description="Dibuja un rectangulo real (dos puntos opuestos) entre el ultimo maximo, el ultimo minimo o el precio actual de las ultimas 30 velas. Para marcar una zona o rango de precios, no una linea. Nunca inventa fechas: lee los puntos reales del grafico."
+    )
+    async def trader_dibujar_rectangulo(
+        desde: Literal["ultimo_maximo", "ultimo_minimo", "precio_actual"],
+        hasta: Literal["ultimo_maximo", "ultimo_minimo", "precio_actual"],
+        etiqueta: str = "Rectángulo",
+    ) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_dibujar_rectangulo",
+            {"desde": desde, "hasta": hasta, "etiqueta": etiqueta},
+        )
+
+    @llm.function_tool(
         description="Lista las pestanas abiertas en TradingView Desktop: id real, titulo visible y cual esta activa."
     )
     async def trader_listar_pestanas() -> str:
@@ -531,35 +574,37 @@ def para(
         return await _ejecutar(participante, destino, "trader_eliminar_todos_dibujos", {})
 
     @llm.function_tool(
-        description="Dibuja una posicion Long en el grafico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView (cuadro de risk/reward). Devuelve entity_id para eliminar despues."
+        description='Dibuja una posicion Long en el grafico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView (cuadro de risk/reward). Mandá "tp" si el usuario dio un precio de take profit explicito, o "ratio" (ej. 2 para una relacion riesgo/beneficio de 1:2) si dio una relacion en vez de un precio -- el take profit se calcula solo, nunca lo calcules vos mentalmente. Devuelve entity_id para eliminar despues.'
     )
     async def trader_dibujar_long_position(
         entrada: float,
         sl: float,
-        tp: float,
+        tp: float | None = None,
+        ratio: float | None = None,
         etiqueta: str = "Long",
     ) -> str:
         return await _ejecutar(
             participante,
             destino,
             "trader_dibujar_long_position",
-            {"entrada": entrada, "sl": sl, "tp": tp, "etiqueta": etiqueta},
+            {"entrada": entrada, "sl": sl, "tp": tp, "ratio": ratio, "etiqueta": etiqueta},
         )
 
     @llm.function_tool(
-        description="Dibuja una posicion Short en el grafico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView (cuadro de risk/reward). Devuelve entity_id para eliminar despues."
+        description='Dibuja una posicion Short en el grafico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView (cuadro de risk/reward). Mandá "tp" si el usuario dio un precio de take profit explicito, o "ratio" (ej. 2 para una relacion riesgo/beneficio de 1:2) si dio una relacion en vez de un precio -- el take profit se calcula solo, nunca lo calcules vos mentalmente. Devuelve entity_id para eliminar despues.'
     )
     async def trader_dibujar_short_position(
         entrada: float,
         sl: float,
-        tp: float,
+        tp: float | None = None,
+        ratio: float | None = None,
         etiqueta: str = "Short",
     ) -> str:
         return await _ejecutar(
             participante,
             destino,
             "trader_dibujar_short_position",
-            {"entrada": entrada, "sl": sl, "tp": tp, "etiqueta": etiqueta},
+            {"entrada": entrada, "sl": sl, "tp": tp, "ratio": ratio, "etiqueta": etiqueta},
         )
 
     @llm.function_tool(
@@ -584,7 +629,7 @@ def para(
         )
 
     @llm.function_tool(
-        description="Prepara y valida una orden PAPER sin enviarla. La vista previa debe explicarse antes de confirmar."
+        description='Prepara y valida una orden PAPER sin enviarla. La vista previa debe explicarse antes de confirmar. Si el usuario dio una relacion riesgo/beneficio (ej. "1 a 2") en vez de un take profit explicito, mandá "ratio_riesgo_beneficio" junto con "precio" y "stop_loss" -- el take profit se calcula solo.'
     )
     async def trader_preparar_orden(
         simbolo: str,
@@ -594,6 +639,7 @@ def para(
         precio: float | None = None,
         stop_loss: float | None = None,
         take_profit: float | None = None,
+        ratio_riesgo_beneficio: float | None = None,
     ) -> str:
         return await _ejecutar(
             participante,
@@ -607,6 +653,7 @@ def para(
                 "precio": precio,
                 "stopLoss": stop_loss,
                 "takeProfit": take_profit,
+                "ratioRiesgoBeneficio": ratio_riesgo_beneficio,
             },
         )
 
@@ -693,6 +740,8 @@ def para(
                 trader_clickear_en_pantalla,
                 trader_dibujar_nivel,
                 trader_dibujar_tendencia,
+                trader_dibujar_fibonacci,
+                trader_dibujar_rectangulo,
                 trader_listar_pestanas,
                 trader_cambiar_pestana,
                 trader_nueva_pestana,

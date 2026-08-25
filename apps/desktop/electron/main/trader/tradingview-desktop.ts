@@ -440,18 +440,16 @@ export class TradingViewDesktop {
    * fijo. "El último máximo/mínimo" se resuelve leyendo `bars.valueAt()`
    * sobre las últimas 30 velas, el mismo mecanismo que ya usa
    * `estadoGrafico()`: nunca se inventa un timestamp, se lee el real de la
-   * vela donde ocurrió ese extremo.
+   * vela donde ocurrió ese extremo. Compartido por tendencia, Fibonacci y
+   * rectángulo -- las tres sólo cambian el `shape` nativo que reciben.
    */
-  async dibujarTendencia(
+  private async dibujarFigura2Puntos(
+    shape: string,
     desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
     hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
     etiqueta: string,
-    color: string,
+    overrides: Record<string, unknown> = {},
   ): Promise<unknown> {
-    const colores: Record<string, string> = {
-      amarillo: '#d9ae35', rojo: '#e05252', verde: '#4f9d69', azul: '#4d8bd6', blanco: '#eeeeee',
-    };
-    const overrides = JSON.stringify({ linecolor: colores[color.toLowerCase()] ?? colores.amarillo, linewidth: 2 });
     return this.evaluar(`(async function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var bars=chart._chartWidget.model().mainSeries().bars();
@@ -477,12 +475,54 @@ export class TradingViewDesktop {
       var before=chart.getAllShapes().map(function(s){return s.id;});
       await chart.createMultipointShape(
         [puntoDesde,puntoHasta],
-        {shape:'trend_line',text:${JSON.stringify(etiqueta)},overrides:${overrides}}
+        {shape:${JSON.stringify(shape)},text:${JSON.stringify(etiqueta)},overrides:${JSON.stringify(overrides)}}
       );
       var after=chart.getAllShapes();
       var nuevo=after.find(function(s){return before.indexOf(s.id)===-1;});
-      return {success:true,shape:'trend_line',desde:puntoDesde,hasta:puntoHasta,entity_id:nuevo?nuevo.id:null};
+      return {success:true,shape:${JSON.stringify(shape)},desde:puntoDesde,hasta:puntoHasta,entity_id:nuevo?nuevo.id:null};
     })()`, true);
+  }
+
+  async dibujarTendencia(
+    desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
+    hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
+    etiqueta: string,
+    color: string,
+  ): Promise<unknown> {
+    const colores: Record<string, string> = {
+      amarillo: '#d9ae35', rojo: '#e05252', verde: '#4f9d69', azul: '#4d8bd6', blanco: '#eeeeee',
+    };
+    return this.dibujarFigura2Puntos('trend_line', desde, hasta, etiqueta, {
+      linecolor: colores[color.toLowerCase()] ?? colores.amarillo,
+      linewidth: 2,
+    });
+  }
+
+  /**
+   * Retroceso de Fibonacci nativo de TradingView, no una linea con nombre.
+   * `fib_retracement` es el shape type real que documenta el propio
+   * "Advanced Charts" de TradingView (createMultipointShape) -- verificado
+   * contra esa documentacion publica, no adivinado.
+   */
+  async dibujarFibonacci(
+    desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
+    hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
+    etiqueta: string,
+  ): Promise<unknown> {
+    return this.dibujarFigura2Puntos('fib_retracement', desde, hasta, etiqueta);
+  }
+
+  /**
+   * Rectángulo nativo de TradingView (`rectangle`, parte del catálogo oficial
+   * `SupportedLineTools` de la Advanced Charts) entre dos puntos reales del
+   * gráfico -- para marcar una zona o rango, no una línea.
+   */
+  async dibujarRectangulo(
+    desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
+    hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
+    etiqueta: string,
+  ): Promise<unknown> {
+    return this.dibujarFigura2Puntos('rectangle', desde, hasta, etiqueta);
   }
 
   /**

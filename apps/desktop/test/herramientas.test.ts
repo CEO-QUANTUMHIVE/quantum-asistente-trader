@@ -41,6 +41,8 @@ describe('herramientas del escritorio', () => {
       'trader_clickear_en_pantalla',
       'trader_dibujar_nivel',
       'trader_dibujar_tendencia',
+      'trader_dibujar_fibonacci',
+      'trader_dibujar_rectangulo',
       'trader_listar_pestanas',
       'trader_cambiar_pestana',
       'trader_nueva_pestana',
