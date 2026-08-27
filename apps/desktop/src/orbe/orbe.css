@@ -368,6 +368,12 @@ body,
   color: #a7e0b8;
 }
 
+.orbe__pantalla .orbe__aprendizaje[data-on='true'] {
+  border-color: var(--qh-gold);
+  color: var(--qh-gold);
+  background: rgba(212, 175, 55, 0.1);
+}
+
 .orbe__vision-nota {
   flex: 0 0 auto;
   margin: -2px 2px 0;

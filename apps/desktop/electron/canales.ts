@@ -15,6 +15,7 @@ export const CANALES = {
   listarFuentes: 'orbe:listar-fuentes',
   elegirFuente: 'orbe:elegir-fuente',
   vision: 'orbe:vision',
+  modoAprendizaje: 'orbe:modo-aprendizaje',
   elegirVoz: 'orbe:elegir-voz',
   probarVoz: 'orbe:probar-voz',
   expandir: 'orbe:expandir',
@@ -91,6 +92,7 @@ export interface EstadoOrbe {
    * pero al revés: manda el que tiene la cosa en la mano.
    */
   observando: boolean;
+  aprendiendo: boolean;
   hablando: boolean;
   frenado: boolean;
   /**

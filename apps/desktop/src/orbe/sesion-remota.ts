@@ -16,6 +16,7 @@ export type EventosSesionRemota = {
   hablando: (hablando: boolean) => void;
   error: (detalle: string) => void;
   herramienta: (nombre: string, args: Record<string, unknown>) => Promise<string>;
+  modoAprendizaje?: (activo: boolean) => void;
 };
 
 type PedidoHerramienta = {
@@ -35,11 +36,13 @@ export class SesionRemota {
   private sala: Room | null = null;
   private conectando: Promise<void> | null = null;
   private compartiendoPantalla = false;
+  private modoAprendizajeActivo = false;
   private readonly audios = new Set<HTMLMediaElement>();
 
   constructor(
     private readonly eventos: EventosSesionRemota,
     private readonly obtenerToken: () => Promise<{ token: string; url: string }>,
+    private readonly crearSala: () => Room = () => new Room({ adaptiveStream: true, dynacast: true }),
   ) {}
 
   async conectar(): Promise<void> {
@@ -58,7 +61,7 @@ export class SesionRemota {
     try {
       const datos = await this.obtenerToken();
 
-      const sala = new Room({ adaptiveStream: true, dynacast: true });
+      const sala = this.crearSala();
       this.sala = sala;
       sala.registerRpcMethod('quantum.desktop.tool', async ({ payload }) => {
         let pedido: PedidoHerramienta;
@@ -101,9 +104,14 @@ export class SesionRemota {
         this.eventos.hablando(false);
         this.eventos.estado('cerrada');
       });
+      sala.on(RoomEvent.Reconnected, () => {
+        this.eventos.estado('lista');
+        if (this.modoAprendizajeActivo) void this.reenviarModoAprendizaje(sala);
+      });
 
       await sala.connect(datos.url, datos.token);
       this.eventos.estado('lista');
+      if (this.modoAprendizajeActivo) await this.enviarModoAprendizaje(sala, true);
     } catch (error) {
       this.sala = null;
       this.eventos.estado('error');
@@ -148,6 +156,17 @@ export class SesionRemota {
     this.compartiendoPantalla = activar;
   }
 
+  async modoAprendizaje(activar: boolean): Promise<void> {
+    if (!activar && !this.sala) {
+      this.modoAprendizajeActivo = false;
+      return;
+    }
+    await this.conectar();
+    if (!this.sala) throw new Error('La sala remota no esta conectada.');
+    await this.enviarModoAprendizaje(this.sala, activar);
+    this.modoAprendizajeActivo = activar;
+  }
+
   async enviarTexto(texto: string): Promise<void> {
     await this.conectar();
     if (!this.sala) throw new Error('La sala remota no esta conectada.');
@@ -159,6 +178,7 @@ export class SesionRemota {
     this.sala = null;
     if (sala) await sala.disconnect();
     this.compartiendoPantalla = false;
+    this.modoAprendizajeActivo = false;
     this.limpiarAudios();
     this.eventos.hablando(false);
     this.eventos.estado('cerrada');
@@ -170,5 +190,47 @@ export class SesionRemota {
       audio.remove();
     }
     this.audios.clear();
+  }
+
+  private async enviarModoAprendizaje(sala: Room, activo: boolean): Promise<void> {
+    const destinoIdentity = await this.esperarAgente(sala);
+    await sala.localParticipant.performRpc({
+      destinationIdentity: destinoIdentity,
+      method: 'quantum.agente.modo',
+      payload: JSON.stringify({ modo_aprendizaje: activo }),
+      responseTimeout: 10_000,
+    });
+  }
+
+  private async reenviarModoAprendizaje(sala: Room): Promise<void> {
+    try {
+      await this.enviarModoAprendizaje(sala, true);
+    } catch (error) {
+      this.modoAprendizajeActivo = false;
+      this.eventos.modoAprendizaje?.(false);
+      const detalle = error instanceof Error ? error.message : String(error);
+      this.eventos.error(`No se pudo restaurar Modo Aprendizaje: ${detalle}`);
+    }
+  }
+
+  private async esperarAgente(sala: Room): Promise<string> {
+    const conectado = sala.remoteParticipants.values().next().value as RemoteParticipant | undefined;
+    if (conectado) return conectado.identity;
+
+    return new Promise<string>((resolve, reject) => {
+      const alConectar = (participante: RemoteParticipant): void => {
+        limpiar();
+        resolve(participante.identity);
+      };
+      const espera = globalThis.setTimeout(() => {
+        limpiar();
+        reject(new Error('El agente no entro a la sala dentro de 10 segundos.'));
+      }, 10_000);
+      const limpiar = (): void => {
+        globalThis.clearTimeout(espera);
+        sala.off(RoomEvent.ParticipantConnected, alConectar);
+      };
+      sala.on(RoomEvent.ParticipantConnected, alConectar);
+    });
   }
 }

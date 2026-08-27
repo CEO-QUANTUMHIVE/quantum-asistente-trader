@@ -11,6 +11,6 @@ extraído, para poder buscarlo y ver los cambios en un diff de git.
 **Describen el producto al que apuntamos, no el que está construido hoy.**
 Antes de copiar una capacidad de acá a la landing, a un pitch o a un anuncio,
 verificá contra el código si existe. Al 2026-08-23 hay partes centrales del
-documento —Modo Profesor, calendario, bitácora automática, backtest, Replay,
+documento —calendario, bitácora automática, backtest, Replay,
 modelos ONNX, bots, gestor de riesgo determinista— que todavía no tienen una
 sola línea escrita.

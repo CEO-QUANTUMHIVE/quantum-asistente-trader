@@ -30,7 +30,7 @@ Cerebro de trading modular
 Combina conocimiento general con procedimientos y estrategias específicas.
 Memoria personal
 Conserva reglas, preferencias, estrategias, errores, operaciones y aprendizajes.
-Modo Profesor
+Modo Aprendizaje
 Captura conocimiento tácito del trader mediante conversación, ejemplos y correcciones.
 Disciplina cuantificada
 Relaciona conducta, emociones auto-reportadas y resultados para identificar patrones.
@@ -66,8 +66,8 @@ La arquitectura busca maximizar modularidad y velocidad de evolución sin conver
 - Módulos separados para conocimiento, estrategias, memoria, disciplina, aprendizaje y bots.
 - Modelos ONNX ejecutados mediante proceso Python local independiente de Electron.
 La arquitectura está diseñada para que cada módulo pueda evolucionar sin obligar a reconstruir el producto completo.
-### 6. El Modo Profesor como motor de personalización
-La mayor parte del conocimiento de un trader experimentado no vive en una lista simple de reglas. Incluye excepciones, contexto, patrones visuales y decisiones que muchas veces son difíciles de formalizar. El Modo Profesor convierte ese conocimiento tácito en una representación estructurada.
+### 6. El Modo Aprendizaje como motor de personalización
+La mayor parte del conocimiento de un trader experimentado no vive en una lista simple de reglas. Incluye excepciones, contexto, patrones visuales y decisiones que muchas veces son difíciles de formalizar. El Modo Aprendizaje convierte ese conocimiento tácito en una representación estructurada.
 1.  El usuario explica su metodología.
 2.  El agente la transforma en una estrategia estructurada.
 3.  El usuario revisa y corrige la interpretación.
@@ -153,7 +153,7 @@ La estrategia comercial puede comenzar con traders individuales y evolucionar ha
 1.  Demostración visual inmediata: controlar TradingView por voz y preparar un workspace automáticamente.
 2.  Valor diario: bitácora, plan y análisis personalizados.
 3.  Retención: memoria, estadísticas y disciplina mejoran con el historial.
-4.  Personalización profunda: Modo Profesor y estrategia propia.
+4.  Personalización profunda: Modo Aprendizaje y estrategia propia.
 5.  Expansión de valor: ejecución, modelos personales y bots supervisados.
 La progresión está diseñada para aumentar switching cost de forma natural: el sistema se vuelve más útil a medida que acumula estrategia, historial, reglas y ejemplos propios del usuario.
 ### 14. Por qué la nube es estratégica
@@ -232,7 +232,7 @@ Fragmentación entre análisis, ejecución, estrategia, bitácora, disciplina y 
 Solución
 Una inteligencia personal que conecta todas esas capas y aprende del usuario.
 Diferenciador
-Modo Profesor + memoria + conducta + datasets personales + integración operativa.
+Modo Aprendizaje + memoria + conducta + datasets personales + integración operativa.
 Arquitectura
 Modular, multi-provider y preparada para combinar cloud con modelos locales.
 Expansión

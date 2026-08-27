@@ -30,6 +30,7 @@ interface EstadoOrbe {
   sesion: 'cerrada' | 'conectando' | 'lista' | 'error';
   voz: VozDisponible;
   observando: boolean;
+  aprendiendo: boolean;
   hablando: boolean;
   frenado: boolean;
   expandido: boolean;
@@ -70,6 +71,7 @@ const ESTADO_INICIAL: EstadoOrbe = {
   sesion: 'cerrada',
   voz: 'marin',
   observando: false,
+  aprendiendo: false,
   hablando: false,
   frenado: false,
   expandido: false,
@@ -151,6 +153,9 @@ export function Orbe(): JSX.Element {
         hablando: setHablandoRemoto,
         error: setAviso,
         herramienta: (nombre, args) => qh!.ejecutarHerramienta(nombre, args),
+        modoAprendizaje: (activo) => {
+          void qh!.modoAprendizaje(activo).then(setEstado);
+        },
       }, () => qh!.tokenMotor(estado.voz)),
     [actualizarTranscripcion, estado.voz, qh],
   );
@@ -276,6 +281,10 @@ export function Orbe(): JSX.Element {
       await qh.elegirFuente(pantalla.source_id, pantalla.name);
     }
     try {
+      if (!activar && estado.aprendiendo) {
+        await sesionRemota.modoAprendizaje(false);
+        await qh.modoAprendizaje(false);
+      }
       await sesionRemota.pantalla(activar);
       await qh.vision(activar);
       setAviso(null);
@@ -285,7 +294,35 @@ export function Orbe(): JSX.Element {
         `No pude compartir esa ventana: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
-  }, [estado.observando, fuentes, qh, sesionRemota]);
+  }, [estado.aprendiendo, estado.observando, fuentes, qh, sesionRemota]);
+
+  const alternarAprendizaje = useCallback(async () => {
+    if (qh === null) return;
+    const activar = !estado.aprendiendo;
+    try {
+      if (activar && !estado.observando) {
+        const pantalla = fuentes.find((f) => f.source_id.startsWith('screen:')) ?? fuentes[0];
+        if (!pantalla) {
+          setAviso('Windows no devolvió ninguna pantalla para compartir.');
+          return;
+        }
+        await qh.elegirFuente(pantalla.source_id, pantalla.name);
+        await sesionRemota.pantalla(true);
+        await qh.vision(true);
+      }
+      await sesionRemota.modoAprendizaje(activar);
+      const siguiente = await qh.modoAprendizaje(activar);
+      if (siguiente.aprendiendo !== activar) {
+        throw new Error('La pantalla debe estar compartida para activar Modo Aprendizaje.');
+      }
+      setAviso(null);
+    } catch (error) {
+      await qh.modoAprendizaje(false);
+      setAviso(
+        `No pude cambiar Modo Aprendizaje: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }, [estado.aprendiendo, estado.observando, fuentes, qh, sesionRemota]);
 
   const conectarServicio = useCallback(
     async (servicio: 'desktop' | 'mt5') => {
@@ -393,6 +430,15 @@ export function Orbe(): JSX.Element {
               title="Mientras esté compartida, el asistente ve la pantalla en cada mensaje"
             >
               {estado.observando ? 'Dejar de ver la pantalla' : 'Compartir pantalla'}
+            </button>
+            <button
+              type="button"
+              className="orbe__aprendizaje"
+              data-on={estado.aprendiendo}
+              onClick={() => void alternarAprendizaje()}
+              title="Aprende y guarda una estrategia estructurada con tu confirmación"
+            >
+              Modo Aprendizaje {estado.aprendiendo ? 'ON' : 'OFF'}
             </button>
           </div>
 
@@ -506,6 +552,7 @@ type Visual =
   | 'hablando'
   | 'escuchando'
   | 'observando'
+  | 'aprendiendo'
   | 'lista'
   | 'dormido';
 
@@ -516,7 +563,8 @@ const TITULOS: Record<Visual, string> = {
   conectando: 'Conectando…',
   hablando: 'Hablando',
   escuchando: 'Escuchando',
-  observando: 'TradingView listo · imagen sólo cuando la pedís',
+  observando: 'TradingView listo · imagen actual en cada mensaje',
+  aprendiendo: 'Modo Aprendizaje · enseñando una estrategia',
   lista: 'Listo',
   dormido: 'Dormido — hacé click para despertarlo',
 };
@@ -528,6 +576,7 @@ function estadoVisual(estado: EstadoOrbe, escuchando: boolean, sinPuente: boolea
   if (estado.sesion === 'conectando') return 'conectando';
   if (estado.hablando) return 'hablando';
   if (escuchando) return 'escuchando';
+  if (estado.aprendiendo) return 'aprendiendo';
   if (estado.observando) return 'observando';
   if (estado.sesion === 'lista') return 'lista';
   return 'dormido';

@@ -135,6 +135,7 @@ const estado: EstadoOrbe = {
   sesion: 'cerrada',
   voz: vozElegida,
   observando: false,
+  aprendiendo: false,
   hablando: false,
   frenado: false,
   expandido: false,
@@ -274,7 +275,7 @@ function arrancarVision(): void {
 }
 
 function pararVision(): void {
-  publicar({ observando: false });
+  publicar({ observando: false, aprendiendo: false });
   sincronizarContextoTexto();
 }
 
@@ -472,6 +473,13 @@ function registrarIpc(): void {
     if (typeof encendida !== 'boolean') return estado;
     if (encendida) arrancarVision();
     else pararVision();
+    return estado;
+  });
+
+  ipcMain.handle(CANALES.modoAprendizaje, (_evento, activo: unknown) => {
+    if (typeof activo !== 'boolean') return estado;
+    if (activo && !estado.observando) return estado;
+    publicar({ aprendiendo: activo });
     return estado;
   });
 
@@ -682,4 +690,3 @@ app.on('will-quit', () => {
   tradingViewDesktop.cerrar();
   mt5Local?.cerrar();
 });
-

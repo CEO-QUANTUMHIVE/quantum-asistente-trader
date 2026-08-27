@@ -48,6 +48,8 @@ const api = {
     ipcRenderer.invoke(CANALES.elegirFuente, id, nombre),
   vision: (encendida: boolean): Promise<EstadoOrbe> =>
     ipcRenderer.invoke(CANALES.vision, encendida),
+  modoAprendizaje: (activo: boolean): Promise<EstadoOrbe> =>
+    ipcRenderer.invoke(CANALES.modoAprendizaje, activo),
   elegirVoz: (voz: VozDisponible): Promise<EstadoOrbe> => ipcRenderer.invoke(CANALES.elegirVoz, voz),
   probarVoz: (voz: VozDisponible): Promise<boolean> => ipcRenderer.invoke(CANALES.probarVoz, voz),
 

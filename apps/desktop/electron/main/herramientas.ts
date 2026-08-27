@@ -330,6 +330,11 @@ async function ejecutarUna(
         output = JSON.stringify(await servicios.trader.recordar(args));
         break;
       }
+      case 'trader_guardar_estrategia': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.guardarEstrategia(args));
+        break;
+      }
       case 'trader_consultar_conocimiento': {
         output = JSON.stringify({ nota: 'Herramienta gestionada por el motor de voz, no por Electron.' });
         break;

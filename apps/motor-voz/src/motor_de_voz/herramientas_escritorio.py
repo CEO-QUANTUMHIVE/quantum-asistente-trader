@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import secrets
-from typing import Literal
+from typing import Any, Literal
 
 from livekit import rtc
 from livekit.agents import llm
@@ -60,7 +60,10 @@ indicadores, sesiones, errores_comunes, multi_temporalidad, volumen, glosario.
 HABILIDADES: tenés procedimientos paso a paso. Usá
 trader_consultar_habilidad cuando el usuario pida analizar, preparar una
 operación, o cuando detectes señales emocionales. Habilidades:
-analizar_grafico, preparar_operacion, supervisar_disciplina.
+analizar_grafico, preparar_operacion, supervisar_disciplina, modo_aprendizaje.
+
+Cuando recibas la señal MODO APRENDIZAJE ACTIVO, cargá y seguí la habilidad
+modo_aprendizaje antes de responder.
 
 ESTRATEGIA: cargá la estrategia del usuario con trader_cargar_estrategia
 antes de analizar o preparar operaciones. La estrategia define los mercados,
@@ -692,13 +695,47 @@ def para(
         )
 
     @llm.function_tool(
+        description=(
+            "Guarda una estrategia estructurada solo despues de la confirmacion expresa de la persona. "
+            "El nombre es obligatorio y lo elige la persona. Los campos no dichos van vacios o null; nunca se inventan."
+        )
+    )
+    async def trader_guardar_estrategia(
+        nombre: str,
+        indicadores: list[dict[str, Any]],
+        activos: list[str] | None = None,
+        temporalidad: str = "",
+        entrada: dict[str, Any] | None = None,
+        filtros: list[str] | None = None,
+        salida: dict[str, Any] | None = None,
+        ejemplos: list[dict[str, Any]] | None = None,
+        notas: str = "",
+    ) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_guardar_estrategia",
+            {
+                "nombre": nombre,
+                "activos": activos or [],
+                "temporalidad": temporalidad,
+                "indicadores": indicadores,
+                "entrada": entrada or {"descripcion": "", "condiciones": []},
+                "filtros": filtros or [],
+                "salida": salida or {"stop": None, "objetivo": None},
+                "ejemplos": ejemplos or [],
+                "notas": notas,
+            },
+        )
+
+    @llm.function_tool(
         description="Carga conocimiento de trading bajo demanda. Temas: psicologia, disciplina, gestion_riesgo, estructura_mercado, accion_precio, indicadores, sesiones, errores_comunes, multi_temporalidad, volumen, glosario. Usar cuando el usuario pregunta sobre un concepto o cuando necesitas fundamentar un analisis."
     )
     async def trader_consultar_conocimiento(tema: str) -> str:
         return gestor_conocimiento.cargar_tema(tema)
 
     @llm.function_tool(
-        description="Carga una habilidad (procedimiento paso a paso). Habilidades: analizar_grafico, preparar_operacion, supervisar_disciplina. Usar cuando el usuario pide analizar, preparar una operacion, o cuando detectas señales emocionales."
+        description="Carga una habilidad (procedimiento paso a paso). Habilidades: analizar_grafico, preparar_operacion, supervisar_disciplina, modo_aprendizaje. Usar cuando el usuario pide analizar, preparar una operacion, cuando detectas señales emocionales o cuando esta activo Modo Aprendizaje."
     )
     async def trader_consultar_habilidad(nombre: str) -> str:
         return gestor_conocimiento.cargar_habilidad(nombre)
@@ -757,6 +794,7 @@ def para(
                 trader_confirmar_orden,
                 trader_consultar_memoria,
                 trader_recordar,
+                trader_guardar_estrategia,
                 trader_consultar_conocimiento,
                 trader_consultar_habilidad,
                 trader_cargar_estrategia,

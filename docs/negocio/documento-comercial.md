@@ -3,7 +3,7 @@ Quantum Asistente Trader
 La inteligencia personal de trading que aprende tu estrategia, entiende cómo operás y te acompaña mientras tomás decisiones.
 • Control conversacional de TradingView
 • Análisis de mercado y estrategias personalizadas
-• Modo Profesor: enseñale a la IA cómo operás
+• Modo Aprendizaje: enseñale a la IA cómo operás
 • Bitácora, calendario, disciplina y detección de patrones
 • Ejecución supervisada y evolución hacia bots personalizados
 Documento comercial · Producto · Landing · Publicidad
@@ -34,7 +34,7 @@ Revisa los activos, los compara contra la estrategia y prioriza los mejores cont
 “¿Esta entrada respeta mi plan?”
 Contrasta la operación con reglas, riesgo, horarios y límites personales.
 “Te voy a enseñar mi estrategia.”
-Activa el Modo Profesor, estructura las reglas y aprende mediante ejemplos y correcciones.
+Activa el Modo Aprendizaje, estructura las reglas y aprende mediante ejemplos y correcciones.
 “¿Estoy repitiendo algún error?”
 Cruza bitácora, conducta, emociones y resultados para detectar patrones recurrentes.
 ### 5. Las capacidades principales
@@ -43,12 +43,12 @@ Qué aporta al trader
 Copiloto por voz y texto
 Conversación natural durante la sesión sin abandonar el gráfico.
 Control de TradingView
-Símbolos, temporalidades, layouts, indicadores, dibujos, alertas, watchlists y navegación.
+Símbolos, temporalidades, layouts, indicadores, dibujos (posiciones long/short, rectángulos y zonas), ratio riesgo/beneficio visual, detección de patrones gráficos, alertas, watchlists y navegación.
 Análisis de mercado
 Estructura, acción del precio, tendencias, rangos, liquidez, volumen, volatilidad y análisis multitemporal.
 Estrategias personales
 Cada trader puede definir mercados, setups, confirmaciones, entradas, invalidaciones, riesgo y excepciones.
-Modo Profesor
+Modo Aprendizaje
 El usuario enseña su metodología hablando y marcando ejemplos reales.
 Bitácora automática
 Registro estructurado de operaciones, contexto, decisiones, comportamiento y resultados.
@@ -60,8 +60,8 @@ Ejecución supervisada
 TradingView para análisis y MetaTrader para ejecución con barreras de riesgo y confirmación.
 Modelos personales y bots
 La experiencia acumulada puede alimentar modelos locales y automatizaciones supervisadas.
-### 6. Modo Profesor: enseñale a la IA cómo operás
-El Modo Profesor convierte la experiencia subjetiva del trader en conocimiento estructurado. El usuario puede explicar reglas, señalar ejemplos y corregir interpretaciones.
+### 6. Modo Aprendizaje: enseñale a la IA cómo operás
+El Modo Aprendizaje convierte la experiencia subjetiva del trader en conocimiento estructurado. El usuario puede explicar reglas, señalar ejemplos y corregir interpretaciones.
 1.  El trader explica su estrategia en lenguaje natural.
 2.  La IA transforma la explicación en reglas estructuradas.
 3.  El usuario revisa cómo fue entendida y corrige lo necesario.
@@ -143,7 +143,7 @@ Quantum Asistente Trader aprende cómo operás, trabaja con TradingView, mantien
 2.  Problema: la diferencia entre saber una estrategia y ejecutarla consistentemente.
 3.  Producto: explicación del copiloto de escritorio.
 4.  Control de TradingView: acciones reales por voz.
-5.  Modo Profesor: enseñale tu estrategia.
+5.  Modo Aprendizaje: enseñale tu estrategia.
 6.  Centro de Control: bitácora, calendario y plan.
 7.  Disciplina: detección de patrones y autosabotaje.
 8.  Ejecución supervisada y gestión de riesgo.

@@ -58,6 +58,7 @@ describe('herramientas del escritorio', () => {
       'trader_confirmar_orden',
       'trader_consultar_memoria',
       'trader_recordar',
+      'trader_guardar_estrategia',
       'trader_consultar_conocimiento',
       'trader_consultar_habilidad',
       'trader_cargar_estrategia',

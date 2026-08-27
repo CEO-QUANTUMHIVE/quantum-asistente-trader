@@ -580,6 +580,58 @@ export const HERRAMIENTAS_LIVE = [
         },
       },
       {
+        name: 'trader_guardar_estrategia',
+        description:
+          'Guarda una estrategia estructurada solo después de que la persona confirma expresamente el nombre y el guardado. Los campos que la persona no dijo deben quedar vacíos o null; nunca inventarlos.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            nombre: { type: 'STRING', description: 'Nombre obligatorio elegido por la persona.' },
+            activos: { type: 'ARRAY', items: { type: 'STRING' } },
+            temporalidad: { type: 'STRING' },
+            indicadores: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  nombre: { type: 'STRING' },
+                  parametros: { type: 'OBJECT', properties: {} },
+                },
+                required: ['nombre', 'parametros'],
+              },
+            },
+            entrada: {
+              type: 'OBJECT',
+              properties: {
+                descripcion: { type: 'STRING' },
+                condiciones: { type: 'ARRAY', items: { type: 'STRING' } },
+              },
+            },
+            filtros: { type: 'ARRAY', items: { type: 'STRING' } },
+            salida: {
+              type: 'OBJECT',
+              properties: {
+                stop: { type: 'STRING', description: 'Vacío si la persona no lo indicó.' },
+                objetivo: { type: 'STRING', description: 'Vacío si la persona no lo indicó.' },
+              },
+            },
+            ejemplos: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  cuando: { type: 'STRING' },
+                  que_paso: { type: 'STRING' },
+                  valida: { type: 'BOOLEAN' },
+                },
+              },
+            },
+            notas: { type: 'STRING' },
+          },
+          required: ['nombre', 'indicadores'],
+        },
+      },
+      {
         name: 'trader_consultar_conocimiento',
         description:
           'Carga conocimiento de trading bajo demanda. Temas: psicologia, disciplina, gestion_riesgo, estructura_mercado, accion_precio, indicadores, sesiones, errores_comunes, multi_temporalidad, volumen, glosario.',

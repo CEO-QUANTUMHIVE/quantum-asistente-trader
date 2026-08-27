@@ -694,6 +694,20 @@ export class ServicioTrader {
     return this.memoria.guardar(categoria as CategoriaMemoria, contenido, etiquetas);
   }
 
+  async guardarEstrategia(args: Record<string, unknown>): Promise<unknown> {
+    const nombre = String(args['nombre'] ?? '').trim();
+    if (!nombre) throw new ErrorValidacion('Falta el nombre de la estrategia.');
+    if (!Array.isArray(args['indicadores'])) {
+      throw new ErrorValidacion('Los indicadores de la estrategia deben ser una lista.');
+    }
+
+    const datos: Record<string, unknown> = { ...args, nombre };
+    const activos = Array.isArray(args['activos']) ? args['activos'].map(String) : [];
+    const temporalidad = String(args['temporalidad'] ?? '').trim();
+    const etiquetas = [nombre, ...activos, temporalidad].filter(Boolean);
+    return this.memoria.guardar('estrategia', `Estrategia: ${nombre}`, etiquetas, datos);
+  }
+
   async consultarMemoria(args: Record<string, unknown>): Promise<unknown> {
     return this.memoria.buscar(String(args['consulta'] ?? ''), Number(args['limite'] ?? 12));
   }

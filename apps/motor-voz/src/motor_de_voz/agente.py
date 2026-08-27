@@ -36,6 +36,7 @@ from livekit.agents import (
 )
 
 from motor_de_voz import (
+    aprendizaje,
     herramientas_escritorio,
     imagen,
     modalidad,
@@ -62,10 +63,12 @@ class Agente(Agent):
         saludo: str,
         tools: list | None = None,
         imagen_actual: Callable[[], Awaitable[rtc.VideoFrame | None]] | None = None,
+        modo_aprendizaje: aprendizaje.ModoAprendizaje | None = None,
     ) -> None:
         super().__init__(instructions=instructions, tools=tools or [])
         self._saludo = saludo
         self._imagen_actual = imagen_actual
+        self._modo_aprendizaje = modo_aprendizaje
         self.foto = imagen.FotoDelTurno()
 
     async def on_enter(self) -> None:
@@ -116,6 +119,8 @@ class Agente(Agent):
         comun-- se encontraba con "no hay ventana compartida" a pesar de
         tenerla prendida. Queja repetida de usuarios reales el 2026-08-24.
         """
+        if self._modo_aprendizaje is not None:
+            self._modo_aprendizaje.inyectar_en(mensaje)
         if self._imagen_actual is None:
             return
         cuadro = await self._imagen_actual()
@@ -329,11 +334,18 @@ async def entrypoint(ctx: JobContext) -> None:
                 )
             )
 
+    modo_aprendizaje = aprendizaje.ModoAprendizaje()
+
+    @ctx.room.local_participant.register_rpc_method("quantum.agente.modo")
+    async def _cambiar_modo(data: rtc.RpcInvocationData) -> str:
+        return modo_aprendizaje.recibir(data.payload)
+
     agente = Agente(
         prompt,
         config.saludo,
         tools,
         imagen_actual=obtener_cuadro if config.herramientas_trader else None,
+        modo_aprendizaje=modo_aprendizaje,
     )
 
     # Lo escrito se contesta escribiendo, lo hablado hablando. Ver

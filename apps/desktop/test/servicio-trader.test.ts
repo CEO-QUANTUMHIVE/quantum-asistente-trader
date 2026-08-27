@@ -336,4 +336,37 @@ describe('ServicioTrader con TradingView Desktop local', () => {
     expect(resultado).toEqual({ estado: 'cancelada_por_usuario', id });
     expect(memoria.registrarOperacion).not.toHaveBeenCalled();
   });
+
+  it('guarda una estrategia con sus datos estructurados', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
+    const datos = {
+      nombre: 'rebote-bollinger-15m',
+      activos: ['NAS100'],
+      temporalidad: '15m',
+      indicadores: [{ nombre: 'Bollinger Bands', parametros: { periodo: 30, desviacion: 3 } }],
+      entrada: { descripcion: 'rechazo de vela contra la banda', condiciones: ['bandas empinadas'] },
+      filtros: ['no entrar si las bandas estan laterales'],
+      salida: { stop: null, objetivo: null },
+      ejemplos: [],
+      notas: '',
+    };
+
+    await servicio.guardarEstrategia(datos);
+
+    expect(memoria.guardar).toHaveBeenCalledWith(
+      'estrategia',
+      'Estrategia: rebote-bollinger-15m',
+      ['rebote-bollinger-15m', 'NAS100', '15m'],
+      datos,
+    );
+  });
+
+  it('rechaza una estrategia sin nombre antes de tocar la memoria', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never);
+
+    await expect(servicio.guardarEstrategia({ indicadores: [] })).rejects.toThrow(/falta el nombre/i);
+    expect(memoria.guardar).not.toHaveBeenCalled();
+  });
 });
