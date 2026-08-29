@@ -102,10 +102,12 @@ export class SesionTexto extends EventEmitter {
       return;
     }
 
+    const { obtenerHerramientasPorGrupo } = await import('./trader/registro/manifiesto.js');
+    const herramientas = obtenerHerramientasPorGrupo('trader'); // For now hardcoded trader or get from context? We can use 'trader'
     const cuerpo = JSON.stringify({
       contents: this.historial,
       systemInstruction: { parts: [{ text: armarInstruccion(this.contexto) }] },
-      tools: HERRAMIENTAS_LIVE,
+      tools: herramientas,
     });
 
     let respuesta: Response;
