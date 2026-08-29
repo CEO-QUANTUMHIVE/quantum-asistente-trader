@@ -1,9 +1,9 @@
 import { ClienteCdp } from '../cdp/cliente.js';
 import { evaluarEnCliente } from '../cdp/evaluacion.js';
 
-export async function agregarIndicador(cliente: ClienteCdp, nombre: string): Promise<unknown> {
+export async function agregarIndicador(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, nombre: string): Promise<unknown> {
     const consulta = JSON.stringify(nombre);
-    return evaluarEnCliente(cliente, `(async function(){
+    return evaluar(`(async function(){
       function delay(ms){return new Promise(function(r){setTimeout(r,ms);});}
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var dlgSel='[data-name="indicators-dialog"]';
@@ -89,7 +89,7 @@ export async function agregarIndicador(cliente: ClienteCdp, nombre: string): Pro
     })()`, true);
   }
 
-export async function configurarIndicador(cliente: ClienteCdp, entityId: string, inputs: Record<string, number>): Promise<unknown> {
+export async function configurarIndicador(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, entityId: string, inputs: Record<string, number>): Promise<unknown> {
     const idSeguro = JSON.stringify(entityId);
     const bloqueados = new Set(['text', 'pineId', 'pineVersion']);
     const entradas = Object.entries(inputs).filter(([clave]) => !bloqueados.has(clave));
@@ -97,7 +97,7 @@ export async function configurarIndicador(cliente: ClienteCdp, entityId: string,
       throw new Error('Ningún parámetro pedido es ajustable: son campos internos del indicador, no configuración.');
     }
     const overridesSeguro = JSON.stringify(Object.fromEntries(entradas));
-    return evaluarEnCliente(cliente, `(function(){
+    return evaluar(`(function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var study=chart.getStudyById(${idSeguro});
       if(!study) return {success:false,error:'No encontré el indicador ${entityId.replace(/'/g, '')}.'};
@@ -115,10 +115,10 @@ export async function configurarIndicador(cliente: ClienteCdp, entityId: string,
     })()`);
   }
 
-export async function eliminarIndicador(cliente: ClienteCdp, entityId?: string, nombre?: string): Promise<unknown> {
+export async function eliminarIndicador(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, entityId?: string, nombre?: string): Promise<unknown> {
     const idSeguro = JSON.stringify(entityId ?? '');
     const nombreSeguro = JSON.stringify(nombre ?? '');
-    return evaluarEnCliente(cliente, `(async function(){
+    return evaluar(`(async function(){
       function delay(ms){return new Promise(function(r){setTimeout(r,ms);});}
       function normalizar(valor){
         var limpio=String(valor||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();
@@ -172,9 +172,9 @@ export async function eliminarIndicador(cliente: ClienteCdp, entityId?: string, 
     })()`, true);
   }
 
-export async function alternarIndicador(cliente: ClienteCdp, entityId: string, visible: boolean): Promise<unknown> {
+export async function alternarIndicador(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, entityId: string, visible: boolean): Promise<unknown> {
     const idSeguro = JSON.stringify(entityId);
-    return evaluarEnCliente(cliente, `(function(){
+    return evaluar(`(function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var study;
       try{study=chart.getStudyById(${idSeguro});}catch(e){study=null;}

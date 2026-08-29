@@ -1,8 +1,8 @@
 import { ClienteCdp } from '../cdp/cliente.js';
 import { evaluarEnCliente } from '../cdp/evaluacion.js';
 
-export async function estadoGrafico(cliente: ClienteCdp): Promise<unknown> {
-    return evaluarEnCliente(cliente, `(function(){
+export async function estadoGrafico(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>): Promise<unknown> {
+    return evaluar(`(function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var studies=[];
       var studiesPorId={};
@@ -68,9 +68,9 @@ export async function estadoGrafico(cliente: ClienteCdp): Promise<unknown> {
     })()`);
   }
 
-export async function estadoMultiTemporalidad(cliente: ClienteCdp, resoluciones: string[]): Promise<unknown> {
+export async function estadoMultiTemporalidad(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, resoluciones: string[]): Promise<unknown> {
     const lista = JSON.stringify(resoluciones.slice(0, 5));
-    return evaluarEnCliente(cliente, `(async function(){
+    return evaluar(`(async function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var original=chart.resolution();
       var resoluciones=${lista};
@@ -108,9 +108,9 @@ export async function estadoMultiTemporalidad(cliente: ClienteCdp, resoluciones:
     })()`, true);
   }
 
-export async function cambiarSimbolo(cliente: ClienteCdp, simbolo: string): Promise<unknown> {
+export async function cambiarSimbolo(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, simbolo: string): Promise<unknown> {
     const seguro = JSON.stringify(simbolo);
-    return evaluarEnCliente(cliente, `(async function(){
+    return evaluar(`(async function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       chart.setSymbol(${seguro},{});
       await new Promise(function(r){setTimeout(r,700);});
@@ -118,9 +118,9 @@ export async function cambiarSimbolo(cliente: ClienteCdp, simbolo: string): Prom
     })()`, true);
   }
 
-export async function cambiarTemporalidad(cliente: ClienteCdp, temporalidad: string): Promise<unknown> {
+export async function cambiarTemporalidad(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, temporalidad: string): Promise<unknown> {
     const seguro = JSON.stringify(temporalidad);
-    return evaluarEnCliente(cliente, `(async function(){
+    return evaluar(`(async function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       chart.setResolution(${seguro},{});
       await new Promise(function(r){setTimeout(r,500);});
@@ -128,9 +128,9 @@ export async function cambiarTemporalidad(cliente: ClienteCdp, temporalidad: str
     })()`, true);
   }
 
-export async function cambiarLayout(cliente: ClienteCdp, layout: string): Promise<unknown> {
+export async function cambiarLayout(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, layout: string): Promise<unknown> {
     const seguro = JSON.stringify(layout);
-    return evaluarEnCliente(cliente, `(function(){
+    return evaluar(`(function(){
       var col=window.TradingViewApi._chartWidgetCollection;
       if(!col||typeof col.setLayout!=='function') return {success:false,error:'No pude acceder a la colección de layouts de TradingView.'};
       col.setLayout(${seguro});

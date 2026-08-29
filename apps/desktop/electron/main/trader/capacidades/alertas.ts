@@ -1,9 +1,9 @@
 import { ClienteCdp } from '../cdp/cliente.js';
 import { evaluarEnCliente } from '../cdp/evaluacion.js';
 
-export async function crearAlerta(cliente: ClienteCdp, condicion: string, precio: number, mensaje: string): Promise<unknown> {
+export async function crearAlerta(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, condicion: string, precio: number, mensaje: string): Promise<unknown> {
     const tipo = /menor|debajo|</i.test(condicion) ? 'less' : /mayor|encima|>/i.test(condicion) ? 'greater' : 'cross';
-    return evaluarEnCliente(cliente, `(function(){
+    return evaluar(`(function(){
       var ms=window.TradingViewApi._activeChartWidgetWV.value()._chartWidget.model().mainSeries();
       var sym=(ms.proSymbol&&ms.proSymbol())||(ms.symbol&&ms.symbol());
       if(!sym)return {success:false,error:'No pude leer el símbolo actual'};

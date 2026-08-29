@@ -1,13 +1,13 @@
 import { ClienteCdp } from '../cdp/cliente.js';
 import { evaluarEnCliente } from '../cdp/evaluacion.js';
 
-export async function dibujarFigura2Puntos(cliente: ClienteCdp, 
+export async function dibujarFigura2Puntos(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, 
     shape: string,
     desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
     hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
     etiqueta: string,
     overrides: Record<string, unknown> = {}): Promise<unknown> {
-    return evaluarEnCliente(cliente, `(async function(){
+    return evaluar(`(async function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var bars=chart._chartWidget.model().mainSeries().bars();
       if(!bars || typeof bars.lastIndex!=='function') return {success:false,error:'No pude leer las velas del gráfico.'};
@@ -40,12 +40,12 @@ export async function dibujarFigura2Puntos(cliente: ClienteCdp,
     })()`, true);
   }
 
-export async function dibujarNivel(cliente: ClienteCdp, precio: number, etiqueta: string, color: string): Promise<unknown> {
+export async function dibujarNivel(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, precio: number, etiqueta: string, color: string): Promise<unknown> {
     const colores: Record<string, string> = {
       amarillo: '#d9ae35', rojo: '#e05252', verde: '#4f9d69', azul: '#4d8bd6', blanco: '#eeeeee',
     };
     const overrides = JSON.stringify({ linecolor: colores[color.toLowerCase()] ?? colores.amarillo, linewidth: 2 });
-    return evaluarEnCliente(cliente, `(async function(){
+    return evaluar(`(async function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var before=chart.getAllShapes().map(function(s){return s.id;});
       await chart.createShape(
@@ -58,7 +58,7 @@ export async function dibujarNivel(cliente: ClienteCdp, precio: number, etiqueta
     })()`, true);
   }
 
-export async function dibujarTendencia(cliente: ClienteCdp, 
+export async function dibujarTendencia(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, 
     desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
     hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
     etiqueta: string,
@@ -66,32 +66,32 @@ export async function dibujarTendencia(cliente: ClienteCdp,
     const colores: Record<string, string> = {
       amarillo: '#d9ae35', rojo: '#e05252', verde: '#4f9d69', azul: '#4d8bd6', blanco: '#eeeeee',
     };
-    return dibujarFigura2Puntos(cliente, 'trend_line', desde, hasta, etiqueta, {
+    return dibujarFigura2Puntos(evaluar, 'trend_line', desde, hasta, etiqueta, {
       linecolor: colores[color.toLowerCase()] ?? colores.amarillo,
       linewidth: 2,
     });
   }
 
-export async function dibujarFibonacci(cliente: ClienteCdp, 
+export async function dibujarFibonacci(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, 
     desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
     hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
     etiqueta: string): Promise<unknown> {
-    return dibujarFigura2Puntos(cliente, 'fib_retracement', desde, hasta, etiqueta);
+    return dibujarFigura2Puntos(evaluar, 'fib_retracement', desde, hasta, etiqueta);
   }
 
-export async function dibujarRectangulo(cliente: ClienteCdp, 
+export async function dibujarRectangulo(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, 
     desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
     hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual',
     etiqueta: string): Promise<unknown> {
-    return dibujarFigura2Puntos(cliente, 'rectangle', desde, hasta, etiqueta);
+    return dibujarFigura2Puntos(evaluar, 'rectangle', desde, hasta, etiqueta);
   }
 
-export async function dibujarLongPosition(cliente: ClienteCdp, 
+export async function dibujarLongPosition(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, 
     entrada: number,
     sl: number,
     tp: number,
     etiqueta: string): Promise<unknown> {
-    return evaluarEnCliente(cliente, `(async function(){
+    return evaluar(`(async function(){
       var entrada=${entrada},sl=${sl},tp=${tp};
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var model=chart._chartWidget.model();
@@ -117,12 +117,12 @@ export async function dibujarLongPosition(cliente: ClienteCdp,
     })()`, true);
   }
 
-export async function dibujarShortPosition(cliente: ClienteCdp, 
+export async function dibujarShortPosition(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, 
     entrada: number,
     sl: number,
     tp: number,
     etiqueta: string): Promise<unknown> {
-    return evaluarEnCliente(cliente, `(async function(){
+    return evaluar(`(async function(){
       var entrada=${entrada},sl=${sl},tp=${tp};
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var model=chart._chartWidget.model();
@@ -148,9 +148,9 @@ export async function dibujarShortPosition(cliente: ClienteCdp,
     })()`, true);
   }
 
-export async function eliminarDibujo(cliente: ClienteCdp, entityId: string): Promise<unknown> {
+export async function eliminarDibujo(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, entityId: string): Promise<unknown> {
     const idSeguro = JSON.stringify(entityId);
-    return evaluarEnCliente(cliente, `(function(){
+    return evaluar(`(function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var model=chart._chartWidget.model();
       var shapes=chart.getAllShapes();
@@ -182,8 +182,8 @@ export async function eliminarDibujo(cliente: ClienteCdp, entityId: string): Pro
     })()`);
   }
 
-export async function eliminarTodosLosDibujos(cliente: ClienteCdp): Promise<unknown> {
-    return evaluarEnCliente(cliente, `(function(){
+export async function eliminarTodosLosDibujos(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>): Promise<unknown> {
+    return evaluar(`(function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var antes=chart.getAllShapes().length;
       chart.removeAllShapes();

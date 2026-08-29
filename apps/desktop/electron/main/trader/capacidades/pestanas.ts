@@ -16,8 +16,8 @@ import WebSocket from 'ws';
   // sirve igual -- no es una página hostil, es el shell propio de la app.
 
   /** Lista las tabs abiertas: id real, título visible, y si es la activa. */
-  export async function listarPestanas(clienteTabs: ClienteCdp): Promise<{ pestanas: Array<{ id: string; titulo: string; activa: boolean }> }> {
-    const resultado = await evaluarEnCliente(clienteTabs, `(function(){
+  export async function listarPestanas(evaluarTabs: (expr: string) => Promise<unknown>): Promise<{ pestanas: Array<{ id: string; titulo: string; activa: boolean }> }> {
+    const resultado = await evaluarTabs(`(function(){
       var tabs=Array.from(document.querySelectorAll('.tabs-container > .tab'));
       return tabs.map(function(t){
         var titulo=t.querySelector('.tab-title .title, .tab-title')?.textContent||'';
@@ -27,8 +27,8 @@ import WebSocket from 'ws';
     return { pestanas: resultado };
   }
 
-export async function cambiarPestana(clienteTabs: ClienteCdp, id: string): Promise<unknown> {
-    return evaluarEnCliente(clienteTabs, `(function(){
+export async function cambiarPestana(evaluarTabs: (expr: string) => Promise<unknown>, id: string): Promise<unknown> {
+    return evaluarTabs(`(function(){
       var tab=document.getElementById(${JSON.stringify(id)});
       if(!tab) return {success:false,error:'No encontré esa pestaña. Volvé a listar las pestañas.'};
       tab.click();
@@ -36,9 +36,9 @@ export async function cambiarPestana(clienteTabs: ClienteCdp, id: string): Promi
     })()`);
   }
 
-export async function nuevaPestana(clienteTabs: ClienteCdp, fetchImpl: typeof fetch): Promise<unknown> {
+export async function nuevaPestana(evaluarTabs: (expr: string) => Promise<unknown>, fetchImpl: typeof fetch): Promise<unknown> {
     // 1. Abrir la tab nueva
-    const resultado = await evaluarEnCliente(clienteTabs, `(function(){
+    const resultado = await evaluarTabs(`(function(){
       var boton=document.querySelector('.create-new-tab-button');
       if(!boton) return {success:false,error:'No encontré el botón de pestaña nueva.'};
       var antes=document.querySelectorAll('.tabs-container > .tab').length;
@@ -87,8 +87,8 @@ export async function nuevaPestana(clienteTabs: ClienteCdp, fetchImpl: typeof fe
     return resultado;
   }
 
-export async function cerrarPestana(clienteTabs: ClienteCdp, id: string): Promise<unknown> {
-    return evaluarEnCliente(clienteTabs, `(function(){
+export async function cerrarPestana(evaluarTabs: (expr: string) => Promise<unknown>, id: string): Promise<unknown> {
+    return evaluarTabs(`(function(){
       var tab=document.getElementById(${JSON.stringify(id)});
       if(!tab) return {success:false,error:'No encontré esa pestaña. Volvé a listar las pestañas.'};
       tab.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));

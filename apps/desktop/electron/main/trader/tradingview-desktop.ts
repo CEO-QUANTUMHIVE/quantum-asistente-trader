@@ -35,40 +35,54 @@ export class TradingViewDesktop {
     this.cdpTabs.cerrar();
   }
 
+  
+  // Para tests
+  public async evaluar(expr: string, awaitPromise?: boolean) { 
+    const { evaluarEnCliente } = await import('./cdp/evaluacion.js');
+    return evaluarEnCliente(this.cdpGrafico, expr, awaitPromise); 
+  }
+  public async evaluarTabs(expr: string) { 
+    const { evaluarEnCliente } = await import('./cdp/evaluacion.js');
+    return evaluarEnCliente(this.cdpTabs, expr, false); 
+  }
+  public async enviar(method: string, params: any) { 
+    return this.cdpGrafico.enviar(method, params); 
+  }
+
   // Grafico
-  estadoGrafico() { return estadoGrafico(this.cdpGrafico); }
-  estadoMultiTemporalidad(resoluciones: string[]) { return estadoMultiTemporalidad(this.cdpGrafico, resoluciones); }
-  cambiarSimbolo(simbolo: string) { return cambiarSimbolo(this.cdpGrafico, simbolo); }
-  cambiarTemporalidad(temporalidad: string) { return cambiarTemporalidad(this.cdpGrafico, temporalidad); }
-  cambiarLayout(layout: string) { return cambiarLayout(this.cdpGrafico, layout); }
+  estadoGrafico() { return estadoGrafico((e, a) => this.evaluar(e, a)); }
+  estadoMultiTemporalidad(resoluciones: string[]) { return estadoMultiTemporalidad((e, a) => this.evaluar(e, a), resoluciones); }
+  cambiarSimbolo(simbolo: string) { return cambiarSimbolo((e, a) => this.evaluar(e, a), simbolo); }
+  cambiarTemporalidad(temporalidad: string) { return cambiarTemporalidad((e, a) => this.evaluar(e, a), temporalidad); }
+  cambiarLayout(layout: string) { return cambiarLayout((e, a) => this.evaluar(e, a), layout); }
 
   // Indicadores
-  agregarIndicador(nombre: string) { return agregarIndicador(this.cdpGrafico, nombre); }
-  configurarIndicador(entityId: string, inputs: Record<string, number>) { return configurarIndicador(this.cdpGrafico, entityId, inputs); }
-  eliminarIndicador(entityId?: string, nombre?: string) { return eliminarIndicador(this.cdpGrafico, entityId, nombre); }
-  alternarIndicador(entityId: string, visible: boolean) { return alternarIndicador(this.cdpGrafico, entityId, visible); }
+  agregarIndicador(nombre: string) { return agregarIndicador((e, a) => this.evaluar(e, a), nombre); }
+  configurarIndicador(entityId: string, inputs: Record<string, number>) { return configurarIndicador((e, a) => this.evaluar(e, a), entityId, inputs); }
+  eliminarIndicador(entityId?: string, nombre?: string) { return eliminarIndicador((e, a) => this.evaluar(e, a), entityId, nombre); }
+  alternarIndicador(entityId: string, visible: boolean) { return alternarIndicador((e, a) => this.evaluar(e, a), entityId, visible); }
 
   // Dibujos
-  dibujarNivel(precio: number, etiqueta: string, color: string) { return dibujarNivel(this.cdpGrafico, precio, etiqueta, color); }
-  dibujarTendencia(desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string, color: string) { return dibujarTendencia(this.cdpGrafico, desde, hasta, etiqueta, color); }
-  dibujarFibonacci(desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string) { return dibujarFibonacci(this.cdpGrafico, desde, hasta, etiqueta); }
-  dibujarRectangulo(desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string) { return dibujarRectangulo(this.cdpGrafico, desde, hasta, etiqueta); }
-  dibujarLongPosition(entrada: number, sl: number, tp: number, etiqueta: string) { return dibujarLongPosition(this.cdpGrafico, entrada, sl, tp, etiqueta); }
-  dibujarShortPosition(entrada: number, sl: number, tp: number, etiqueta: string) { return dibujarShortPosition(this.cdpGrafico, entrada, sl, tp, etiqueta); }
-  eliminarDibujo(entityId: string) { return eliminarDibujo(this.cdpGrafico, entityId); }
-  eliminarTodosLosDibujos() { return eliminarTodosLosDibujos(this.cdpGrafico); }
+  dibujarNivel(precio: number, etiqueta: string, color: string) { return dibujarNivel((e, a) => this.evaluar(e, a), precio, etiqueta, color); }
+  dibujarTendencia(desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string, color: string) { return dibujarTendencia((e, a) => this.evaluar(e, a), desde, hasta, etiqueta, color); }
+  dibujarFibonacci(desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string) { return dibujarFibonacci((e, a) => this.evaluar(e, a), desde, hasta, etiqueta); }
+  dibujarRectangulo(desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string) { return dibujarRectangulo((e, a) => this.evaluar(e, a), desde, hasta, etiqueta); }
+  dibujarLongPosition(entrada: number, sl: number, tp: number, etiqueta: string) { return dibujarLongPosition((e, a) => this.evaluar(e, a), entrada, sl, tp, etiqueta); }
+  dibujarShortPosition(entrada: number, sl: number, tp: number, etiqueta: string) { return dibujarShortPosition((e, a) => this.evaluar(e, a), entrada, sl, tp, etiqueta); }
+  eliminarDibujo(entityId: string) { return eliminarDibujo((e, a) => this.evaluar(e, a), entityId); }
+  eliminarTodosLosDibujos() { return eliminarTodosLosDibujos((e, a) => this.evaluar(e, a)); }
 
   // Alertas
-  crearAlerta(condicion: string, precio: number, mensaje: string) { return crearAlerta(this.cdpGrafico, condicion, precio, mensaje); }
+  crearAlerta(condicion: string, precio: number, mensaje: string) { return crearAlerta((e, a) => this.evaluar(e, a), condicion, precio, mensaje); }
 
   // Watchlist
   leerWatchlist() { return leerWatchlist(this.cdpGrafico); }
 
   // Pestanas
-  listarPestanas() { return listarPestanas(this.cdpTabs); }
-  cambiarPestana(id: string) { return cambiarPestana(this.cdpTabs, id); }
+  listarPestanas() { return listarPestanas((e, a) => this.evaluarTabs(e)); }
+  cambiarPestana(id: string) { return cambiarPestana((e, a) => this.evaluarTabs(e), id); }
   nuevaPestana() { return nuevaPestana(this.cdpTabs, this.fetchImpl); }
-  cerrarPestana(id: string) { return cerrarPestana(this.cdpTabs, id); }
+  cerrarPestana(id: string) { return cerrarPestana((e, a) => this.evaluarTabs(e), id); }
 
   // Interfaz
   async buscarEnPantalla() { 
