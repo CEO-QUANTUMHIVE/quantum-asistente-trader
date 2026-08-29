@@ -2,6 +2,15 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('electron', () => ({
+  app: {
+    getPath: vi.fn(() => ''),
+    isReady: vi.fn(() => false),
+    getVersion: vi.fn(() => ''),
+  },
+}));
+
 import { generarDiagnosticoTradingView } from '../electron/main/trader/diagnostico-tradingview.js';
 
 describe('generarDiagnosticoTradingView', () => {

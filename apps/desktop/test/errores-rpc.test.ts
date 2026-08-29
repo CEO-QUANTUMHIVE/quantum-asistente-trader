@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('electron', () => ({
+  dialog: { showMessageBox: vi.fn(async () => ({ response: 1 })) },
+}));
+
 import { ejecutarHerramientas } from '../electron/main/herramientas.js';
 import { ErrorMt5, ErrorTradingView, ErrorValidacion } from '../electron/main/errores-rpc.js';
 import type { NavegadorQuantum } from '../electron/main/navegador.js';

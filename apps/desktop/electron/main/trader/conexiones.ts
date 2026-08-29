@@ -241,8 +241,10 @@ export class ConexionesTrader {
     const candidatosEstaticos = this.deps.candidatosTradingView ?? candidatosPorDefecto();
     const buscarStore = this.deps.buscarCandidatosStore ?? buscarCandidatosMicrosoftStore;
     const candidatosDinamicos = await buscarStore();
-    const todosLosCandidatos = [...candidatosEstaticos, ...candidatosDinamicos];
-    const ejecutable = todosLosCandidatos.find((ruta) => existsSync(ruta));
+    // Get-AppxPackage ya devuelve instalaciones reales. existsSync puede dar
+    // falso sobre WindowsApps por sus ACL aunque conozcamos la ruta exacta.
+    const ejecutable = candidatosEstaticos.find((ruta) => existsSync(ruta))
+      ?? candidatosDinamicos[0];
     if (!ejecutable) {
       this.estado.tradingViewDesktop = {
         estado: 'requiere_accion',
