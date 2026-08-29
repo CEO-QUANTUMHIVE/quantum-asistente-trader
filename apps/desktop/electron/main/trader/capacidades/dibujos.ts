@@ -150,16 +150,49 @@ export async function dibujarShortPosition(evaluar: (expr: string, awaitPromise?
 
 export async function eliminarDibujo(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, entityId: string): Promise<unknown> {
     const idSeguro = JSON.stringify(entityId);
-    return evaluar(`(function(){
+    return evaluar(`function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var model=chart._chartWidget.model();
       var shapes=chart.getAllShapes();
+      var found=false;
+      var nombre='';
       for(var i=0;i<shapes.length;i++){
-        if(shapes[i].id===${idSeguro}){
-          var nombre=shapes[i].name||shapes[i].type||'';
+        if(shapes[i].id===\){
+          found=true;
+          nombre=shapes[i].name||shapes[i].type||'';
           try{
             chart.removeShape(shapes[i].id);
           }catch(e1){
+            try{
+              var sources=model.dataSources();
+              for(var j=0;j<sources.length;j++){
+                var s=sources[j];
+                var sid='';
+                try{sid=typeof s.id==='function'?s.id():'';}catch(e){}
+                if(sid===\){
+                  model.removeSource(s);
+                  break;
+                }
+              }
+            }catch(e2){
+              try{model.removeEntity(\);}catch(e3){}
+            }
+          }
+          break;
+        }
+      }
+      if(!found) return {success:false,error:'No encontré el dibujo ' + \ + '.'};
+      
+      var afterShapes=chart.getAllShapes();
+      var stillExists = false;
+      for (var k=0; k<afterShapes.length; k++) {
+        if (afterShapes[k].id===\) stillExists=true;
+      }
+      if (stillExists) return {success:false,error:'No se pudo eliminar el dibujo ' + \ + '.'};
+      
+      return {success:true,entity_id:\,nombre:nombre,accion:'eliminado'};
+    })()`);
+}catch(e1){
             try{
               var sources=model.dataSources();
               for(var j=0;j<sources.length;j++){
@@ -183,11 +216,133 @@ export async function eliminarDibujo(evaluar: (expr: string, awaitPromise?: bool
   }
 
 export async function eliminarTodosLosDibujos(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>): Promise<unknown> {
-    return evaluar(`(function(){
+    return evaluar(`function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
-      var antes=chart.getAllShapes().length;
-      chart.removeAllShapes();
-      return {success:true,eliminados:antes};
+      var shapes=chart.getAllShapes();
+      var antes=shapes.length;
+      var eliminados=0;
+      for(var i=0;i<shapes.length;i++){
+        var type=shapes[i].name||shapes[i].type;
+        if(type!=='fib_retracement' && type!=='long_position' && type!=='short_position'){
+           try {
+             chart.removeShape(shapes[i].id);
+             eliminados++;
+           } catch(e) {}
+        }
+      }
+      return {success:true,eliminados:eliminados};
     })()`);
-  }
+}
 
+
+export async function dibujarLineaVertical(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, tiempo: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string, color: string): Promise<unknown> {
+    const colores: Record<string, string> = {
+      amarillo: '#d9ae35', rojo: '#e05252', verde: '#4f9d69', azul: '#4d8bd6', blanco: '#eeeeee',
+    };
+    const overrides = JSON.stringify({ linecolor: colores[color.toLowerCase()] ?? colores.amarillo, linewidth: 2 });
+    return evaluar(`async function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var bars=chart._chartWidget.model().mainSeries().bars();
+      if(!bars || typeof bars.lastIndex!=='function') return {success:false,error:'No pude leer las velas del gráfico.'};
+      var end=bars.lastIndex();
+      var start=Math.max(bars.firstIndex(), end-29);
+      var maxTime=null,maxPrice=null,minTime=null,minPrice=null,actualTime=null,actualPrice=null;
+      for(var i=start;i<=end;i++){
+        var v=bars.valueAt(i);
+        if(!v) continue;
+        if(maxPrice===null||v[2]>maxPrice){maxPrice=v[2];maxTime=v[0];}
+        if(minPrice===null||v[3]<minPrice){minPrice=v[3];minTime=v[0];}
+        actualTime=v[0];actualPrice=v[4];
+      }
+      if(maxPrice===null) return {success:false,error:'No hay velas suficientes.'};
+      var t;
+      if(\==='ultimo_maximo') t=maxTime;
+      else if(\==='ultimo_minimo') t=minTime;
+      else t=actualTime;
+      
+      var before=chart.getAllShapes().map(function(s){return s.id;});
+      await chart.createShape(
+        {time:t},
+        {shape:'vertical_line',text:\,overrides:\}
+      );
+      var after=chart.getAllShapes();
+      var nuevo=after.find(function(s){return before.indexOf(s.id)===-1;});
+      return {success:true,shape:'vertical_line',time:t,entity_id:nuevo?nuevo.id:null};
+    })()`, true);
+}
+
+export async function dibujarTexto(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, 
+    tiempo: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', 
+    texto: string, 
+    color: string): Promise<unknown> {
+    const colores: Record<string, string> = {
+      amarillo: '#d9ae35', rojo: '#e05252', verde: '#4f9d69', azul: '#4d8bd6', blanco: '#eeeeee',
+    };
+    const overrides = JSON.stringify({ color: colores[color.toLowerCase()] ?? colores.amarillo, fontsize: 14 });
+    return evaluar(`async function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var bars=chart._chartWidget.model().mainSeries().bars();
+      if(!bars || typeof bars.lastIndex!=='function') return {success:false,error:'No pude leer las velas del gráfico.'};
+      var end=bars.lastIndex();
+      var start=Math.max(bars.firstIndex(), end-29);
+      var maxTime=null,maxPrice=null,minTime=null,minPrice=null,actualTime=null,actualPrice=null;
+      for(var i=start;i<=end;i++){
+        var v=bars.valueAt(i);
+        if(!v) continue;
+        if(maxPrice===null||v[2]>maxPrice){maxPrice=v[2];maxTime=v[0];}
+        if(minPrice===null||v[3]<minPrice){minPrice=v[3];minTime=v[0];}
+        actualTime=v[0];actualPrice=v[4];
+      }
+      if(maxPrice===null) return {success:false,error:'No hay velas suficientes.'};
+      var t, p;
+      if(\==='ultimo_maximo') {t=maxTime; p=maxPrice;}
+      else if(\==='ultimo_minimo') {t=minTime; p=minPrice;}
+      else {t=actualTime; p=actualPrice;}
+      
+      var before=chart.getAllShapes().map(function(s){return s.id;});
+      await chart.createShape(
+        {time:t, price:p},
+        {shape:'text',text:\,overrides:\}
+      );
+      var after=chart.getAllShapes();
+      var nuevo=after.find(function(s){return before.indexOf(s.id)===-1;});
+      return {success:true,shape:'text',time:t,price:p,entity_id:nuevo?nuevo.id:null};
+    })()`, true);
+}
+
+export async function listarDibujos(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>): Promise<unknown> {
+    return evaluar(`function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var shapes=chart.getAllShapes();
+      var res = [];
+      for (var i=0; i<shapes.length; i++){
+         res.push({
+           id: shapes[i].id,
+           type: shapes[i].name || shapes[i].type,
+           text: (shapes[i].properties && shapes[i].properties.text) ? (typeof shapes[i].properties.text.value === 'function' ? shapes[i].properties.text.value() : shapes[i].properties.text) : ''
+         });
+      }
+      return {success:true, dibujos:res};
+    })()`);
+}
+
+export async function obtenerPropiedadesDibujo(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>, entityId: string): Promise<unknown> {
+    const idSeguro = JSON.stringify(entityId);
+    return evaluar(`function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var shapes=chart.getAllShapes();
+      for (var i=0; i<shapes.length; i++){
+         if (shapes[i].id === \) {
+             var type = shapes[i].name || shapes[i].type;
+             var props = {};
+             try {
+                if (shapes[i].properties && shapes[i].properties.state) {
+                   props = shapes[i].properties.state();
+                }
+             } catch(e) {}
+             return {success:true, id: shapes[i].id, type: type, props: props};
+         }
+      }
+      return {success:false, error:'No encontré el dibujo ' + \ + '.'};
+    })()`);
+}

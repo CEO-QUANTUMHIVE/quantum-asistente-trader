@@ -377,3 +377,72 @@ describe('una posicion al reves se rechaza antes de dibujarse', () => {
     expect(desktop.dibujarLongPosition).toHaveBeenCalledWith(4602.67, 4592, 4610, 'Long');
   });
 });
+
+
+describe('Nuevas capacidades de dibujos', () => {
+  it('dibujarLineaVertical funciona', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.dibujarLineaVertical('ultimo_maximo', 'Vertical', 'rojo');
+    const { chart, creadas } = graficoConVelas();
+    const res = await ejecutarComoLaPagina(expresiones[0]!, chart) as any;
+    expect(res.success).toBe(true);
+    expect(res.shape).toBe('vertical_line');
+  });
+
+  it('dibujarTexto funciona', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.dibujarTexto('ultimo_minimo', 'Un texto', 'verde');
+    const { chart, creadas } = graficoConVelas();
+    const res = await ejecutarComoLaPagina(expresiones[0]!, chart) as any;
+    expect(res.success).toBe(true);
+    expect(res.shape).toBe('text');
+  });
+
+  it('listarDibujos funciona', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.listarDibujos();
+    const { chart, creadas } = graficoConVelas();
+    const res = await ejecutarComoLaPagina(expresiones[0]!, chart) as any;
+    expect(res.success).toBe(true);
+    expect(Array.isArray(res.dibujos)).toBe(true);
+  });
+
+  it('obtenerPropiedadesDibujo funciona', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.obtenerPropiedadesDibujo('test-id');
+    const { chart, creadas } = graficoConVelas();
+    chart.getAllShapes = () => [{ id: 'test-id', name: 'trend_line', properties: { state: () => ({ color: 'red' }) } }] as any;
+    const res = await ejecutarComoLaPagina(expresiones[0]!, chart) as any;
+    expect(res.success).toBe(true);
+    expect(res.id).toBe('test-id');
+  });
+
+  it('eliminarDibujo verifica que desaparezca', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.eliminarDibujo('test-id');
+    const { chart, creadas } = graficoConVelas();
+    let shapes = [{ id: 'test-id', name: 'trend_line' }];
+    chart.getAllShapes = () => shapes as any;
+    chart.removeShape = (id) => { shapes = []; };
+    const res = await ejecutarComoLaPagina(expresiones[0]!, chart) as any;
+    expect(res.success).toBe(true);
+  });
+  
+  it('eliminarTodosLosDibujos con proteccion', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.eliminarTodosLosDibujos();
+    const { chart, creadas } = graficoConVelas();
+    let shapes = [{ id: 'test-id', name: 'trend_line' }, { id: 'fib-id', name: 'fib_retracement' }];
+    chart.getAllShapes = () => shapes as any;
+    chart.removeShape = (id) => { shapes = shapes.filter(s => s.id !== id); };
+    const res = await ejecutarComoLaPagina(expresiones[0]!, chart) as any;
+    expect(res.success).toBe(true);
+    expect(res.eliminados).toBe(1);
+  });
+});
