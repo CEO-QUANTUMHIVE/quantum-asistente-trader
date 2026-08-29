@@ -5,11 +5,12 @@ participante falso que simula los fallos reales de perform_rpc.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 from livekit.rtc import RpcError
 
-from motor_de_voz.herramientas_escritorio import _ejecutar
+from motor_de_voz.herramientas_escritorio import INSTRUCCIONES_TRADER, _ejecutar
 
 
 class _ParticipanteFalso:
@@ -79,3 +80,16 @@ async def test_llamada_exitosa_devuelve_la_respuesta_tal_cual() -> None:
     participante = _ParticipanteFalso(respuesta='{"symbol": "NASDAQ:AAPL"}')
     resultado = await _ejecutar(participante, "destino", "trader_estado_grafico", {})
     assert resultado == '{"symbol": "NASDAQ:AAPL"}'
+
+
+def test_prompts_exigen_verificacion_para_narrar_mutaciones() -> None:
+    prompt_archivo = (
+        Path(__file__).resolve().parents[1] / "quantum-trader-prompt.md"
+    ).read_text(encoding="utf-8")
+
+    for prompt in (INSTRUCCIONES_TRADER, prompt_archivo):
+        normalizado = " ".join(prompt.split())
+        assert 'status="verified"' in normalizado
+        assert "success=true" in normalizado
+        assert "verificado=true" in normalizado
+        assert "Un success sin verificacion no alcanza" in normalizado
