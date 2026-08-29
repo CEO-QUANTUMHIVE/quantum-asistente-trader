@@ -1,6 +1,7 @@
 import { ClienteCdp } from './cdp/cliente.js';
 import { ObjetivoCdp } from './cdp/tipos.js';
-import { estadoGrafico, estadoMultiTemporalidad, cambiarSimbolo, cambiarTemporalidad, cambiarLayout } from './capacidades/grafico.js';
+import { estadoGrafico, estadoMultiTemporalidad, cambiarSimbolo, cambiarTemporalidad, cambiarLayout, cambiarTipoGrafico, rangoVisible, cambiarRangoVisible, irAFecha, informacionSimbolo, buscarSimbolos } from './capacidades/chart.js';
+import { ohlcvAcotado, quoteReal, valoresEstudiosActuales } from './capacidades/datos.js';
 import { agregarIndicador, configurarIndicador, eliminarIndicador, alternarIndicador } from './capacidades/indicadores.js';
 import { leerLineasPine, leerEtiquetasPine, leerTablasPine, leerBoxesPine } from './capacidades/pine-graficos.js';
 import { dibujarNivel, dibujarTendencia, dibujarFibonacci, dibujarRectangulo, dibujarLongPosition, dibujarShortPosition, eliminarDibujo, eliminarTodosLosDibujos, dibujarLineaVertical, dibujarTexto, listarDibujos, obtenerPropiedadesDibujo } from './capacidades/dibujos.js';
@@ -56,6 +57,17 @@ export class TradingViewDesktop {
   cambiarSimbolo(simbolo: string) { return cambiarSimbolo((e: string, a?: boolean) => this.evaluar(e, a), simbolo); }
   cambiarTemporalidad(temporalidad: string) { return cambiarTemporalidad((e: string, a?: boolean) => this.evaluar(e, a), temporalidad); }
   cambiarLayout(layout: string) { return cambiarLayout((e: string, a?: boolean) => this.evaluar(e, a), layout); }
+  cambiarTipoGrafico(tipo: string | number) { return cambiarTipoGrafico((e: string, a?: boolean) => this.evaluar(e, a), tipo); }
+  rangoVisible() { return rangoVisible((e: string, a?: boolean) => this.evaluar(e, a)); }
+  cambiarRangoVisible(from: number, to: number) { return cambiarRangoVisible((e: string, a?: boolean) => this.evaluar(e, a), from, to); }
+  irAFecha(fecha: string | number) { return irAFecha((e: string, a?: boolean) => this.evaluar(e, a), fecha); }
+  informacionSimbolo() { return informacionSimbolo((e: string, a?: boolean) => this.evaluar(e, a)); }
+  buscarSimbolos(query: string, tipo?: string) { return buscarSimbolos(this.fetchImpl, query, tipo); }
+
+  // Datos
+  ohlcvAcotado(limite: number) { return ohlcvAcotado((e: string, a?: boolean) => this.evaluar(e, a), limite); }
+  quoteReal(simbolo?: string) { return quoteReal((e: string, a?: boolean) => this.evaluar(e, a), simbolo); }
+  valoresEstudiosActuales() { return valoresEstudiosActuales((e: string, a?: boolean) => this.evaluar(e, a)); }
 
   // Indicadores
   agregarIndicador(nombre: string) { return agregarIndicador((e: string, a?: boolean) => this.evaluar(e, a), nombre); }
