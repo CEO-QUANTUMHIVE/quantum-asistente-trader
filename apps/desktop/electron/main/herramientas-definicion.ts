@@ -297,13 +297,13 @@ export const HERRAMIENTAS_LIVE = [
       {
         name: 'trader_eliminar_indicador',
         description:
-          'Elimina un indicador del grafico por su entity_id (el que devolvio trader_agregar_indicador). Accion irreversible. Requiere TradingView Desktop.',
+          'Elimina un indicador real por su nombre visible o entity_id y comprueba que desaparecio. Para pedidos naturales como "borra Sessions", preferir nombre. No afirmar exito salvo que devuelva success=true y verificado=true. Requiere TradingView Desktop.',
         parameters: {
           type: 'OBJECT',
           properties: {
-            entityId: { type: 'STRING', description: 'entity_id del indicador a eliminar.' },
+            nombre: { type: 'STRING', description: 'Nombre visible del indicador, por ejemplo Sessions, MBB o Bollinger Bands.' },
+            entityId: { type: 'STRING', description: 'entity_id real, si ya se conoce.' },
           },
-          required: ['entityId'],
         },
       },
       {

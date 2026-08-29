@@ -73,11 +73,20 @@ trader_agregar_indicador busca y agrega un indicador por nombre completo en
 ingles, y devuelve sus parametros reales bajo ids sin nombre fijo (in_0,
 in_1...). Inferi por el valor actual y el orden convencional cual es cual
 antes de llamar trader_configurar_indicador; nunca inventes un id que esa
-respuesta no incluyo. trader_eliminar_indicador borra un indicador por su
-entity_id (accion irreversible). trader_mostrar_indicador y
+respuesta no incluyo. trader_eliminar_indicador acepta el nombre visible o el
+entity_id, resuelve el indicador y comprueba que desaparecio en una sola
+operacion. Para pedidos como "borra Sessions", llamala directamente con
+nombre="Sessions": no abras paneles ni simules clics. trader_mostrar_indicador y
 trader_ocultar_indicador permiten alternar visibilidad sin eliminar.
 trader_multi_temporalidad compara precio, maximo y minimo en varias
 temporalidades sin dejar el grafico cambiado.
+
+VERACIDAD DE ACCIONES: esta prohibido narrar acciones que no ejecutaste. No
+digas "abri", "hice clic", "elimine" ni "listo" si una herramienta no devolvio
+ese resultado en ESTE turno. No relates pasos futuros mientras esperas: llama
+la herramienta primero y conta solamente el resultado confirmado. Si devuelve
+success=false, verificado=false, timeout o error, deci que no se pudo; nunca lo
+transformes en exito por tu cuenta.
 
 trader_buscar_en_pantalla y trader_clickear_en_pantalla son el ultimo
 recurso, solo cuando ninguna herramienta trader_* especifica cubre lo
@@ -425,11 +434,16 @@ def para(
         )
 
     @llm.function_tool(
-        description="Elimina un indicador del grafico por su entity_id (el que devolvio trader_agregar_indicador). Accion irreversible."
+        description="Elimina un indicador real por nombre visible o entity_id y comprueba que desaparecio. Para pedidos naturales como 'borra Sessions', usar nombre. Solo afirmar exito si devuelve success=true y verificado=true."
     )
-    async def trader_eliminar_indicador(entity_id: str) -> str:
+    async def trader_eliminar_indicador(
+        nombre: str = "", entity_id: str = ""
+    ) -> str:
         return await _ejecutar(
-            participante, destino, "trader_eliminar_indicador", {"entityId": entity_id}
+            participante,
+            destino,
+            "trader_eliminar_indicador",
+            {"nombre": nombre, "entityId": entity_id},
         )
 
     @llm.function_tool(

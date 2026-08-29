@@ -140,6 +140,20 @@ export class TradingViewDesktop {
     return this.evaluar(`(function(){
       var chart=window.TradingViewApi._activeChartWidgetWV.value();
       var studies=[];
+      var studiesPorId={};
+      // getAllStudies() incluye también indicadores que sólo dibujan
+      // fondos, líneas o sesiones y no publican valores en Data Window.
+      // Si armamos la lista únicamente desde dataSources(), esos estudios
+      // desaparecen y el agente cree que el gráfico está vacío.
+      try {
+        var allStudies=chart.getAllStudies();
+        for(var ai=0;ai<allStudies.length;ai++){
+          var base=allStudies[ai];
+          var registro={id:base.id,name:base.name||base.title||'unknown'};
+          studies.push(registro);
+          studiesPorId[base.id]=registro;
+        }
+      } catch(e) {}
       try {
         var sources=chart._chartWidget.model().model().dataSources();
         for (var si=0; si<sources.length; si++) {
@@ -159,7 +173,10 @@ export class TradingViewDesktop {
               }
             } catch(e) {}
             var id=null; try { id=s.id?s.id():null; } catch(e) {}
-            if (Object.keys(valores).length>0) studies.push({id:id,name:name,valores:valores});
+            if (Object.keys(valores).length>0) {
+              if(id && studiesPorId[id]) studiesPorId[id].valores=valores;
+              else studies.push({id:id,name:name,valores:valores});
+            }
           } catch(e) {}
         }
       } catch(e) {}
@@ -360,26 +377,69 @@ export class TradingViewDesktop {
     })()`);
   }
 
-  /** Elimina un indicador del gráfico por su entity_id (ver agregarIndicador). */
-  async eliminarIndicador(entityId: string): Promise<unknown> {
-    const idSeguro = JSON.stringify(entityId);
-    return this.evaluar(`(function(){
-      var chart=window.TradingViewApi._activeChartWidgetWV.value();
-      var model=chart._chartWidget.model();
-      var sources=model.dataSources();
-      var encontrado=null;
-      for(var i=0;i<sources.length;i++){
-        var s=sources[i];
-        var sid='';
-        try{sid=typeof s.id==='function'?s.id():'';}catch(e){}
-        if(sid===${idSeguro}){encontrado=s;break;}
+  /**
+   * Elimina y verifica un indicador por id o nombre visible.
+   *
+   * Resolver el nombre dentro de la misma operación evita que el modelo tenga
+   * que inventar un id o simular clics cuando la persona dice simplemente
+   * "borrá Sessions". La respuesta sólo declara éxito si getAllStudies()
+   * confirma que el id desapareció.
+   */
+  async eliminarIndicador(entityId?: string, nombre?: string): Promise<unknown> {
+    const idSeguro = JSON.stringify(entityId ?? '');
+    const nombreSeguro = JSON.stringify(nombre ?? '');
+    return this.evaluar(`(async function(){
+      function delay(ms){return new Promise(function(r){setTimeout(r,ms);});}
+      function normalizar(valor){
+        var limpio=String(valor||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();
+        limpio=limpio.replace(/\\bsesiones\\b/g,'sessions').replace(/\\bsesion\\b/g,'session');
+        limpio=limpio.replace(/\\bbandas? de bollinger\\b/g,'bollinger');
+        return limpio.replace(/\\bindicador(?:es)?\\b/g,'').replace(/[^a-z0-9]+/g,' ').trim();
       }
-      if(!encontrado) return {success:false,error:'No encontré el indicador ${entityId.replace(/'/g, '')}.'};
-      var nombre='';
-      try{nombre=typeof encontrado.name==='function'?encontrado.name():'';}catch(e){}
-      model.removeSource(encontrado);
-      return {success:true,entity_id:${idSeguro},nombre:nombre,accion:'eliminado'};
-    })()`);
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var antes=chart.getAllStudies().map(function(s){return {id:s.id,name:s.name||s.title||'unknown'};});
+      var idPedido=${idSeguro};
+      var nombrePedido=${nombreSeguro};
+      var encontrado=idPedido?antes.find(function(s){return s.id===idPedido;}):null;
+      if(!encontrado && nombrePedido){
+        var buscado=normalizar(nombrePedido);
+        encontrado=antes.find(function(s){return normalizar(s.name)===buscado;})||null;
+        if(!encontrado){
+          var parciales=antes.filter(function(s){
+            var actual=normalizar(s.name);
+            return actual.indexOf(buscado)!==-1||buscado.indexOf(actual)!==-1;
+          });
+          if(parciales.length===1) encontrado=parciales[0];
+          else if(parciales.length>1) {
+            return {success:false,error:'Hay más de un indicador que coincide con "'+nombrePedido+'".',coincidencias:parciales};
+          }
+        }
+      }
+      if(!encontrado) return {
+        success:false,
+        error:'No encontré el indicador solicitado.',
+        buscado:nombrePedido||idPedido,
+        disponibles:antes
+      };
+      chart.removeEntity(encontrado.id);
+      await delay(300);
+      var despues=chart.getAllStudies().map(function(s){return {id:s.id,name:s.name||s.title||'unknown'};});
+      var sigue=despues.some(function(s){return s.id===encontrado.id;});
+      if(sigue) return {
+        success:false,
+        error:'TradingView recibió el pedido pero el indicador sigue en el gráfico.',
+        entity_id:encontrado.id,
+        nombre:encontrado.name
+      };
+      return {
+        success:true,
+        verificado:true,
+        entity_id:encontrado.id,
+        nombre:encontrado.name,
+        accion:'eliminado',
+        indicadores_restantes:despues
+      };
+    })()`, true);
   }
 
   /** Muestra u oculta un indicador por su entity_id (ver agregarIndicador). */

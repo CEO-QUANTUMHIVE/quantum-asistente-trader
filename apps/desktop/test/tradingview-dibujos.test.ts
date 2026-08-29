@@ -1,4 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('electron', () => ({
+  dialog: { showMessageBox: vi.fn(async () => ({ response: 1 })) },
+}));
+
 import { ServicioTrader } from '../electron/main/trader/servicio.js';
 import { TradingViewDesktop } from '../electron/main/trader/tradingview-desktop.js';
 
@@ -75,6 +80,106 @@ function capturarExpresiones(tv: TradingViewDesktop): string[] {
   };
   return expresiones;
 }
+
+describe('los indicadores se leen y se eliminan contra el estado real', () => {
+  it('estadoGrafico incluye indicadores visuales aunque no tengan valores numericos', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.estadoGrafico();
+
+    const velas = [[1000, 10, 12, 9, 11]];
+    const chart = {
+      symbol: () => 'OANDA:XAUUSD',
+      resolution: () => '15',
+      chartType: () => 1,
+      getAllStudies: () => [
+        { id: 'sessions-1', name: 'Sessions' },
+        { id: 'mbb-1', name: 'MBB' },
+      ],
+      _chartWidget: {
+        model: () => ({
+          model: () => ({
+            dataSources: () => [{
+              id: () => 'sessions-1',
+              metaInfo: () => ({ description: 'Sessions' }),
+              dataWindowView: () => ({ items: () => [] }),
+            }],
+          }),
+          mainSeries: () => ({
+            bars: () => ({
+              firstIndex: () => 0,
+              lastIndex: () => 0,
+              valueAt: (i: number) => velas[i],
+            }),
+          }),
+        }),
+      },
+    };
+
+    const resultado = (await ejecutarComoLaPagina(expresiones[0]!, chart)) as unknown as {
+      studies: Array<{ id: string; name: string }>;
+    };
+
+    expect(resultado.studies).toEqual([
+      { id: 'sessions-1', name: 'Sessions' },
+      { id: 'mbb-1', name: 'MBB' },
+    ]);
+  });
+
+  it('elimina Sessions por nombre en una sola operacion y confirma que desaparecio', async () => {
+    vi.useFakeTimers();
+    try {
+      const tv = new TradingViewDesktop();
+      const expresiones = capturarExpresiones(tv);
+      await tv.eliminarIndicador(undefined, 'sesiones');
+
+      const studies = [
+        { id: 'sessions-1', name: 'Sessions' },
+        { id: 'mbb-1', name: 'MBB' },
+      ];
+      const chart = {
+        getAllStudies: () => studies.slice(),
+        removeEntity: (id: string) => {
+          const indice = studies.findIndex((study) => study.id === id);
+          if (indice >= 0) studies.splice(indice, 1);
+        },
+      };
+
+      const pendiente = ejecutarComoLaPagina(expresiones[0]!, chart) as Promise<{
+        success: boolean;
+        verificado: boolean;
+        nombre: string;
+        indicadores_restantes: Array<{ id: string; name: string }>;
+      }>;
+      await vi.advanceTimersByTimeAsync(300);
+      const resultado = await pendiente;
+
+      expect(resultado).toMatchObject({ success: true, verificado: true, nombre: 'Sessions' });
+      expect(resultado.indicadores_restantes).toEqual([{ id: 'mbb-1', name: 'MBB' }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('no inventa exito cuando el indicador pedido no existe', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.eliminarIndicador(undefined, 'Sessions');
+
+    const chart = {
+      getAllStudies: () => [{ id: 'mbb-1', name: 'MBB' }],
+      removeEntity: vi.fn(),
+    };
+    const resultado = (await ejecutarComoLaPagina(expresiones[0]!, chart)) as unknown as {
+      success: boolean;
+      disponibles: Array<{ id: string; name: string }>;
+    };
+
+    expect(resultado.success).toBe(false);
+    expect(resultado.disponibles).toEqual([{ id: 'mbb-1', name: 'MBB' }]);
+    expect(chart.removeEntity).not.toHaveBeenCalled();
+  });
+});
 
 describe('el JS de las posiciones corre en la pagina', () => {
   it('long_position dibuja con los precios que le pasaron', async () => {

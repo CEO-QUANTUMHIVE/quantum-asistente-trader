@@ -256,15 +256,18 @@ export class ServicioTrader {
     return como(tv.configurarIndicador(id, normalizados), ErrorTradingView);
   }
 
-  /** Elimina un indicador por su entity_id. Sólo TradingView Desktop. */
-  async eliminarIndicador(entityId: unknown): Promise<unknown> {
+  /** Elimina un indicador por nombre visible o entity_id y verifica el resultado. */
+  async eliminarIndicador(entityId: unknown, nombre: unknown): Promise<unknown> {
     const id = String(entityId ?? '').trim();
-    if (!id) throw new ErrorValidacion('Falta el entity_id del indicador.');
+    const texto = String(nombre ?? '').trim();
+    if (!id && !texto) throw new ErrorValidacion('Falta el nombre o el entity_id del indicador.');
+    if (id.length > 120) throw new ErrorValidacion('entity_id de indicador demasiado largo.');
+    if (texto.length > 120) throw new ErrorValidacion('Nombre de indicador demasiado largo.');
     const tv = this.tradingViewDesktop;
     if (!tv || !(await tv.disponible())) {
       throw new ErrorTradingView('Eliminar indicadores necesita TradingView Desktop conectado.');
     }
-    return como(tv.eliminarIndicador(id), ErrorTradingView);
+    return como(tv.eliminarIndicador(id || undefined, texto || undefined), ErrorTradingView);
   }
 
   /** Muestra u oculta un indicador por su entity_id. Sólo TradingView Desktop. */

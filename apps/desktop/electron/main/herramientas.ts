@@ -220,7 +220,9 @@ async function ejecutarUna(
       }
       case 'trader_eliminar_indicador': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
-        output = JSON.stringify(await servicios.trader.eliminarIndicador(args['entityId']));
+        output = JSON.stringify(
+          await servicios.trader.eliminarIndicador(args['entityId'], args['nombre']),
+        );
         break;
       }
       case 'trader_mostrar_indicador': {

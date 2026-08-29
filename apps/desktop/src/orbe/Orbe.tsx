@@ -92,6 +92,10 @@ export function Orbe(): JSX.Element {
   const [aviso, setAviso] = useState<string | null>(null);
   const [fuentes, setFuentes] = useState<FuenteInfo[]>([]);
   const [conexiones, setConexiones] = useState<EstadoConexionesTrader | null>(null);
+  const [conectandoServicios, setConectandoServicios] = useState({
+    desktop: false,
+    mt5: false,
+  });
 
   const registro = useRef<HTMLDivElement>(null);
   const [sesionRemotaEstado, setSesionRemotaEstado] = useState<EstadoSesionRemota>('cerrada');
@@ -328,6 +332,7 @@ export function Orbe(): JSX.Element {
     async (servicio: 'desktop' | 'mt5') => {
       if (qh === null) return;
       setAviso(null);
+      setConectandoServicios((actual) => ({ ...actual, [servicio]: true }));
       try {
         const siguiente =
           servicio === 'desktop'
@@ -336,6 +341,8 @@ export function Orbe(): JSX.Element {
         setConexiones(siguiente);
       } catch (error) {
         setAviso(error instanceof Error ? error.message : String(error));
+      } finally {
+        setConectandoServicios((actual) => ({ ...actual, [servicio]: false }));
       }
     },
     [qh],
@@ -410,12 +417,20 @@ export function Orbe(): JSX.Element {
           {conexiones ? (
             <div className="orbe__conexiones-directas qh-no-drag">
               <BotonConexion
-                conexion={conexiones.tradingViewDesktop}
+                conexion={
+                  conectandoServicios.desktop
+                    ? { ...conexiones.tradingViewDesktop, estado: 'conectando' }
+                    : conexiones.tradingViewDesktop
+                }
                 accion="Conectar TradingView"
                 onConectar={() => void conectarServicio('desktop')}
               />
               <BotonConexion
-                conexion={conexiones.mt5}
+                conexion={
+                  conectandoServicios.mt5
+                    ? { ...conexiones.mt5, estado: 'conectando' }
+                    : conexiones.mt5
+                }
                 accion="Conectar MT5"
                 onConectar={() => void conectarServicio('mt5')}
               />
