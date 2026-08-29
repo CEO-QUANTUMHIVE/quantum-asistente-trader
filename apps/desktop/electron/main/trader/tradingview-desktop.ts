@@ -3,7 +3,7 @@ import { ObjetivoCdp } from './cdp/tipos.js';
 import { estadoGrafico, estadoMultiTemporalidad, cambiarSimbolo, cambiarTemporalidad, cambiarLayout } from './capacidades/grafico.js';
 import { agregarIndicador, configurarIndicador, eliminarIndicador, alternarIndicador } from './capacidades/indicadores.js';
 import { leerLineasPine, leerEtiquetasPine, leerTablasPine, leerBoxesPine } from './capacidades/pine-graficos.js';
-import { dibujarNivel, dibujarTendencia, dibujarFibonacci, dibujarRectangulo, dibujarLongPosition, dibujarShortPosition, eliminarDibujo, eliminarTodosLosDibujos } from './capacidades/dibujos.js';
+import { dibujarNivel, dibujarTendencia, dibujarFibonacci, dibujarRectangulo, dibujarLongPosition, dibujarShortPosition, eliminarDibujo, eliminarTodosLosDibujos, dibujarLineaVertical, dibujarTexto, listarDibujos, obtenerPropiedadesDibujo } from './capacidades/dibujos.js';
 import { crearAlerta } from './capacidades/alertas.js';
 import { leerWatchlist } from './capacidades/watchlist.js';
 import { listarPestanas, cambiarPestana, nuevaPestana, cerrarPestana } from './capacidades/pestanas.js';
@@ -76,6 +76,10 @@ export class TradingViewDesktop {
   dibujarRectangulo(desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string) { return dibujarRectangulo((e: string, a?: boolean) => this.evaluar(e, a), desde, hasta, etiqueta); }
   dibujarLongPosition(entrada: number, sl: number, tp: number, etiqueta: string) { return dibujarLongPosition((e: string, a?: boolean) => this.evaluar(e, a), entrada, sl, tp, etiqueta); }
   dibujarShortPosition(entrada: number, sl: number, tp: number, etiqueta: string) { return dibujarShortPosition((e: string, a?: boolean) => this.evaluar(e, a), entrada, sl, tp, etiqueta); }
+  dibujarLineaVertical(tiempo: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string, color: string) { return dibujarLineaVertical((e: string, a?: boolean) => this.evaluar(e, a), tiempo, etiqueta, color); }
+  dibujarTexto(tiempo: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', texto: string, color: string) { return dibujarTexto((e: string, a?: boolean) => this.evaluar(e, a), tiempo, texto, color); }
+  listarDibujos() { return listarDibujos((e: string, a?: boolean) => this.evaluar(e, a)); }
+  obtenerPropiedadesDibujo(entityId: string) { return obtenerPropiedadesDibujo((e: string, a?: boolean) => this.evaluar(e, a), entityId); }
   eliminarDibujo(entityId: string) { return eliminarDibujo((e: string, a?: boolean) => this.evaluar(e, a), entityId); }
   eliminarTodosLosDibujos() { return eliminarTodosLosDibujos((e: string, a?: boolean) => this.evaluar(e, a)); }
 
