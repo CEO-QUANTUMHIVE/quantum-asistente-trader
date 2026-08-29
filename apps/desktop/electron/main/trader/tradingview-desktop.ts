@@ -2,6 +2,7 @@ import { ClienteCdp } from './cdp/cliente.js';
 import { ObjetivoCdp } from './cdp/tipos.js';
 import { estadoGrafico, estadoMultiTemporalidad, cambiarSimbolo, cambiarTemporalidad, cambiarLayout } from './capacidades/grafico.js';
 import { agregarIndicador, configurarIndicador, eliminarIndicador, alternarIndicador } from './capacidades/indicadores.js';
+import { leerLineasPine, leerEtiquetasPine, leerTablasPine, leerBoxesPine } from './capacidades/pine-graficos.js';
 import { dibujarNivel, dibujarTendencia, dibujarFibonacci, dibujarRectangulo, dibujarLongPosition, dibujarShortPosition, eliminarDibujo, eliminarTodosLosDibujos } from './capacidades/dibujos.js';
 import { crearAlerta } from './capacidades/alertas.js';
 import { leerWatchlist } from './capacidades/watchlist.js';
@@ -50,39 +51,45 @@ export class TradingViewDesktop {
   }
 
   // Grafico
-  estadoGrafico() { return estadoGrafico((e, a) => this.evaluar(e, a)); }
-  estadoMultiTemporalidad(resoluciones: string[]) { return estadoMultiTemporalidad((e, a) => this.evaluar(e, a), resoluciones); }
-  cambiarSimbolo(simbolo: string) { return cambiarSimbolo((e, a) => this.evaluar(e, a), simbolo); }
-  cambiarTemporalidad(temporalidad: string) { return cambiarTemporalidad((e, a) => this.evaluar(e, a), temporalidad); }
-  cambiarLayout(layout: string) { return cambiarLayout((e, a) => this.evaluar(e, a), layout); }
+  estadoGrafico() { return estadoGrafico((e: string, a?: boolean) => this.evaluar(e, a)); }
+  estadoMultiTemporalidad(resoluciones: string[]) { return estadoMultiTemporalidad((e: string, a?: boolean) => this.evaluar(e, a), resoluciones); }
+  cambiarSimbolo(simbolo: string) { return cambiarSimbolo((e: string, a?: boolean) => this.evaluar(e, a), simbolo); }
+  cambiarTemporalidad(temporalidad: string) { return cambiarTemporalidad((e: string, a?: boolean) => this.evaluar(e, a), temporalidad); }
+  cambiarLayout(layout: string) { return cambiarLayout((e: string, a?: boolean) => this.evaluar(e, a), layout); }
 
   // Indicadores
-  agregarIndicador(nombre: string) { return agregarIndicador((e, a) => this.evaluar(e, a), nombre); }
-  configurarIndicador(entityId: string, inputs: Record<string, number>) { return configurarIndicador((e, a) => this.evaluar(e, a), entityId, inputs); }
-  eliminarIndicador(entityId?: string, nombre?: string) { return eliminarIndicador((e, a) => this.evaluar(e, a), entityId, nombre); }
-  alternarIndicador(entityId: string, visible: boolean) { return alternarIndicador((e, a) => this.evaluar(e, a), entityId, visible); }
+  agregarIndicador(nombre: string) { return agregarIndicador((e: string, a?: boolean) => this.evaluar(e, a), nombre); }
+  configurarIndicador(entityId: string, inputs: Record<string, number>) { return configurarIndicador((e: string, a?: boolean) => this.evaluar(e, a), entityId, inputs); }
+  eliminarIndicador(entityId?: string, nombre?: string) { return eliminarIndicador((e: string, a?: boolean) => this.evaluar(e, a), entityId, nombre); }
+  alternarIndicador(entityId: string, visible: boolean) { return alternarIndicador((e: string, a?: boolean) => this.evaluar(e, a), entityId, visible); }
+
+  // Pine Graficos
+  leerLineasPine(filtroEstudio?: string, verbose?: boolean) { return leerLineasPine((e: string, a?: boolean) => this.evaluar(e, a), filtroEstudio, verbose); }
+  leerEtiquetasPine(filtroEstudio?: string, maxLabels?: number, verbose?: boolean) { return leerEtiquetasPine((e: string, a?: boolean) => this.evaluar(e, a), filtroEstudio, maxLabels, verbose); }
+  leerTablasPine(filtroEstudio?: string) { return leerTablasPine((e: string, a?: boolean) => this.evaluar(e, a), filtroEstudio); }
+  leerBoxesPine(filtroEstudio?: string, verbose?: boolean) { return leerBoxesPine((e: string, a?: boolean) => this.evaluar(e, a), filtroEstudio, verbose); }
 
   // Dibujos
-  dibujarNivel(precio: number, etiqueta: string, color: string) { return dibujarNivel((e, a) => this.evaluar(e, a), precio, etiqueta, color); }
-  dibujarTendencia(desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string, color: string) { return dibujarTendencia((e, a) => this.evaluar(e, a), desde, hasta, etiqueta, color); }
-  dibujarFibonacci(desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string) { return dibujarFibonacci((e, a) => this.evaluar(e, a), desde, hasta, etiqueta); }
-  dibujarRectangulo(desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string) { return dibujarRectangulo((e, a) => this.evaluar(e, a), desde, hasta, etiqueta); }
-  dibujarLongPosition(entrada: number, sl: number, tp: number, etiqueta: string) { return dibujarLongPosition((e, a) => this.evaluar(e, a), entrada, sl, tp, etiqueta); }
-  dibujarShortPosition(entrada: number, sl: number, tp: number, etiqueta: string) { return dibujarShortPosition((e, a) => this.evaluar(e, a), entrada, sl, tp, etiqueta); }
-  eliminarDibujo(entityId: string) { return eliminarDibujo((e, a) => this.evaluar(e, a), entityId); }
-  eliminarTodosLosDibujos() { return eliminarTodosLosDibujos((e, a) => this.evaluar(e, a)); }
+  dibujarNivel(precio: number, etiqueta: string, color: string) { return dibujarNivel((e: string, a?: boolean) => this.evaluar(e, a), precio, etiqueta, color); }
+  dibujarTendencia(desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string, color: string) { return dibujarTendencia((e: string, a?: boolean) => this.evaluar(e, a), desde, hasta, etiqueta, color); }
+  dibujarFibonacci(desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string) { return dibujarFibonacci((e: string, a?: boolean) => this.evaluar(e, a), desde, hasta, etiqueta); }
+  dibujarRectangulo(desde: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', hasta: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string) { return dibujarRectangulo((e: string, a?: boolean) => this.evaluar(e, a), desde, hasta, etiqueta); }
+  dibujarLongPosition(entrada: number, sl: number, tp: number, etiqueta: string) { return dibujarLongPosition((e: string, a?: boolean) => this.evaluar(e, a), entrada, sl, tp, etiqueta); }
+  dibujarShortPosition(entrada: number, sl: number, tp: number, etiqueta: string) { return dibujarShortPosition((e: string, a?: boolean) => this.evaluar(e, a), entrada, sl, tp, etiqueta); }
+  eliminarDibujo(entityId: string) { return eliminarDibujo((e: string, a?: boolean) => this.evaluar(e, a), entityId); }
+  eliminarTodosLosDibujos() { return eliminarTodosLosDibujos((e: string, a?: boolean) => this.evaluar(e, a)); }
 
   // Alertas
-  crearAlerta(condicion: string, precio: number, mensaje: string) { return crearAlerta((e, a) => this.evaluar(e, a), condicion, precio, mensaje); }
+  crearAlerta(condicion: string, precio: number, mensaje: string) { return crearAlerta((e: string, a?: boolean) => this.evaluar(e, a), condicion, precio, mensaje); }
 
   // Watchlist
   leerWatchlist() { return leerWatchlist(this.cdpGrafico); }
 
   // Pestanas
-  listarPestanas() { return listarPestanas((e, a) => this.evaluarTabs(e)); }
-  cambiarPestana(id: string) { return cambiarPestana((e, a) => this.evaluarTabs(e), id); }
-  nuevaPestana() { return nuevaPestana(this.cdpTabs, this.fetchImpl); }
-  cerrarPestana(id: string) { return cerrarPestana((e, a) => this.evaluarTabs(e), id); }
+  listarPestanas() { return listarPestanas((e: string, a?: boolean) => this.evaluarTabs(e)); }
+  cambiarPestana(id: string) { return cambiarPestana((e: string, a?: boolean) => this.evaluarTabs(e), id); }
+  nuevaPestana() { return nuevaPestana((e: string) => this.evaluarTabs(e), this.fetchImpl); }
+  cerrarPestana(id: string) { return cerrarPestana((e: string, a?: boolean) => this.evaluarTabs(e), id); }
 
   // Interfaz
   async buscarEnPantalla() { 
