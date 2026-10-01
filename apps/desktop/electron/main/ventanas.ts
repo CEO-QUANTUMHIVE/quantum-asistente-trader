@@ -187,7 +187,13 @@ export function moverOrbeA(ventana: BrowserWindow, x: number, y: number): void {
   if (ventana.isDestroyed()) return;
   const bounds = ventana.getBounds();
   const area = screen.getDisplayNearestPoint({ x, y }).workArea;
-  ventana.setBounds(limitarAlArea({ x, y, width: bounds.width, height: bounds.height }, area));
+  const limitado = limitarAlArea({ x, y, width: bounds.width, height: bounds.height }, area);
+  ventana.setBounds(limitado);
+  // El arrastre pasa por acá: anotar y guardar la posición nueva sin depender
+  // del evento 'moved', que para un setBounds no siempre llega en Windows.
+  posicionCasa = { x: limitado.x, y: limitado.y, ...ORBE_COLAPSADO };
+  if (guardadoPendiente) clearTimeout(guardadoPendiente);
+  guardadoPendiente = setTimeout(persistirPosicionOrbe, 250);
 }
 
 export function crearCentroControl(): BrowserWindow {

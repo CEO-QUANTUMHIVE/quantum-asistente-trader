@@ -232,26 +232,30 @@ export function Orbe(): JSX.Element {
     y0: number;
     origen: Promise<{ x: number; y: number } | null>;
     movido: boolean;
-    ignorarClic: boolean;
   } | null>(null);
+
+  const ignorarProximoClic = useRef(false);
 
   const alApuntar = useCallback((evento: EventoPuntero<HTMLButtonElement>) => {
     if (evento.button !== 0 || qh === null) return;
     arrastre.current = {
-      x0: evento.clientX,
-      y0: evento.clientY,
+      // Posición del cursor en PANTALLA, no en la ventana: al moverse la
+      // ventana debajo del cursor, clientX cambiaría solo y la cuenta se
+      // retroalimenta (temblor, y al soltar no queda donde se dejó).
+      x0: evento.screenX,
+      y0: evento.screenY,
       origen: qh.posicionOrbe(),
       movido: false,
-      ignorarClic: false,
     };
+    ignorarProximoClic.current = false;
     evento.currentTarget.setPointerCapture(evento.pointerId);
   }, [qh]);
 
   const alMover = useCallback((evento: EventoPuntero<HTMLButtonElement>) => {
     const a = arrastre.current;
     if (a === null || qh === null) return;
-    const dx = evento.clientX - a.x0;
-    const dy = evento.clientY - a.y0;
+    const dx = evento.screenX - a.x0;
+    const dy = evento.screenY - a.y0;
     if (!a.movido) {
       // Un par de píxeles de tolerancia: un click con temblor no mueve nada.
       if (Math.hypot(dx, dy) < 4) return;
@@ -264,22 +268,20 @@ export function Orbe(): JSX.Element {
 
   const alSoltar = useCallback((evento: EventoPuntero<HTMLButtonElement>) => {
     const a = arrastre.current;
-    if (a !== null && a.movido) a.ignorarClic = true;
+    if (a !== null && a.movido) ignorarProximoClic.current = true;
     if (evento.currentTarget.hasPointerCapture(evento.pointerId)) {
       evento.currentTarget.releasePointerCapture(evento.pointerId);
     }
+    // Cerrar el arrastre acá: si queda abierto, un simple rozar la esfera con
+    // el mouse (sin botón) seguía moviendo el orbe y no se podía dejar quieto.
+    arrastre.current = null;
   }, []);
 
   const alternarPanelTocado = useCallback(() => {
-    const a = arrastre.current;
-    if (a !== null) {
-      // Tras un arrastre no debe dispararse el click de apertura.
-      if (a.ignorarClic) {
-        a.ignorarClic = false;
-        a.movido = false;
-        return;
-      }
-      a.movido = false;
+    // Tras un arrastre no debe dispararse el click de apertura.
+    if (ignorarProximoClic.current) {
+      ignorarProximoClic.current = false;
+      return;
     }
     alternarPanel();
   }, [alternarPanel]);
