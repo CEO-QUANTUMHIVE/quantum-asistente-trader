@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as EventoPuntero } from 'react';
 import { SesionRemota, type EstadoSesionRemota } from './sesion-remota.js';
 import logoQuantumHive from '../assets/quantumhive-logo.png';
 
@@ -223,6 +223,67 @@ export function Orbe(): JSX.Element {
     void qh?.expandir(!estado.expandido);
   }, [qh, estado.expandido]);
 
+  // Arrastre de la ventana por la propia esfera: sin esto, la única región
+  // arrastrable era la cabecera — y colapsado la cabecera medía lo mismo que
+  // la esfera, o sea que el orbe no se podía mover. Un click sin
+  // desplazamiento sigue abriendo el panel.
+  const arrastre = useRef<{
+    x0: number;
+    y0: number;
+    origen: Promise<{ x: number; y: number } | null>;
+    movido: boolean;
+    ignorarClic: boolean;
+  } | null>(null);
+
+  const alApuntar = useCallback((evento: EventoPuntero<HTMLButtonElement>) => {
+    if (evento.button !== 0 || qh === null) return;
+    arrastre.current = {
+      x0: evento.clientX,
+      y0: evento.clientY,
+      origen: qh.posicionOrbe(),
+      movido: false,
+      ignorarClic: false,
+    };
+    evento.currentTarget.setPointerCapture(evento.pointerId);
+  }, [qh]);
+
+  const alMover = useCallback((evento: EventoPuntero<HTMLButtonElement>) => {
+    const a = arrastre.current;
+    if (a === null || qh === null) return;
+    const dx = evento.clientX - a.x0;
+    const dy = evento.clientY - a.y0;
+    if (!a.movido) {
+      // Un par de píxeles de tolerancia: un click con temblor no mueve nada.
+      if (Math.hypot(dx, dy) < 4) return;
+      a.movido = true;
+    }
+    void a.origen.then((origen) => {
+      if (origen !== null && a.movido) qh.moverOrbe(origen.x + dx, origen.y + dy);
+    });
+  }, [qh]);
+
+  const alSoltar = useCallback((evento: EventoPuntero<HTMLButtonElement>) => {
+    const a = arrastre.current;
+    if (a !== null && a.movido) a.ignorarClic = true;
+    if (evento.currentTarget.hasPointerCapture(evento.pointerId)) {
+      evento.currentTarget.releasePointerCapture(evento.pointerId);
+    }
+  }, []);
+
+  const alternarPanelTocado = useCallback(() => {
+    const a = arrastre.current;
+    if (a !== null) {
+      // Tras un arrastre no debe dispararse el click de apertura.
+      if (a.ignorarClic) {
+        a.ignorarClic = false;
+        a.movido = false;
+        return;
+      }
+      a.movido = false;
+    }
+    alternarPanel();
+  }, [alternarPanel]);
+
   const alternarMicrofono = useCallback(async () => {
     if (qh === null) return;
     if (escuchando) {
@@ -360,7 +421,11 @@ export function Orbe(): JSX.Element {
       <div className="orbe__cabecera qh-drag">
         <button
           className="orbe__esfera qh-no-drag"
-          onClick={alternarPanel}
+          onClick={alternarPanelTocado}
+          onPointerDown={alApuntar}
+          onPointerMove={alMover}
+          onPointerUp={alSoltar}
+          onPointerCancel={alSoltar}
           title={TITULOS[visual]}
           aria-label={TITULOS[visual]}
         >

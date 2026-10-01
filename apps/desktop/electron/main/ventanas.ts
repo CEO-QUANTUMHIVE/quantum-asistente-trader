@@ -10,8 +10,20 @@
  * abajo.
  */
 
-import { BrowserWindow, screen, shell } from 'electron';
+import { app, BrowserWindow, screen, shell } from 'electron';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import {
+  expandirDesde,
+  leerPosicion,
+  limitarAlArea,
+  posicionPorDefecto,
+  rectanguloEn,
+  restaurarPosicion,
+  serializarPosicion,
+  type Area,
+  type Rectangulo,
+} from './orbe-posicion.js';
 
 const PRECARGA = join(__dirname, '../preload/index.js');
 
@@ -20,7 +32,36 @@ const PRECARGA = join(__dirname, '../preload/index.js');
 // un cuadrado apenas se pasa del borde.
 export const ORBE_COLAPSADO = { width: 180, height: 180 };
 export const ORBE_EXPANDIDO = { width: 420, height: 640 };
-const MARGEN = 24;
+
+/** Última posición conocida del orbe: donde el usuario lo dejó. */
+let posicionCasa: Rectangulo | null = null;
+/** El próximo 'moved' viene de un setBounds nuestro, no del usuario. */
+let moverProgramatico = false;
+let guardadoPendiente: ReturnType<typeof setTimeout> | null = null;
+
+function areasConectadas(): Area[] {
+  return screen.getAllDisplays().map((display) => display.workArea);
+}
+
+function rutaPosicionOrbe(): string {
+  return join(app.getPath('userData'), 'orbe-posicion.json');
+}
+
+function leerPosicionGuardada(): { x: number; y: number } | null {
+  try {
+    return leerPosicion(readFileSync(rutaPosicionOrbe(), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function persistirPosicionOrbe(): void {
+  if (posicionCasa === null) return;
+  try {
+    mkdirSync(app.getPath('userData'), { recursive: true });
+    writeFileSync(rutaPosicionOrbe(), serializarPosicion(posicionCasa), 'utf8');
+  } catch {}
+}
 
 function urlDe(nombre: string): { url?: string; archivo?: string } {
   const dev = process.env['ELECTRON_RENDERER_URL'];
@@ -31,10 +72,17 @@ function urlDe(nombre: string): { url?: string; archivo?: string } {
 export function crearOrbe(): BrowserWindow {
   const area = screen.getPrimaryDisplay().workArea;
 
+  // Vuelve a aparecer donde quedó; si esa pantalla ya no existe, nace en la
+  // esquina por defecto.
+  const guardada = leerPosicionGuardada();
+  const inicial = (guardada && restaurarPosicion(guardada, areasConectadas(), ORBE_COLAPSADO))
+    ?? rectanguloEn(posicionPorDefecto(area, ORBE_COLAPSADO), ORBE_COLAPSADO);
+  posicionCasa = inicial;
+
   const ventana = new BrowserWindow({
     ...ORBE_COLAPSADO,
-    x: area.x + area.width - ORBE_COLAPSADO.width - MARGEN,
-    y: area.y + area.height - ORBE_COLAPSADO.height - MARGEN,
+    x: inicial.x,
+    y: inicial.y,
     frame: false,
     transparent: true,
     resizable: false,
@@ -82,28 +130,64 @@ export function crearOrbe(): BrowserWindow {
     process.stdout.write(`[orbe:preload-error] ${ruta}: ${error.message}\n`);
   });
 
+  // El usuario lo arrastra (por la esfera o por la cabecera): anotar la
+  // posición nueva y guardarla con una pausa, porque 'moved' llega en ráfaga
+  // mientras la ventana se mueve.
+  ventana.on('moved', () => {
+    if (moverProgramatico) {
+      moverProgramatico = false;
+      return;
+    }
+    if (ventana.isDestroyed()) return;
+    const bounds = ventana.getBounds();
+    posicionCasa = { x: bounds.x, y: bounds.y, ...ORBE_COLAPSADO };
+    if (guardadoPendiente) clearTimeout(guardadoPendiente);
+    guardadoPendiente = setTimeout(persistirPosicionOrbe, 250);
+  });
+  ventana.on('closed', () => {
+    if (guardadoPendiente) {
+      clearTimeout(guardadoPendiente);
+      guardadoPendiente = null;
+    }
+    persistirPosicionOrbe();
+  });
+
   ventana.once('ready-to-show', () => ventana.show());
   return ventana;
 }
 
 /**
- * Crece hacia arriba y hacia la izquierda: el orbe queda clavado en su esquina
- * y el chat aparece desde ahí. Si creciera hacia abajo se metería debajo de la
- * barra de tareas.
+ * Al expandir, el orbe queda clavado en su esquina y el chat crece hacia
+ * arriba y la izquierda desde ahí. Al colapsar, vuelve exactamente a la
+ * posición que el usuario tenía guardada.
  */
-function anclarTamano(ventana: BrowserWindow, tamano: { width: number; height: number }): void {
-  const area = screen.getPrimaryDisplay().workArea;
-  ventana.setBounds({
-    width: tamano.width,
-    height: tamano.height,
-    x: area.x + area.width - tamano.width - MARGEN,
-    y: area.y + area.height - tamano.height - MARGEN,
-  });
-}
-
 export function expandirOrbe(ventana: BrowserWindow, expandido: boolean): void {
   if (ventana.isDestroyed()) return;
-  anclarTamano(ventana, expandido ? ORBE_EXPANDIDO : ORBE_COLAPSADO);
+  const casa = posicionCasa ?? rectanguloEn(ventana.getBounds(), ORBE_COLAPSADO);
+  const area = screen.getDisplayNearestPoint({ x: casa.x, y: casa.y }).workArea;
+  const rectangulo = expandido
+    ? expandirDesde(casa, ORBE_EXPANDIDO, area)
+    : limitarAlArea(rectanguloEn(casa, ORBE_COLAPSADO), area);
+  const antes = ventana.getBounds();
+  moverProgramatico = true;
+  ventana.setBounds(rectangulo);
+  // Si no cambió nada, no va a llegar 'moved' y el flag se quedaría trabado,
+  // tragándose el próximo arrastre real del usuario.
+  const despues = ventana.getBounds();
+  if (
+    despues.x === antes.x && despues.y === antes.y &&
+    despues.width === antes.width && despues.height === antes.height
+  ) {
+    moverProgramatico = false;
+  }
+}
+
+/** Mueve el orbe a la posición que calculó el renderer, sin salir de la pantalla. */
+export function moverOrbeA(ventana: BrowserWindow, x: number, y: number): void {
+  if (ventana.isDestroyed()) return;
+  const bounds = ventana.getBounds();
+  const area = screen.getDisplayNearestPoint({ x, y }).workArea;
+  ventana.setBounds(limitarAlArea({ x, y, width: bounds.width, height: bounds.height }, area));
 }
 
 export function crearCentroControl(): BrowserWindow {

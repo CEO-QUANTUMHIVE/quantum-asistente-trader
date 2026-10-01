@@ -59,6 +59,13 @@ body,
   place-items: center;
   position: relative;
   flex: 0 0 auto;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.orbe__esfera:active {
+  cursor: grabbing;
 }
 
 .orbe--abierto .orbe__esfera {
@@ -525,6 +532,11 @@ body,
 
 .conexion-directa__boton:hover:not(:disabled) {
   border-color: var(--qh-gold-dim);
+}
+
+/* Mientras la activación corre, el cursor avisa que está trabajando. */
+.conexion-directa__boton[aria-busy='true'] {
+  cursor: progress;
 }
 
 /* Conectado no es un botón deshabilitado triste: es el estado que querés ver. */

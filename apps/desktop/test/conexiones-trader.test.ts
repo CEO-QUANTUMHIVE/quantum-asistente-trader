@@ -155,4 +155,28 @@ describe('ConexionesTrader', () => {
     expect(estado.mt5.estado).toBe('requiere_accion');
     expect(estado.mt5.detalle).toContain('instalado');
   });
+
+  it('ignora la copia liveupdate de la auto-actualización y usa la instalación real', async () => {
+    // Mientras MT5 se auto-actualiza aparece un terminal64.exe transitorio en
+    // ...\liveupdate\. Pasar esa ruta a --path hace fallar el enlace del puente,
+    // así que hay que preferir siempre la instalación real.
+    const mt5Local = {
+      iniciar: vi.fn(async () => ({ cuentas: ['55'], cuentaActiva: '55', demo: true })),
+    };
+    const conexiones = new ConexionesTrader({
+      navegador: navegador() as never,
+      mt5Local: mt5Local as never,
+      detectarTerminalMt5: vi.fn(async () =>
+        'C:\\Users\\quien\\AppData\\Roaming\\MetaQuotes\\Terminal\\D0E8FOO\\liveupdate\\terminal64.exe'),
+      buscarTerminalesMt5Instalados: vi.fn(async () => [
+        'C:\\Program Files\\MetaTrader 5\\terminal64.exe',
+      ]),
+    });
+
+    const estado = await conexiones.conectarMt5();
+
+    expect(mt5Local.iniciar).toHaveBeenCalledWith('C:\\Program Files\\MetaTrader 5\\terminal64.exe');
+    expect(mt5Local.iniciar).not.toHaveBeenCalledWith(expect.stringContaining('liveupdate'));
+    expect(estado.mt5.estado).toBe('conectado');
+  });
 });

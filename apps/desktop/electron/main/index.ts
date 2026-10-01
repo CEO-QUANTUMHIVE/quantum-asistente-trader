@@ -26,7 +26,7 @@ import {
   FaltaClaveProductoError,
 } from './live/configuracion.js';
 import { NavegadorQuantum } from './navegador.js';
-import { crearOrbe, crearCentroControl, expandirOrbe } from './ventanas.js';
+import { crearOrbe, crearCentroControl, expandirOrbe, moverOrbeA } from './ventanas.js';
 import { InspectorWindows } from './windows-uia.js';
 import { MemoriaTrader } from './trader/memoria.js';
 import { EventosTrader } from './trader/eventos.js';
@@ -487,6 +487,17 @@ function registrarIpc(): void {
     if (typeof abierto !== 'boolean') return estado.expandido;
     expandir(abierto);
     return estado.expandido;
+  });
+
+  ipcMain.handle(CANALES.posicionOrbe, () =>
+    orbe && !orbe.isDestroyed() ? orbe.getBounds() : null,
+  );
+
+  ipcMain.on(CANALES.moverOrbe, (_evento, x: unknown, y: unknown) => {
+    if (!orbe || orbe.isDestroyed()) return;
+    if (typeof x !== 'number' || typeof y !== 'number') return;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    moverOrbeA(orbe, x, y);
   });
 
   ipcMain.handle(CANALES.frenar, (_evento, activar: unknown) => {

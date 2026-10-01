@@ -19,6 +19,8 @@ export const CANALES = {
   elegirVoz: 'orbe:elegir-voz',
   probarVoz: 'orbe:probar-voz',
   expandir: 'orbe:expandir',
+  posicionOrbe: 'orbe:posicion',
+  moverOrbe: 'orbe:mover',
   frenar: 'orbe:frenar',
   salir: 'orbe:salir',
   conexionesTrader: 'trader:conexiones',

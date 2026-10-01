@@ -55,6 +55,11 @@ const api = {
 
   // --- ventana -----------------------------------------------------------
   expandir: (expandido: boolean): Promise<boolean> => ipcRenderer.invoke(CANALES.expandir, expandido),
+  /** Bounds actuales de la ventana del orbe, para anclar el arrastre. */
+  posicionOrbe: (): Promise<{ x: number; y: number; width: number; height: number } | null> =>
+    ipcRenderer.invoke(CANALES.posicionOrbe),
+  /** Mueve la ventana del orbe a una posición ya calculada por el renderer. */
+  moverOrbe: (x: number, y: number): void => ipcRenderer.send(CANALES.moverOrbe, x, y),
   frenar: (activar = true): Promise<EstadoOrbe> => ipcRenderer.invoke(CANALES.frenar, activar),
   salir: (): Promise<boolean> => ipcRenderer.invoke(CANALES.salir),
   conexionesTrader: (): Promise<EstadoConexionesTrader> => ipcRenderer.invoke(CANALES.conexionesTrader),

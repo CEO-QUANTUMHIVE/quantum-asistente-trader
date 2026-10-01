@@ -1,6 +1,35 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { promisify } from 'node:util';
+
+const ejecutarArchivo = promisify(execFile);
+
+/**
+ * Cuánto esperamos a que el puente frío enlace con el terminal MT5.
+ * Medido en vivo el 2026-10-01: 4,4 s con MT5 abierto y más de 15 s con MT5
+ * cerrado (el puente tiene que lanzar el terminal y, si hace falta, pasar la
+ * auto-actualización). La ventana vieja de 10 intentos (10 s) se rendía antes
+ * de tiempo y mostraba rojo mientras el puente iba a levantar.
+ */
+const TIEMPO_MAXIMO_ESPERA_MS = 45_000;
+
+/**
+ * Saca del puerto al puente huérfano de una corrida anterior. Su token ya no
+ * es el nuestro (responde 401) y, mientras siga escuchando, el proceso nuevo
+ * no puede enlazar: sin esto, un intento fallido dejaba la conexión muerta
+ * hasta reiniciar la compu.
+ */
+async function liberarPuertoPorDefecto(puerto: number): Promise<void> {
+  if (process.platform !== 'win32' || !Number.isInteger(puerto)) return;
+  await ejecutarArchivo('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-Command',
+    `(Get-NetTCPConnection -LocalPort ${puerto} -State Listen -ErrorAction SilentlyContinue`
+      + ' | Select-Object -ExpandProperty OwningProcess -Unique'
+      + ' | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue })',
+  ], { timeout: 8_000, windowsHide: true });
+  await new Promise((resolver) => setTimeout(resolver, 400));
+}
 
 type EstadoMt5 = {
   cuentas: string[];
@@ -16,6 +45,8 @@ type DependenciasMt5 = {
   ejecutable: string;
   fetchImpl?: typeof fetch;
   iniciarProceso?: (archivo: string, args: string[]) => ChildProcess;
+  /** Inyectable para tests: en producción libera el puerto por PowerShell. */
+  liberarPuerto?: (puerto: number) => Promise<void>;
   puerto?: number;
   token?: string;
   rutaTerminal?: string;
@@ -45,6 +76,13 @@ export class Mt5Local {
     if (!existsSync(this.deps.ejecutable)) {
       throw new Error('El componente local de MT5 no está incluido en esta compilación.');
     }
+    // Algo respondió en el puerto y no fuimos nosotros: un huérfano de una
+    // corrida anterior. Sin liberarlo, el proceso nuevo no puede enlazar.
+    try {
+      await (this.deps.liberarPuerto ?? liberarPuertoPorDefecto)(this.puerto);
+    } catch {
+      // Si no se pudo liberar, el intento posterior mostrará el motivo real.
+    }
     const iniciar = this.deps.iniciarProceso ?? ((archivo: string, args: string[]) =>
       spawn(archivo, args, { windowsHide: true, stdio: 'pipe' }));
     const args = ['--port', String(this.puerto), '--token', this.token];
@@ -58,19 +96,25 @@ export class Mt5Local {
     if (this.proceso.stderr) {
       this.proceso.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
     }
-    for (let intento = 0; intento < 10; intento += 1) {
+    const limite = Date.now() + TIEMPO_MAXIMO_ESPERA_MS;
+    while (Date.now() < limite) {
       await new Promise((resolver) => setTimeout(resolver, 1000));
       const estado = await this.estadoSeguro();
       if (estado) return estado;
       if (this.proceso.exitCode !== null) {
-        throw new Error(`El puente local falló al iniciarse: ${stderr || 'sin detalle'}`);
+        const detalle = stderr.trim() || 'sin detalle';
+        this.cerrar();
+        throw new Error(`El puente local falló al iniciarse: ${detalle}`);
       }
     }
     const motivo = this.ultimoErrorSalud ?? stderr.trim();
+    // Un fallo nunca deja el proceso vivo: sería un huérfano que toma el
+    // puerto y traba el siguiente intento.
+    this.cerrar();
     throw new Error(
       motivo
         ? `El puente local no pudo enlazarse con el terminal MT5 abierto: ${motivo}`
-        : 'El puente local no pudo enlazarse con el terminal MT5 abierto.',
+        : `El puente local no pudo enlazarse con el terminal MT5 abierto (esperé ${TIEMPO_MAXIMO_ESPERA_MS / 1000} s).`,
     );
   }
 

@@ -148,6 +148,16 @@ function esperar(ms: number): Promise<void> {
   return new Promise((resolver) => setTimeout(resolver, ms));
 }
 
+/**
+ * La copia ...liveupdate\terminal64.exe es transitoria: la crea la
+ * auto-actualización de MT5 y la borra apenas termina. wmic puede devolver
+ * esa ruta primero y, si se la pasamos a --path, el puente no logra enlazar.
+ * Nunca es la ruta que queremos.
+ */
+function esRutaDeActualizacion(ruta: string): boolean {
+  return /\\liveupdate\\/i.test(ruta);
+}
+
 async function buscarTerminalesMt5Instalados(): Promise<string[]> {
   const terminales: string[] = [];
   const programas = process.env['ProgramFiles'] ?? '';
@@ -162,7 +172,7 @@ async function buscarTerminalesMt5Instalados(): Promise<string[]> {
       const rutas = stdout
         .split(/\r?\n/)
         .map((r) => r.trim())
-        .filter((r) => r && existsSync(r));
+        .filter((r) => r && !esRutaDeActualizacion(r) && existsSync(r));
       terminales.push(...rutas);
     } catch {}
   }
@@ -174,11 +184,13 @@ async function detectarTerminalMt5Corriendo(): Promise<string | null> {
     const { stdout } = await ejecutarArchivo('wmic.exe', [
       'process', 'where', 'name="terminal64.exe"', 'get', 'ExecutablePath', '/format:list',
     ]);
-    const match = stdout.match(/ExecutablePath=(.+)/i);
-    if (match?.[1]?.trim()) {
-      const ruta = match[1].trim();
-      if (existsSync(ruta)) return ruta;
-    }
+    const rutas = [...stdout.matchAll(/ExecutablePath=(.+)/gi)]
+      .map((m) => (m[1] ?? '').trim())
+      .filter(Boolean);
+    // Preferimos la copia estable: si MT5 se está auto-actualizando, la única
+    // que corre puede ser la transitoria liveupdate, y en ese caso devolvemos
+    // null para que mande el buscador de instalaciones.
+    return rutas.find((ruta) => !esRutaDeActualizacion(ruta) && existsSync(ruta)) ?? null;
   } catch {}
   return null;
 }
@@ -294,7 +306,12 @@ export class ConexionesTrader {
         // priorizando el terminal en uso para no abrir una segunda instancia.
         const detectar = this.deps.detectarTerminalMt5 ?? detectarTerminalMt5Corriendo;
         const buscarInstalados = this.deps.buscarTerminalesMt5Instalados ?? buscarTerminalesMt5Instalados;
-        const ruta = await detectar() ?? (await buscarInstalados())[0];
+        const detectada = await detectar();
+        // Si lo detectado es la copia liveupdate de la auto-actualización,
+        // buscamos la instalación real en vez de pasarle esa ruta al puente.
+        const ruta = (detectada && !esRutaDeActualizacion(detectada))
+          ? detectada
+          : (await buscarInstalados()).find((r) => !esRutaDeActualizacion(r)) ?? null;
         if (!ruta) {
           this.estado.mt5 = {
             estado: 'requiere_accion',

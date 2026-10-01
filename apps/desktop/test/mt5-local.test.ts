@@ -16,6 +16,7 @@ describe('Mt5Local', () => {
     const mt5 = new Mt5Local({
       ejecutable: process.execPath,
       iniciarProceso: vi.fn(() => procesoVivo()) as never,
+      liberarPuerto: vi.fn(async () => {}) as never,
       fetchImpl: vi.fn(async () => Response.json(
         { error: 'MT5 no pudo inicializarse: (-10005, "IPC timeout")' },
         { status: 409 },
@@ -23,7 +24,8 @@ describe('Mt5Local', () => {
     });
 
     const fallo = expect(mt5.iniciar()).rejects.toThrow(/IPC timeout/);
-    await vi.advanceTimersByTimeAsync(15_000);
+    // El tope real es de 45 s: el puente frío puede tardar más de 15 s.
+    await vi.advanceTimersByTimeAsync(50_000);
     await fallo;
   });
 
@@ -34,6 +36,7 @@ describe('Mt5Local', () => {
     const mt5 = new Mt5Local({
       ejecutable: process.execPath,
       iniciarProceso: iniciarProceso as never,
+      liberarPuerto: vi.fn(async () => {}) as never,
       fetchImpl: vi.fn(async () => {
         llamadas += 1;
         // La primera consulta ocurre antes de lanzar el puente: debe fallar.
@@ -51,5 +54,87 @@ describe('Mt5Local', () => {
       process.execPath,
       expect.arrayContaining(['--path', 'C:\\Program Files\\MetaTrader 5\\terminal64.exe']),
     );
+  });
+
+  it('libera el puerto que dejó tomado un puente de otra corrida', async () => {
+    vi.useFakeTimers();
+    const liberarPuerto = vi.fn(async () => {});
+    let llamadas = 0;
+    const mt5 = new Mt5Local({
+      ejecutable: process.execPath,
+      iniciarProceso: vi.fn(() => procesoVivo()) as never,
+      liberarPuerto: liberarPuerto as never,
+      fetchImpl: vi.fn(async () => {
+        llamadas += 1;
+        // Un puente huérfano de una corrida anterior responde 401: su token
+        // ya no es el nuestro y el puerto sigue tomado.
+        return llamadas === 1
+          ? Response.json({ error: 'Canal local no autorizado.' }, { status: 401 })
+          : Response.json({ cuentas: ['5'], cuentaActiva: '5', demo: true });
+      }) as never,
+    });
+
+    const listo = mt5.iniciar('C:\\Program Files\\MetaTrader 5\\terminal64.exe');
+    await vi.advanceTimersByTimeAsync(3_000);
+
+    await expect(listo).resolves.toMatchObject({ cuentaActiva: '5' });
+    expect(liberarPuerto).toHaveBeenCalledWith(18765);
+  });
+
+  it('no toca el puerto ni relanza nada cuando ya hay un puente sano', async () => {
+    vi.useFakeTimers();
+    const liberarPuerto = vi.fn(async () => {});
+    const iniciarProceso = vi.fn(() => procesoVivo());
+    const mt5 = new Mt5Local({
+      ejecutable: process.execPath,
+      iniciarProceso: iniciarProceso as never,
+      liberarPuerto: liberarPuerto as never,
+      fetchImpl: vi.fn(async () =>
+        Response.json({ cuentas: ['9'], cuentaActiva: '9', demo: true }),
+      ) as never,
+    });
+
+    await expect(mt5.iniciar()).resolves.toMatchObject({ cuentaActiva: '9' });
+    expect(liberarPuerto).not.toHaveBeenCalled();
+    expect(iniciarProceso).not.toHaveBeenCalled();
+  });
+
+  it('mata el proceso hijo cuando se agota el tiempo sin enlazar', async () => {
+    vi.useFakeTimers();
+    const proceso = procesoVivo();
+    const mt5 = new Mt5Local({
+      ejecutable: process.execPath,
+      iniciarProceso: vi.fn(() => proceso) as never,
+      liberarPuerto: vi.fn(async () => {}) as never,
+      fetchImpl: vi.fn(async () => { throw new TypeError('fetch failed'); }) as never,
+    });
+
+    const fallo = expect(mt5.iniciar()).rejects.toThrow(/no pudo enlazarse/);
+    await vi.advanceTimersByTimeAsync(50_000);
+    await fallo;
+    expect(proceso.kill).toHaveBeenCalled();
+  });
+
+  it('sigue esperando después de los 10 segundos viejos cuando el puente tarda', async () => {
+    vi.useFakeTimers();
+    let llamadas = 0;
+    const mt5 = new Mt5Local({
+      ejecutable: process.execPath,
+      iniciarProceso: vi.fn(() => procesoVivo()) as never,
+      liberarPuerto: vi.fn(async () => {}) as never,
+      fetchImpl: vi.fn(async () => {
+        llamadas += 1;
+        // Las 14 primeras consultas fallan: el puente frío tarda más de lo
+        // que esperaba la ventana vieja de 10 intentos (10 s).
+        if (llamadas <= 14) throw new TypeError('fetch failed');
+        return Response.json({ cuentas: ['7'], cuentaActiva: '7', demo: true });
+      }) as never,
+    });
+
+    const listo = mt5.iniciar('C:\\Program Files\\MetaTrader 5\\terminal64.exe');
+    const asercion = expect(listo).resolves.toMatchObject({ cuentaActiva: '7' });
+    await vi.advanceTimersByTimeAsync(12_000);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await asercion;
   });
 });
