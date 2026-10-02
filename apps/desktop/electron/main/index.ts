@@ -330,7 +330,12 @@ function registrarIpc(): void {
       },
       body: JSON.stringify({
         usuario: __QH_USUARIO__ || 'usuario',
-        nivel: 3,
+        // Nivel 1 = pipeline (Groq STT+LLM + Fish TTS). El nivel 3 (openai)
+        // revienta con MotorNoDisponible porque el servidor no tiene
+        // OPENAI_API_KEY ni AZURE_OPENAI_ENDPOINT: la sesion moria al
+        // arrancar y el asistente no contestaba. En pipeline la voz del
+        // cuerpo la ignora el backend (su voz es la clonada del tenant).
+        nivel: 1,
         voz: vozRemota,
         cliente: 'asistente_quantum_escritorio',
       }),
