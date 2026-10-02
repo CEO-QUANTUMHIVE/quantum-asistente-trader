@@ -5,12 +5,12 @@
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 5753 nodes · 11849 edges · 418 communities (385 shown, 33 thin omitted)
+- 5745 nodes · 11834 edges · 415 communities (382 shown, 33 thin omitted)
 - Extraction: 71% EXTRACTED · 29% INFERRED · 0% AMBIGUOUS · INFERRED: 3408 edges (avg confidence: 0.53)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `78b3f789`
+- Built from commit: `83547f1b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -328,14 +328,11 @@
 - [[_COMMUNITY_Community 407|Community 407]]
 - [[_COMMUNITY_Community 408|Community 408]]
 - [[_COMMUNITY_Community 409|Community 409]]
-- [[_COMMUNITY_Community 410|Community 410]]
 - [[_COMMUNITY_Community 411|Community 411]]
 - [[_COMMUNITY_Community 412|Community 412]]
 - [[_COMMUNITY_Community 413|Community 413]]
 - [[_COMMUNITY_Community 414|Community 414]]
 - [[_COMMUNITY_Community 415|Community 415]]
-- [[_COMMUNITY_Community 416|Community 416]]
-- [[_COMMUNITY_Community 417|Community 417]]
 
 ## God Nodes (most connected - your core abstractions)
 1. `2. Herramientas por Módulo` - 100 edges
@@ -356,27 +353,27 @@
   tmp-repos/technical-mcp/README.md → docs/integracion-tradingview/AUDIT-ANALISIS.md
 - `chrome-remote-interface` --coaparece_con--> `Streaming`  [INFERRED]
   docs/integracion-tradingview/AUDIT-UPSTREAM.md → tmp-repos/tradingview-mcp/README.md
-- `dotenv` --coaparece_con--> `gcloud`  [INFERRED]
-  docs/superpowers/plans/2026-08-11-integracion-motor-de-voz.md → CLAUDE.md
-- `Goal` --coaparece_con--> `gcloud`  [INFERRED]
-  docs/superpowers/plans/2026-08-06-quantum-voice-engine.md → CLAUDE.md
+- `Key Metrics` --menciona--> `Win Rate`  [EXTRACTED]
+  tmp-repos/tradingview-mcp/skills/strategy-report/SKILL.md → apps/motor-voz/src/motor_de_voz/conocimiento/glosario.md
+- `ControlInactividad` --coaparece_con--> `herramientas.ts`  [INFERRED]
+  docs/superpowers/specs/2026-08-11-integracion-motor-de-voz-design.md → CLAUDE.md
 
 ## Import Cycles
 - None detected.
 
-## Communities (418 total, 33 thin omitted)
+## Communities (415 total, 33 thin omitted)
 
 ### Community 0 - "Canales IPC y estado del Orbe"
 Cohesion: 0.16
 Nodes (23): Cómo encontrarlos, Cómo identificarla, Definición, Dónde se acumula, El barrido de liquidez, Estructura de Mercado, La regla de la polarización, Liquidez (+15 more)
 
 ### Community 1 - "Errores RPC tipados"
-Cohesion: 0.37
-Nodes (18): Herramientas permitidas, Herramientas permitidas, 3. CALCULAR — Gestión de riesgo, Herramientas permitidas, Herramientas permitidas, trader_estado_grafico, trader_multi_temporalidad, ratio (+10 more)
+Cohesion: 0.06
+Nodes (83): 5. El JS de `tradingview-desktop.ts` viaja como string: el compilador no lo mira, 1. OBSERVAR — Capturar estado, 2. ANALIZAR — Tendencia y estructura, 3. CONFIRMAR — Multi-temporalidad, 4. EVALUAR — Indicadores, 5. IDENTIFICAR — Setup, 6. INFORMAR — Resumen, Habilidad: Analizar Gráfico (+75 more)
 
 ### Community 3 - "Gestor de conocimiento y habilidades"
 Cohesion: 0.08
-Nodes (61): get_tv_exchange_prefix(exchange, "pcx", error: "No data found for GDX on nyse", GDX, exchange.upper, Fix, not, AMEX:GDX (+53 more)
+Nodes (63): get_tv_exchange_prefix(exchange, "pcx", error: "No data found for GDX on nyse", GDX, exchange.upper, Fix, not, AMEX:GDX (+55 more)
 
 ### Community 4 - "Cliente CDP TradingView Desktop"
 Cohesion: 0.06
@@ -384,19 +381,19 @@ Nodes (55): atr(), bollinger(), donchian(), ema(), macd(), _mismo_largo(), _peri
 
 ### Community 5 - "UI del Orbe (React)"
 Cohesion: 0.07
-Nodes (67): Backtest Summary (Telegram-friendly), Backtesting, Behavior Guidelines, Example Response Formats, How to Run Trading Tools, Price Query (Telegram-friendly), Prices & Market, Screener (+59 more)
+Nodes (65): Backtest Summary (Telegram-friendly), Backtesting, Behavior Guidelines, Example Response Formats, How to Run Trading Tools, Price Query (Telegram-friendly), Prices & Market, Screener (+57 more)
 
 ### Community 6 - "Foto de un solo turno (visión)"
-Cohesion: 0.27
-Nodes (14): _apply_costs(), _build_equity_curve(), _build_trade_log(), _buy_and_hold_return(), _calc_metrics(), compare_strategies(), _fetch_ohlcv(), Backtesting Service for tradingview-mcp — v3 (v0.7.0)  Pure Python — no pandas (+6 more)
+Cohesion: 0.05
+Nodes (59): _apply_costs(), _build_equity_curve(), _build_trade_log(), _buy_and_hold_return(), _calc_metrics(), compare_strategies(), _fetch_ohlcv(), Backtesting Service for tradingview-mcp — v3 (v0.7.0)  Pure Python — no pandas (+51 more)
 
 ### Community 7 - "Bridge ServicioTrader"
-Cohesion: 0.06
-Nodes (45): bollinger_scan(), coin_analysis(), compare_strategies(), consecutive_candles_scan(), egx_fibonacci_retracement(), egx_index_analysis(), egx_market_overview(), egx_sector_scan() (+37 more)
+Cohesion: 0.04
+Nodes (59): exception_to_envelope(), Translate any exception into the structured envelope at the MCP boundary., get_egx_market_overview(), Comprehensive EGX market overview: top gainers, losers, most active.      Args, BaseException, backtest_strategy(), bollinger_scan(), coin_analysis() (+51 more)
 
 ### Community 8 - "Config de empaquetado (electron-builder)"
-Cohesion: 0.16
-Nodes (16): _fetch_quote(), _format_quote(), get_market_snapshot(), _get_previous_close(), get_price(), get_prices_bulk(), _quote_url(), Yahoo Finance Price Service via Webshare Rotating Proxy.  Provides real-time q (+8 more)
+Cohesion: 0.05
+Nodes (56): AsyncClient, _change_pct(), _fmt_time(), get_extended_hours_price(), get_extended_hours_price_async(), _quote_url(), Extended-hours price service for US stocks.  Why this exists: a paying custome, Fetch latest pre-market, regular-session, and post-market prices (sync). (+48 more)
 
 ### Community 9 - "Errores comunes y glosario de trading"
 Cohesion: 0.09
@@ -408,47 +405,47 @@ Nodes (53): Bandas de Bollinger, Cómo combinarlos, Indicadores Técnicos, Lo qu
 
 ### Community 11 - "Instalador y distribución"
 Cohesion: 0.07
-Nodes (51): get_currency(), get_sector(), Return 'USD' or 'EGP' for an EGX symbol., Return the sector for an EGX symbol, or 'other' if not classified., analyze_egx_fibonacci(), analyze_egx_index(), _compute_sector_momentum_score(), generate_egx_trade_plan() (+43 more)
+Nodes (53): get_currency(), get_sector(), Return 'USD' or 'EGP' for an EGX symbol., Return the sector for an EGX symbol, or 'other' if not classified., analyze_egx_fibonacci(), analyze_egx_index(), _compute_sector_momentum_score(), generate_egx_trade_plan() (+45 more)
 
 ### Community 12 - "Detección de TradingView y MT5 locales"
-Cohesion: 0.13
+Cohesion: 0.14
 Nodes (50): data_get_pine_lines, Avoid calling `data_get_indicator, data_get_indicator, study_filter, Avoid calling `pine_get_source, Always use `study_filter, data_get_ohlcv, label.new (+42 more)
 
 ### Community 13 - "Despliegue del motor de voz"
-Cohesion: 0.14
-Nodes (12): Any, AdaptadorMt5, crear_manejador(), main(), Puente local y privado entre Quantum Trader y el terminal MetaTrader 5 activo., serializar(), Mt5Falso, test_bloquea_dinero_real_aunque_haya_confirmacion() (+4 more)
+Cohesion: 0.06
+Nodes (28): Any, AdaptadorMt5, crear_manejador(), main(), Puente local y privado entre Quantum Trader y el terminal MetaTrader 5 activo., serializar(), Mt5Falso, test_bloquea_dinero_real_aunque_haya_confirmacion() (+20 more)
 
 ### Community 14 - "Configuración del motor (env vars)"
 Cohesion: 0.14
 Nodes (48): Global Constraints, Self-Review, Task 10: Voice Activity Detection, Task 11: LiveVoiceGateway, Task 12: Edge TTS Fallback, Task 13: Factory + Public API, Task 14: Integrate with Quantum Assistant, Task 1: Project Scaffolding (+40 more)
 
 ### Community 15 - "Políticas del prompt vs promesas de negocio"
-Cohesion: 0.10
-Nodes (43): Apagar la pantalla con Modo Aprendizaje encendido, Editar o versionar, Modo Aprendizaje, el módulo nuevo no debe importar livekit, Backtest, Compartir pantalla, categoria: "estrategia", Bots automáticos (+35 more)
+Cohesion: 0.17
+Nodes (24): el módulo nuevo no debe importar livekit, Modo Aprendizaje exige ver, ¿Qué pasa si el trader enseña dos estrategias en la misma sesión?, Son dos botones distintos, Se llama "Modo Aprendizaje", Para el agente que implemente esto, INSTRUCCIONES_TRADER, Nunca guarda solo (+16 more)
 
 ### Community 16 - "Categorías de memoria del trader"
-Cohesion: 0.08
-Nodes (36): load_symbols(), Load symbols for a given exchange, with multiple fallback strategies., Scanner Service — volume breakout and technical pattern scanning logic.  All f, Detailed volume confirmation analysis for a single asset.      Args:, Combine volume breakout scan with RSI filtering and trading recommendation., Detect coins with simultaneous volume and price breakouts.      Args:, smart_volume_scan(), volume_breakout_scan() (+28 more)
+Cohesion: 0.09
+Nodes (28): load_symbols(), Load symbols for a given exchange, with multiple fallback strategies., Scanner Service — volume breakout and technical pattern scanning logic.  All f, Combine volume breakout scan with RSI filtering and trading recommendation., Detect coins with simultaneous volume and price breakouts.      Args:, smart_volume_scan(), volume_breakout_scan(), _batch_budget_s() (+20 more)
 
 ### Community 17 - "Acción del precio y estructura de mercado"
-Cohesion: 0.10
-Nodes (56): Mapeo de archivos, ipcMain.handle('orbe:conectar', A crear, reason !== 'client initiated', gcloud, queda intacto, cargarConfiguracion(): { motorUrl, claveProducto, usuario , A eliminar (+48 more)
+Cohesion: 0.12
+Nodes (48): Mapeo de archivos, Configuracion de infraestructura, ipcMain.handle('orbe:conectar', A crear, gcloud, queda intacto, cargarConfiguracion(): { motorUrl, claveProducto, usuario , A eliminar (+40 more)
 
 ### Community 18 - "Indicadores y patrones de reversión"
-Cohesion: 0.06
-Nodes (50): _cache_get(), _cache_get_stale(), _cache_set(), _cache_ttl_s(), _ensure_socket_timeout(), _failure_cooldown_s(), fetch_atr_for_ticker(), fetch_atr_for_tickers() (+42 more)
+Cohesion: 0.08
+Nodes (45): _cache_get(), _cache_get_stale(), _cache_set(), _cache_ttl_s(), _ensure_socket_timeout(), _failure_cooldown_s(), fetch_screener_indicators(), fetch_screener_multi_changes() (+37 more)
 
 ### Community 19 - "API HTTP del motor (emisión de token)"
 Cohesion: 0.11
-Nodes (29): json, FotoDelTurno.olvidar, los dos, recordar, api.py, no se toca, datos, mirar_si_lo_piden (+21 more)
+Nodes (23): json, FotoDelTurno.olvidar, los dos, api.py, mirar_si_lo_piden, datos?: Record<string, unknown>, estado.observando, listar_habilidades (+15 more)
 
 ### Community 20 - "Registro de eventos del trader"
 Cohesion: 0.10
 Nodes (49): 2. Herramientas por Módulo, pine_list_scripts, ui_find_element, ui_scroll, pane, tv_ui_state, drawing, watchlist_add_bulk (+41 more)
 
 ### Community 21 - "Estructura de mercado y liquidez"
-Cohesion: 0.08
-Nodes (24): BatchExecutionError, ErrorCode, exception_to_envelope(), make_error(), Structured error envelope and exception types for tradingview-mcp.  All recove, Raised by batched scanners when every batch failed.      The service layer rai, Translate any exception into the structured envelope at the MCP boundary., Stable string codes for programmatic branching by MCP clients.      Values are (+16 more)
+Cohesion: 0.10
+Nodes (20): make_error(), Construct a structured error envelope.      Args:         code: An :class:`Er, Detailed volume confirmation analysis for a single asset.      Args:, volume_confirmation_analyze(), SYMBOL_NOT_FOUND envelope with actionable, locally-sourced suggestions.      T, symbol_not_found_error(), Any, futures_market_overview() (+12 more)
 
 ### Community 22 - "Script de build custom (build.mjs)"
 Cohesion: 0.17
@@ -464,35 +461,31 @@ Nodes (28): is_error(), True if *payload* is an error envelope produced by :func
 
 ### Community 25 - "Dependencias de desarrollo (Electron/React)"
 Cohesion: 0.13
-Nodes (44): 1. SHA Auditado, 2. Diferencias Reales frente a Upstream, 3. Revisión Específica, 4. Funciones que Duplican Características Existentes, 5. Diseño de Integración en Quantum Trader, AUDIT-2: Análisis de tradingview-mcp-jackson, Correcciones de lanzamiento (`scalper-run.js`), `morning_brief` (+36 more)
-
-### Community 26 - "Centro de Control (React)"
-Cohesion: 0.07
-Nodes (5): como(), calcularTakeProfitPorRatio(), numeroPositivo(), ServicioTrader, simboloTradingView()
+Nodes (45): 1. SHA Auditado, 2. Diferencias Reales frente a Upstream, 3. Revisión Específica, 4. Funciones que Duplican Características Existentes, 5. Diseño de Integración en Quantum Trader, AUDIT-2: Análisis de tradingview-mcp-jackson, Correcciones de lanzamiento (`scalper-run.js`), `morning_brief` (+37 more)
 
 ### Community 27 - "Disciplina y plan de trading"
 Cohesion: 0.10
-Nodes (39): Self-review del plan, Step 4: Correr tests hasta que pasen, MensajeWorker, Step 3: Implementar `sesion-motor-voz.ts, configuracion.ts, ${j.error, Step 4: typecheck, ipcMain.handle('orbe:estado-actual' (+31 more)
+Nodes (40): Self-review del plan, Step 4: Correr tests hasta que pasen, MensajeWorker, Step 3: Implementar `sesion-motor-voz.ts, configuracion.ts, ${j.error, Step 4: typecheck, ipcMain.handle('orbe:estado-actual' (+32 more)
 
 ### Community 28 - "Clase MemoriaTrader"
-Cohesion: 0.08
-Nodes (42): El motor de voz corre en un servidor aparte — el código sí vive en este repo, Incidente 2026-08-16: "conecta pero no contesta", Arquitectura en la VM, az cognitiveservices usage list --location <region>, sudo systemctl restart quantum-trader-worker.service, te dice, quantum-trader-worker.service, git diff (+34 more)
+Cohesion: 0.13
+Nodes (23): Incidente 2026-08-16: "conecta pero no contesta", az cognitiveservices usage list --location <region>, sudo systemctl restart quantum-trader-worker.service, te dice, git diff, Síntoma, AZURE_OPENAI_API_KEY, limit: 0 (+15 more)
 
 ### Community 29 - "Prompt del trader (INSTRUCCIONES_TRADER)"
-Cohesion: 0.15
-Nodes (30): Fase 1, nombre, sin cambios, if trader, function call, errores-rpc.ts, ServicioTrader.guardarEstrategia, Validación (+22 more)
+Cohesion: 0.16
+Nodes (25): Fase 1, sin cambios, recordar, if trader, function call, VALIDATION_ERROR, errores-rpc.ts, ServicioTrader.guardarEstrategia (+17 more)
 
 ### Community 30 - "Sesiones de mercado y horarios"
 Cohesion: 0.12
 Nodes (31): Global Constraints, dotenv, alloy, ash, ballad, coral, echo, sage, shimmer, verse, marin, cedar, MOTOR=, X-Clave-Producto, vision === false, index.ts:330-343, no se mergea (+23 more)
 
 ### Community 31 - "Normalización de texto a voz"
-Cohesion: 0.09
-Nodes (33): Does it need — or risk — your TradingView account? No, inside the conversation, Important, Try these first, 🆕 The hosted server now draws, Paste one URL (or `pip install`), then just ask, This project — data & analysis API, Desktop-automation MCPs (+25 more)
+Cohesion: 0.08
+Nodes (38): Does it need — or risk — your TradingView account? No, inside the conversation, Important, Try these first, 🆕 The hosted server now draws, Paste one URL (or `pip install`), then just ask, This project — data & analysis API, Desktop-automation MCPs (+30 more)
 
 ### Community 32 - "Capacidades prometidas (documento comercial)"
-Cohesion: 0.07
-Nodes (48): ControlInactividad, tipo === 'audio', pcm, Microfono, listarFuentes, SesionLive, herramientas.ts, elegirVoz (+40 more)
+Cohesion: 0.06
+Nodes (55): ControlInactividad, localParticipant.publishData, tipo === 'audio', pcm, data-channel + PCM crudo, AgentSession.on('audio', Microfono, no se modifican (+47 more)
 
 ### Community 33 - "Metadatos de paquete y lanzador"
 Cohesion: 0.07
@@ -511,28 +504,28 @@ Cohesion: 0.33
 Nodes (5): Autoridad, Ciclo obligatorio, Contrato del CEO de Asistente Trader, Escalado, Plano de control local
 
 ### Community 37 - "Entrypoint del worker de voz"
-Cohesion: 0.28
-Nodes (25): recent_trades, Multi-Agent Trading Framework, Technical Analyst Agent, compare_strategies, include_equity_curve=True, Equity Curve, multi_agent_analysis, interval (+17 more)
+Cohesion: 0.16
+Nodes (41): Strategies Available for Backtesting, recent_trades, Multi-Agent Trading Framework, Technical Analyst Agent, compare_strategies, 9 Strategies to Test, Metrics you get, realistic commission + slippage simulation (+33 more)
 
 ### Community 38 - "Provider LLM (Groq)"
 Cohesion: 0.10
 Nodes (31): buscarSimbolos(), cambiarLayout(), cambiarRangoVisible(), cambiarSimbolo(), cambiarTemporalidad(), cambiarTipoGrafico(), estadoGrafico(), estadoMultiTemporalidad() (+23 more)
 
 ### Community 39 - "Provider STT (Groq Whisper)"
-Cohesion: 0.14
-Nodes (38): chart_set_visible_range, symbol_search, horizontal_line, indicator_toggle_visibility, symbol_info, indicator_set_inputs, trend_line, chart_set_symbol (+30 more)
+Cohesion: 0.15
+Nodes (37): chart_set_visible_range, symbol_search, horizontal_line, indicator_toggle_visibility, symbol_info, indicator_set_inputs, trend_line, chart_set_symbol (+29 more)
 
 ### Community 40 - "Provider TTS (Fish Audio)"
-Cohesion: 0.11
-Nodes (30): <INSTALL_PATH>, Auto-detect and launch (recommended, README.md, msix_local_copy: true, only as an MSIX package, Manual launch by platform, "Access is denied", RESEARCH.md (+22 more)
+Cohesion: 0.12
+Nodes (44): tv quote, cp rules.example.json rules.json, Auto-detect and launch (recommended, README.md, cdp_connected: false, WindowsApps, npm link, ECONNREFUSED (+36 more)
 
 ### Community 41 - "Provider LLM (Bedrock/Claude)"
 Cohesion: 0.09
 Nodes (15): Simulate the symbol construction in server.py for AMEX exchange., Taiwan stock 2330 (TSMC) must get TWSE prefix., If caller already passes 'AMEX:GDX', the prefix must not be doubled., Bug 1 regression — symbol prefix must use TradingView's canonical code., GDX lives at AMEX:GDX in TradingView, not NYSE:GDX., NYSE Arca must also map to TradingView's 'AMEX' prefix., Crypto exchanges not in the map still get uppercased correctly., TestGetTvExchangePrefix (+7 more)
 
 ### Community 42 - "Dependencias LiveKit/WS"
-Cohesion: 0.11
-Nodes (34): La respuesta sale por donde entró el mensaje, lista, "modo_aprendizaje": true, lk.chat, None, no es un mute, localParticipant.performRpc({ destinationIdentity, method, payload , Identidad del destino (+26 more)
+Cohesion: 0.13
+Nodes (22): lista, "modo_aprendizaje": true, localParticipant.performRpc({ destinationIdentity, method, payload , Identidad del destino, setAviso, qh.vision(false, No toca el servidor de tokens, setAttributes (+14 more)
 
 ### Community 43 - "Script de configuración del servidor"
 Cohesion: 0.12
@@ -540,7 +533,7 @@ Nodes (32): 1. Información del Repositorio, 2. Identificación de Componentes A
 
 ### Community 44 - "Catálogo de voces del motor"
 Cohesion: 0.17
-Nodes (31): draw_clear, draw_shape, ui_evaluate, Pine Script (Smart Compile, Crítico, UI Automation Avanzada, layout_list, Pine Analyze (Análisis estático (+23 more)
+Nodes (34): draw_clear, draw_shape, ui_evaluate, Pine Script (Smart Compile, Crítico, UI Automation Avanzada, layout_list, tv_health_check (+26 more)
 
 ### Community 45 - "Rotación de credenciales AWS"
 Cohesion: 0.12
@@ -555,48 +548,48 @@ Cohesion: 0.07
 Nodes (31): On Windows, Claude Desktop Configuration, If you already have other MCP servers configured, tmp-repos/technical-mcp/INSTALLATION.md, Option 2: Direct Installation, If using Windows Defender, add exclusion for the project folder, Re-run UV installation, Create virtual environment (+23 more)
 
 ### Community 48 - "Dependencia react-dom"
-Cohesion: 0.10
-Nodes (18): armarInstruccion(), ContextoSesion, ARGUMENTOS, ejecutarGcloud(), expirado(), obtenerToken(), olvidarToken(), SinCredencialesError (+10 more)
+Cohesion: 0.09
+Nodes (20): armarInstruccion(), ContextoSesion, ARGUMENTOS, ejecutarGcloud(), expirado(), obtenerToken(), olvidarToken(), SinCredencialesError (+12 more)
 
 ### Community 49 - "Dependencia tsx"
 Cohesion: 0.11
-Nodes (23): listSources(), arrancarVision(), avisar(), capturador, conectar(), configuracion(), controlInactividad, estado (+15 more)
+Nodes (22): listSources(), arrancarVision(), avisar(), capturador, conectar(), configuracion(), controlInactividad, estado (+14 more)
 
 ### Community 50 - "Dependencia @types/react-dom"
-Cohesion: 0.09
-Nodes (16): _FakeAnalysis, _good_indicators(), _make_batch_response(), Batch sentinel integration tests.  When 100% of upstream batches fail, batched, A successful batch resets the consecutive-failure counter., Happy path: every batch returns data, no sentinel., If at least one batch succeeds, return whatever we got — no sentinel., No symbols loaded => no batches attempted => no sentinel (early return). (+8 more)
+Cohesion: 0.16
+Nodes (9): fetch_atr_for_ticker(), fetch_atr_for_tickers(), Batch-fetch ATR(14) for many tickers in a single scanner POST.      Same worka, Fetch ATR(14) for a single ticker via TradingView's scanner endpoint.      Thi, _mock_response(), Regression tests for the ATR null bug in coin_analysis / egx_service.  The tra, Plural helper — same scanner endpoint, one POST for many tickers., TestFetchAtrForTicker (+1 more)
 
 ### Community 51 - "Dependencia @types/ws"
 Cohesion: 0.16
 Nodes (27): asegurarWatchlistAbierta(), ClienteEntrada, clienteParaObjetivo(), conObjetivo(), conShell(), esperar(), EvaluarWorkspace, InformacionWatchlist (+19 more)
 
 ### Community 52 - "Dependencia typescript"
-Cohesion: 0.16
-Nodes (28): Seguridad, AWS Bedrock, Desarrollo local, Desplegar un cambio, Motor de voz, Ver logs en producción, groq, motor_de_voz (+20 more)
+Cohesion: 0.24
+Nodes (15): Seguridad, AWS Bedrock, groq, InvokeModelWithResponseStream, bedrock:InvokeModel, BEDROCK_MODEL_ID, gitignore, LLM_PROVEEDOR=bedrock (+7 more)
 
 ### Community 53 - "Dependencia vitest"
 Cohesion: 0.07
 Nodes (29): JSONDecodeError, _empty_body_error(), fast_retry(), Unit tests for screener_provider resilience layer.  Locks in 2026-05-20 harden, When upstream is dead, stale cached data should serve as fallback., Non-transient errors must NOT be silenced by the retry layer., _jittered must keep delays within ±jitter of the base value., Fresh cache hit must skip upstream entirely. (+21 more)
 
 ### Community 54 - "Config de electron-vite"
-Cohesion: 0.15
-Nodes (25): Area, expandirDesde(), leerPosicion(), limitarAlArea(), posicionPorDefecto(), Punto, Rectangulo, rectanguloEn() (+17 more)
+Cohesion: 0.14
+Nodes (27): registrarIpc(), Area, expandirDesde(), leerPosicion(), limitarAlArea(), posicionPorDefecto(), Punto, Rectangulo (+19 more)
 
 ### Community 55 - "Paquete estrategias (init)"
 Cohesion: 0.09
-Nodes (41): Zero extra dependencies, TradingView Desktop app, No dependencies, TradingView Inc, Transport, Node.js 18+, macOS, Windows, or Linux, 78 original tools (+33 more)
+Nodes (33): TradingView Desktop app, TradingView Inc, Node.js 18+, macOS, Windows, or Linux, Claude Code, jq, All data processing occurs locally on your machine, This tool is not affiliated with, endorsed by, or associated with TradingView Inc (+25 more)
 
 ### Community 56 - "Paquete habilidades (init)"
-Cohesion: 0.10
-Nodes (28): cache, --ff, --lf, localhost:9222, Email, tv stream, Do not, tmp-repos/tradingview-mcp-jackson/SECURITY.md (+20 more)
+Cohesion: 0.11
+Nodes (26): cache, --ff, --lf, localhost:9222, Email, tv stream, Do not, tmp-repos/tradingview-mcp-jackson/SECURITY.md (+18 more)
 
 ### Community 57 - "Metadatos del paquete Python motor-de-voz"
-Cohesion: 0.12
-Nodes (21): Any, FotoDelTurno, pide_ver_grafico(), La foto del grafico vale para el turno que la pidio y nada mas.  `Agente.on_us, Detecta un pedido explicito de vision sin dejarla encendida siempre., Se acuerda a que mensaje se le pego una foto, para poder sacarla., Anota el mensaje que acaba de recibir la foto.          Antes borra la anterio, Saca la foto del historial. Se puede llamar de mas sin problema. (+13 more)
+Cohesion: 0.11
+Nodes (22): Any, FotoDelTurno, pide_ver_grafico(), La foto del grafico vale para el turno que la pidio y nada mas.  `Agente.on_us, Detecta un pedido explicito de vision sin dejarla encendida siempre., Se acuerda a que mensaje se le pego una foto, para poder sacarla., Anota el mensaje que acaba de recibir la foto.          Antes borra la anterio, Saca la foto del historial. Se puede llamar de mas sin problema. (+14 more)
 
 ### Community 58 - "Community 58"
-Cohesion: 0.17
-Nodes (26): 1. El puente MT5 se compila aparte y puede quedar viejo, 3. La app corre desde `out/`, no desde el fuente, 6. Las herramientas del modelo se declaran en dos lados que pueden desincronizarse, MetaTrader 5: permisos, Quantum Asistente Trader — reglas del repo, Trampas ya resueltas — no volver a pisarlas, npm run dist:win, levanta MT5 por su cuenta (+18 more)
+Cohesion: 0.30
+Nodes (13): 3. La app corre desde `out/`, no desde el fuente, MetaTrader 5: permisos, Quantum Asistente Trader — reglas del repo, Trampas ya resueltas — no volver a pisarlas, npm run dist:win, levanta MT5 por su cuenta, account_info().trade_allowed, Algo Trading (+5 more)
 
 ### Community 59 - "Community 59"
 Cohesion: 0.11
@@ -608,47 +601,47 @@ Nodes (15): Alertas, pine.js, pane.js, tab.js, Scraping No-Display, OHLCV y Quot
 
 ### Community 61 - "Community 61"
 Cohesion: 0.10
-Nodes (8): EstadoSesionMotor, MensajeElectron, MensajeWorker, OpcionesSesionMotor, SesionLive, fakeFetch, FakeRoom, Listener
+Nodes (12): cargarConfiguracion(), ConfiguracionMotor, FaltaClaveProductoError, FaltaMotorUrlError, EstadoSesionMotor, MensajeElectron, MensajeWorker, OpcionesSesionMotor (+4 more)
 
 ### Community 62 - "Community 62"
-Cohesion: 0.38
-Nodes (15): YOUR_USERNAME, tradingview, mcpServers, acp.defaultAgent, which agent?, openclaw config set acp.defaultAgent main, No API key for provider "google", openclaw config set gateway.mode local (+7 more)
+Cohesion: 0.23
+Nodes (28): <INSTALL_PATH>, Personal trading configurations, Connect directly to TradingView's servers, YOUR_USERNAME, tradingview, Scrape, cache, or redistribute market data, mcpServers, Bypass authentication or subscription restrictions (+20 more)
 
 ### Community 63 - "Community 63"
-Cohesion: 0.13
-Nodes (14): Precious-metal futures/spot tickers resolve to the TVC CFD feed.  A paying cus, test_futures_ticker_resolves_regardless_of_exchange_guess(), test_metal_futures_alias_does_not_hijack_a_stock_ticker(), test_resolved_metal_uses_the_cfd_screener(), Common TAIEX aliases should resolve to provider-specific working symbols., TestTaiwanIndexAliases, is_stock_exchange(), normalize_tradingview_symbol() (+6 more)
+Cohesion: 0.17
+Nodes (10): Precious-metal futures/spot tickers resolve to the TVC CFD feed.  A paying cus, test_futures_ticker_resolves_regardless_of_exchange_guess(), test_metal_futures_alias_does_not_hijack_a_stock_ticker(), test_resolved_metal_uses_the_cfd_screener(), Common TAIEX aliases should resolve to provider-specific working symbols., TestTaiwanIndexAliases, is_stock_exchange(), normalize_tradingview_symbol() (+2 more)
 
 ### Community 64 - "Community 64"
 Cohesion: 0.10
 Nodes (28): tmp-repos/technical-mcp/CONTRIBUTING.md, Test the server locally, Run type checking, Fork the repository on GitHub, Unacceptable Behavior, Then clone your fork, Test with MCP Inspector, Run linting (+20 more)
 
 ### Community 65 - "Community 65"
-Cohesion: 0.09
-Nodes (33): screener_strong_trend, fetch_news_summary, get_prices_bulk, BTC 2 yılda en iyi strateji neydi?, screener_oversold, AAPL analiz et, Bugün piyasalar nasıl?, Tested & verified on Hetzner VPS (Ubuntu 24.04 (+25 more)
+Cohesion: 0.11
+Nodes (26): BTC 2 yılda en iyi strateji neydi?, AAPL analiz et, Bugün piyasalar nasıl?, Tested & verified on Hetzner VPS (Ubuntu 24.04, openclaw doctor, Telegram, WhatsApp, Discord, uv, tmp-repos/technical-mcp/OPENCLAW.md (+18 more)
 
 ### Community 66 - "Community 66"
-Cohesion: 0.17
-Nodes (19): tmp-repos/tradingview-mcp-jackson/skills/strategy-report/SKILL.md, tmp-repos/tradingview-mcp/skills/strategy-report/SKILL.md, Summary, Recommendations, Key Metrics, Strengths, Weaknesses, Step 2: Capture Visuals (+11 more)
+Cohesion: 0.16
+Nodes (20): tmp-repos/tradingview-mcp-jackson/skills/strategy-report/SKILL.md, tmp-repos/tradingview-mcp/skills/strategy-report/SKILL.md, Summary, Recommendations, Key Metrics, Strengths, Weaknesses, Documento (+12 more)
 
 ### Community 67 - "Community 67"
-Cohesion: 0.12
-Nodes (32): ErrorHerramientaJson, ErrorMt5, ErrorTradingView, ErrorValidacion, mensajeDeError(), tipoDeError(), TipoErrorHerramienta, abrirAplicacion() (+24 more)
+Cohesion: 0.19
+Nodes (22): ErrorHerramientaJson, mensajeDeError(), tipoDeError(), abrirAplicacion(), abrirCarpeta(), ACCIONES_NAVEGACION, APLICACIONES_PERMITIDAS, AplicacionPermitida (+14 more)
 
 ### Community 68 - "Community 68"
-Cohesion: 0.18
-Nodes (26): Live Financial News RSS, fetch_news, list[dict] | dict, MARKETAUX_API_TOKEN, News pipeline, pyproject.toml, tradingview-ta, Power Tool (+18 more)
+Cohesion: 0.45
+Nodes (13): Live Financial News RSS, fetch_news, Power Tool, feedparser, market_sentiment, free API key, Real-Time Market Sentiment (Agent-Reach Integration, financial_news (+5 more)
 
 ### Community 69 - "Community 69"
-Cohesion: 0.16
-Nodes (26): Deterministic, Fast, pnpm-lock.yaml, Strict, Battle-tested, Efficient, Works everywhere, pnpm update (+18 more)
+Cohesion: 0.17
+Nodes (25): Deterministic, Fast, pnpm-lock.yaml, Strict, Battle-tested, Efficient, Works everywhere, pnpm update (+17 more)
 
 ### Community 70 - "Community 70"
 Cohesion: 0.18
 Nodes (24): volume_confirmation_analysis` bare-symbol failures, mcp, 4h→240, coin_analysis` ATR null bug, tradingview_ta, fetch_multi_timeframe_patterns, EGX:SYMBOL, fetch_multi_changes (+16 more)
 
 ### Community 71 - "Community 71"
-Cohesion: 0.09
-Nodes (25): _is_error_envelope(), Real-network stress tests — opt-in.  These tests hit live ``scanner.tradingvie, The exact scenario that produced the "always hanging" user report.     Whether, Same fast-fail expectation as top_gainers — different code path., multi_timeframe_analysis does 5 sequential TF queries. Pre-fix, a     cliffing, combined_analysis fans TA + Reddit + RSS into ``asyncio.gather``. The     whole, Run 3 combined_analysis calls in parallel against real upstream.      Three of, Run yahoo_price + top_gainers + multi_timeframe_analysis concurrently.     Tota (+17 more)
+Cohesion: 0.08
+Nodes (27): _is_error_envelope(), Real-network stress tests — opt-in.  These tests hit live ``scanner.tradingvie, The exact scenario that produced the "always hanging" user report.     Whether, Same fast-fail expectation as top_gainers — different code path., multi_timeframe_analysis does 5 sequential TF queries. Pre-fix, a     cliffing, combined_analysis fans TA + Reddit + RSS into ``asyncio.gather``. The     whole, Run 3 combined_analysis calls in parallel against real upstream.      Three of, Run yahoo_price + top_gainers + multi_timeframe_analysis concurrently.     Tota (+19 more)
 
 ### Community 72 - "Community 72"
 Cohesion: 0.08
@@ -659,20 +652,16 @@ Cohesion: 0.27
 Nodes (24): 10. No aceptar la pérdida, 1. No usar stop loss, 2. Mover el stop, 3. Aumentar lote después de perder, 4. Operar sin plan, 5. Cambiar de sistema constantemente, 6. Operar fuera de horario, 7. No llevar diario (+16 more)
 
 ### Community 74 - "Community 74"
-Cohesion: 0.23
-Nodes (14): 1. Estado Actual (Finalizada OLA 1, OLA 2 en curso), 2. Estado de la OLA 2 (Capacidades Paralelas), 3. Instrucciones para el Próximo Agente, Handover: Integración TradingView, 14. Por qué la nube es estratégica, auditoría, verified, status: 'verified' (+6 more)
-
-### Community 75 - "Community 75"
-Cohesion: 0.11
-Nodes (11): AccionNavegacion, DireccionDesplazamiento, indiceDeControl(), ControlInterno, ControlPagina, DetalleElemento, EstadoPagina, esUrlWeb() (+3 more)
+Cohesion: 0.27
+Nodes (9): 1. Estado Actual (Finalizada OLA 1, OLA 2 en curso), 2. Estado de la OLA 2 (Capacidades Paralelas), 3. Instrucciones para el Próximo Agente, Handover: Integración TradingView, 14. Por qué la nube es estratégica, auditoría, trazabilidad, identidad (+1 more)
 
 ### Community 76 - "Community 76"
 Cohesion: 0.10
 Nodes (33): Symbols, Criteria, screenshot, watchlist_get, get_strategy_results, "get_ohlcv", symbols: ["ES1!", "NQ1!", "YM1!", action: "screenshot" (+25 more)
 
 ### Community 77 - "Community 77"
-Cohesion: 0.16
-Nodes (21): Typed service-layer failure carrying an :class:`ErrorCode`.      Subclasses ``, ScreenerServiceError, IndicatorMap, map_indicators(), MultiRow, percent_change(), Shared type definitions and primitive helpers for the TradingView MCP package., Map a raw TradingView indicators dict to the typed IndicatorMap subset. (+13 more)
+Cohesion: 0.07
+Nodes (34): BatchExecutionError, ErrorCode, Structured error envelope and exception types for tradingview-mcp.  All recove, Raised by batched scanners when every batch failed.      The service layer rai, Stable string codes for programmatic branching by MCP clients.      Values are, Typed service-layer failure carrying an :class:`ErrorCode`.      Subclasses ``, ScreenerServiceError, IndicatorMap (+26 more)
 
 ### Community 78 - "Community 78"
 Cohesion: 0.17
@@ -683,8 +672,8 @@ Cohesion: 0.21
 Nodes (23): Cómo saber si tu plan funciona, Disciplina y Plan de Trading, El diario de trading, La trampa del "esta vez es diferente", Las 10 reglas que separan al trader rentable del que no, Qué es un plan de trading, Qué opero, Se lleva un registro (+15 more)
 
 ### Community 80 - "Community 80"
-Cohesion: 0.30
-Nodes (24): Términos de indicadores, Strategies Available for Backtesting, 9 Strategies to Test, Metrics you get, realistic commission + slippage simulation, Supertrend, Remember, Happy Trading! May your analysis be sharp and your profits be green! 📈✨ (+16 more)
+Cohesion: 0.64
+Nodes (12): Términos de indicadores, Remember, Happy Trading! May your analysis be sharp and your profits be green! 📈✨, Volume, ATR, EMA, VWAP, Bollinger Bands (+4 more)
 
 ### Community 81 - "Community 81"
 Cohesion: 0.16
@@ -692,19 +681,19 @@ Nodes (23): 10. De estrategia manual a automatización supervisada, 11. Defensib
 
 ### Community 82 - "Community 82"
 Cohesion: 0.22
-Nodes (25): advanced_candle_pattern, top_losers, "error": "Analysis failed: ...", Why, bollinger_scan, Full coverage, Detecting an error, futures_market_overview (+17 more)
+Nodes (26): advanced_candle_pattern, top_losers, "error": "Analysis failed: ...", Why, bollinger_scan, multi_agent_analysis, Full coverage, Detecting an error (+18 more)
 
 ### Community 83 - "Community 83"
-Cohesion: 0.12
-Nodes (23): _build_query(), _futures_query(), get_futures_category_snapshot(), get_futures_movers(), get_futures_overview(), get_futures_watchlist(), Futures Service — TradingView futures market data via tradingview_screener.  C, Top futures contracts sorted by volume.      Args:         category: all | eq (+15 more)
+Cohesion: 0.15
+Nodes (19): _build_query(), _futures_query(), get_futures_category_snapshot(), get_futures_movers(), get_futures_overview(), get_futures_watchlist(), Futures Service — TradingView futures market data via tradingview_screener.  C, Top futures contracts sorted by volume.      Args:         category: all | eq (+11 more)
 
 ### Community 84 - "Community 84"
 Cohesion: 0.08
 Nodes (23): bin, tv, dependencies, chrome-remote-interface, dotenv, @modelcontextprotocol/sdk, description, exports (+15 more)
 
 ### Community 85 - "Community 85"
-Cohesion: 0.31
-Nodes (14): 5. El JS de `tradingview-desktop.ts` viaja como string: el compilador no lo mira, Math.abs, new Function('window', , Runtime.evaluate, getAllShapes, async function, Ya rompió, tp (+6 more)
+Cohesion: 0.15
+Nodes (21): Step 2: Crear el stub, Step 5: Commit, js, vitest.config.ts, ts, NativeImage, Step 4: Correr `pnpm test` entero, resolve.alias (+13 more)
 
 ### Community 86 - "Community 86"
 Cohesion: 0.14
@@ -716,7 +705,7 @@ Nodes (22): 10. Emociones, disciplina y autosabotaje, 11. TradingView + MetaTrad
 
 ### Community 88 - "Community 88"
 Cohesion: 0.15
-Nodes (30): localParticipant.publishData, 'alloy','ash','ballad','coral','echo','sage','shimmer','verse','marin','cedar', Caro, AUDIO.entradaHz=16000, orbe:audio-modelo, data-channel + PCM crudo, AgentSession.on('audio', no se modifican (+22 more)
+Nodes (23): Task 2: Cambiar `VOCES_DISPONIBLES` y `NOMBRE_VOZ` a voces OpenAI, 'alloy','ash','ballad','coral','echo','sage','shimmer','verse','marin','cedar', Caro, AUDIO.entradaHz=16000, orbe:audio-modelo, Step 2: Reemplazar el array y el mapeo, Flor, Santi (+15 more)
 
 ### Community 89 - "Community 89"
 Cohesion: 0.20
@@ -727,16 +716,16 @@ Cohesion: 0.22
 Nodes (21): Banderas y banderines, Continuación, Cuñas (wedges), Doble techo / doble piso, Hombro-Cabeza-Hombro (HCH), Patrones Gráficos, Regla fundamental (la misma que en acción del precio), Reversión (+13 more)
 
 ### Community 91 - "Community 91"
-Cohesion: 0.08
-Nodes (46): Task 2: Cambiar `VOCES_DISPONIBLES` y `NOMBRE_VOZ` a voces OpenAI, livekit-client@^1.9.0, Step 1: Determinar versión actual en el repo del motor, Step 2: Correr el test y ver que falla por import, Step 2: Reemplazar el array y el mapeo, Step 2: Crear el stub, Step 5: Commit, js (+38 more)
+Cohesion: 0.15
+Nodes (22): livekit-client@^1.9.0, Step 1: Determinar versión actual en el repo del motor, Step 3: Actualizar README, dependencies, Step 4: Commit, Step 3: typecheck, Step 1: Borrar el smoke viejo, gcloud auth login (+14 more)
 
 ### Community 92 - "Community 92"
 Cohesion: 0.15
 Nodes (20): risk rules, All data processing happens locally, Requires a valid TradingView subscription, Not affiliated with TradingView Inc. or Anthropic, tv --help, bias criteria, tmp-repos/tradingview-mcp-jackson/README.md, License (+12 more)
 
 ### Community 93 - "Community 93"
-Cohesion: 0.09
-Nodes (29): _classify_risk(), get_bitcoin_market_pulse(), _http_get_json(), Bitcoin Market Pulse — single-call macro context for crypto questions.  Why th, Map (btc trend, dominance, broader market) -> label + reasoning paragraph., Fetch BTC price + dominance + total market context in one call.      Returns a, _fetch(), _fmt_expiry() (+21 more)
+Cohesion: 0.14
+Nodes (21): _fetch(), _fmt_expiry(), get_options_chain(), _get_session(), get_unusual_options_activity(), _new_session_opener(), _normalize_contract(), Options chain + unusual activity service for US stocks.  Why this exists: a pa (+13 more)
 
 ### Community 94 - "Community 94"
 Cohesion: 0.09
@@ -755,8 +744,8 @@ Cohesion: 0.11
 Nodes (17): configuracionRemota, env, herramientas, puente, raiz, salida, herramientasDeclaradasEnPython(), herramientasImplementadasEnTs() (+9 more)
 
 ### Community 98 - "Community 98"
-Cohesion: 0.21
-Nodes (17): 1. OBSERVAR — Revisar el historial, 2. EVALUAR — Detectar patrones, 3. ALERTAR — Informar al usuario, 4. REGISTRAR — Guardar en memoria, Habilidad: Supervisar Disciplina, Inputs, Objetivo, Pasos (+9 more)
+Cohesion: 0.18
+Nodes (19): El motor de voz corre en un servidor aparte — el código sí vive en este repo, Arquitectura en la VM, quantum-trader-worker.service, --since '1 minute ago', livekit.service, --command, quantum-trader-api.service, python -m motor_de_voz.api (+11 more)
 
 ### Community 99 - "Community 99"
 Cohesion: 0.10
@@ -775,16 +764,16 @@ Cohesion: 0.17
 Nodes (14): alternarAutoplayReplay(), avanzarReplay(), DEMORAS_REPLAY_VALIDAS, desenvolver(), detenerReplay(), EsperarReplay, estadoReplay(), EvaluarReplay (+6 more)
 
 ### Community 103 - "Community 103"
-Cohesion: 0.22
-Nodes (21): 4. Errores tragados = horas perdidas, Errores de herramientas, ejecutarUna,  con, como(promesa, ErrorMt5, RPC_TIMEOUT, RPC_ERROR, Regla (+13 more)
+Cohesion: 0.24
+Nodes (20): 4. Errores tragados = horas perdidas, Errores de herramientas, ejecutarUna,  con, como(promesa, ErrorMt5, RPC_TIMEOUT, RPC_ERROR, Regla (+12 more)
 
 ### Community 104 - "Community 104"
 Cohesion: 0.11
 Nodes (19): get_egx100_symbols(), get_egx30_symbols(), get_egx35lv_symbols(), get_egx70_symbols(), get_index_names(), get_shariah33_symbols(), get_tamayuz_symbols(), is_egx30_stock() (+11 more)
 
 ### Community 105 - "Community 105"
-Cohesion: 0.17
-Nodes (19): 1. Licencias de las Fuentes, 2. Avisos que deben conservarse (Notices), 3. Revisión de Riesgos, 4. Separación de Funcionalidades (Control y Uso), 5. Funciones que requieren decisión del propietario antes de publicación, Auditoría de Licencias y Riesgos: Integración TradingView (AUDIT-4), Análisis Educativo (Permitido, Automatización de TradingView (+11 more)
+Cohesion: 0.18
+Nodes (13): 1. Licencias de las Fuentes, 2. Avisos que deben conservarse (Notices), 4. Separación de Funcionalidades (Control y Uso), 5. Funciones que requieren decisión del propietario antes de publicación, Auditoría de Licencias y Riesgos: Integración TradingView (AUDIT-4), Análisis Educativo (Permitido, tradingview-mcp-jackson, technical-mcp (+5 more)
 
 ### Community 106 - "Community 106"
 Cohesion: 0.14
@@ -799,12 +788,12 @@ Cohesion: 0.13
 Nodes (18): asyncio.gather, httpx.AsyncClient, count: 0, Hourly (1h) timeframe, 9 backtest strategies, rsi_pullback, keltner_breakout, Async hot-path tools (+10 more)
 
 ### Community 109 - "Community 109"
-Cohesion: 0.07
-Nodes (28): writing-plans, NativeImage, QH_SNAPSHOT_DIR, no se reproduce, no existe, fallback explícito, 11. Decisiones diferidas (out of scope), 3.1 `electron/main/live/sesion-motor-voz.ts` (nuevo) (+20 more)
+Cohesion: 0.11
+Nodes (19): writing-plans, no se reproduce, fallback explícito, 11. Decisiones diferidas (out of scope), 3.1 `electron/main/live/sesion-motor-voz.ts` (nuevo), 3.2 `electron/main/live/configuracion.ts` (nuevo, ~30 LOC), 3.3 `electron/main/live/credenciales.ts` (eliminado), 3.4 `electron/main/index.ts` (mod) (+11 more)
 
 ### Community 110 - "Community 110"
-Cohesion: 0.20
-Nodes (25): Personal trading configurations, Connect directly to TradingView's servers, local bridge, npm run lint, Scrape, cache, or redistribute market data, Search open PRs before writing code, resolve(_deps, Bypass authentication or subscription restrictions (+17 more)
+Cohesion: 0.26
+Nodes (14): local bridge, npm run lint, Search open PRs before writing code, resolve(_deps, npm run test:unit, deps, tmp-repos/tradingview-mcp/CONTRIBUTING.md, tmp-repos/tradingview-mcp-jackson/CONTRIBUTING.md (+6 more)
 
 ### Community 111 - "Community 111"
 Cohesion: 0.16
@@ -827,8 +816,8 @@ Cohesion: 0.79
 Nodes (8): calculate_macd, calculate_atr, calculate_supertrend, calculate_bollinger, technical_analysis, calculate_donchian_channel, calculate_rsi, Technical Analysis
 
 ### Community 116 - "Community 116"
-Cohesion: 0.35
-Nodes (20): tv quote, cp rules.example.json rules.json, cdp_connected: false, tv_health_check, WindowsApps, npm link, ECONNREFUSED, watchlist (+12 more)
+Cohesion: 0.26
+Nodes (18): Apagar la pantalla con Modo Aprendizaje encendido, no se toca, datos, Modo Aprendizaje, Compartir pantalla, categoria: "estrategia", no cambia, más (+10 more)
 
 ### Community 117 - "Community 117"
 Cohesion: 0.16
@@ -847,16 +836,16 @@ Cohesion: 0.14
 Nodes (13): assertSafeDate(), assertSafeRulesPath(), __dirname, getSession(), loadRules(), PROJECT_ROOT, runBrief(), saveSession() (+5 more)
 
 ### Community 121 - "Community 121"
-Cohesion: 0.16
-Nodes (14): ensureStrategyTesterReady(), _getQuoteInternal(), _quoteLock, roundPrice(), buildGraphicsJS(), getEquity(), getIndicator(), getOhlcv() (+6 more)
+Cohesion: 0.18
+Nodes (13): ensureStrategyTesterReady(), _quoteLock, roundPrice(), buildGraphicsJS(), getEquity(), getIndicator(), getOhlcv(), getPineBoxes() (+5 more)
 
 ### Community 122 - "Community 122"
-Cohesion: 0.16
-Nodes (12): _resolve(), safeString(), batchRun(), __dirname, SCREENSHOT_DIR, drawShape(), getProperties(), removeOne() (+4 more)
+Cohesion: 0.13
+Nodes (15): CONDITION_TYPE_MAP, _getQuoteInternal(), _resolve(), requireFinite(), safeString(), mockDeps(), mockEval(), create() (+7 more)
 
 ### Community 123 - "Community 123"
-Cohesion: 0.29
-Nodes (16): Glosario del Trader, Términos básicos, Términos de gestión de riesgo, Drawdown, Kelly Criterion, Equity, Margin, Risk of Ruin (+8 more)
+Cohesion: 0.64
+Nodes (9): Términos básicos, Drawdown, Equity, Margin, Apalancamiento, Spread, Slippage, Lote (+1 more)
 
 ### Community 124 - "Community 124"
 Cohesion: 0.28
@@ -871,8 +860,8 @@ Cohesion: 0.17
 Nodes (13): AUDIO, Canal, CANALES, ConexionTrader, EstadoConexionTrader, EstadoOrbe, NOMBRE_VOZ, VOCES_DISPONIBLES (+5 more)
 
 ### Community 127 - "Community 127"
-Cohesion: 0.24
-Nodes (12): 1. Diseño del Cliente CDP Desacoplado, 3. Interfaces de Resultado y Veracidad (Truth-1), 4. Grupos de Herramientas (Lazy Loading), 5. Límites del Motor Técnico, Arquitectura de Integración TradingView (ARCH-0), QTError { code, message, recoverability , Interfaces Comunes, Debe integrar el hack de MSIX (+4 more)
+Cohesion: 0.20
+Nodes (17): 1. Diseño del Cliente CDP Desacoplado, 3. Interfaces de Resultado y Veracidad (Truth-1), 4. Grupos de Herramientas (Lazy Loading), 5. Límites del Motor Técnico, Arquitectura de Integración TradingView (ARCH-0), verified, QTError { code, message, recoverability , status: 'verified' (+9 more)
 
 ### Community 128 - "Community 128"
 Cohesion: 0.19
@@ -919,8 +908,8 @@ Cohesion: 0.22
 Nodes (15): Integración Motor de Voz Azure GPT — Plan de Implementación, Task 1: `configuracion.ts` — leer y validar env vars (TDD), Task 3: Instalar `livekit-client`, Task 4: `sesion-motor-voz.ts` — núcleo del reemplazo (TDD), Task 5: Reemplazar import en `electron/main/index.ts`, Task 6: Actualizar `.env.example` y `README.md`, Task 7: Smoke test manual `probar-sesion-motor-voz.ts`, Task 8: Arreglar el test de capture roto (TDD-preventivo) (+7 more)
 
 ### Community 139 - "Community 139"
-Cohesion: 0.17
-Nodes (22): Consistency, Risk, data_get_equity, data_get_strategy_results, Edge Quality, data_get_trades, Profitability, full indicator names (+14 more)
+Cohesion: 0.19
+Nodes (17): Consistency, Risk, data_get_equity, data_get_strategy_results, Edge Quality, data_get_trades, Profitability, tmp-repos/tradingview-mcp/agents/performance-analyst.md (+9 more)
 
 ### Community 140 - "Community 140"
 Cohesion: 0.17
@@ -931,8 +920,8 @@ Cohesion: 0.13
 Nodes (22): PyPI Release, Docker Support, get_market_type, STOCK_EXCHANGES, is_stock_exchange, validators.py, pip install tradingview-mcp, tmp-repos/technical-mcp/CHANGELOG.md (+14 more)
 
 ### Community 142 - "Community 142"
-Cohesion: 0.12
-Nodes (16): ARCH-2, Ningún agente debe modificar los archivos asignados a otro, docs/integracion-tradingview/PROPIEDAD-DE-ARCHIVOS.md, 7. Agente Alertas (`ALERT-1, 11. Agente Analista Técnico (Python, `ANALISIS-1`, `ANALISIS-2, 1. Agente Infra CDP (`ARCH-1, 5. Agente Dibujos (`DRAW-1, 12. Agente Workflow (Python, `WORKFLOW-1`, `WORKFLOW-2 (+8 more)
+Cohesion: 0.13
+Nodes (15): ARCH-2, Ningún agente debe modificar los archivos asignados a otro, docs/integracion-tradingview/PROPIEDAD-DE-ARCHIVOS.md, 7. Agente Alertas (`ALERT-1, 11. Agente Analista Técnico (Python, `ANALISIS-1`, `ANALISIS-2, 1. Agente Infra CDP (`ARCH-1, 5. Agente Dibujos (`DRAW-1, 4. Agente Indicadores (`IND-1 (+7 more)
 
 ### Community 143 - "Community 143"
 Cohesion: 0.23
@@ -947,16 +936,16 @@ Cohesion: 0.19
 Nodes (10): AgentSession, Any, _audio(), Por donde sale la respuesta: lo escrito se contesta escribiendo.  Sin esto el, Enciende o apaga la salida de audio sin repetir el estado que ya tiene.      `, El mismo candado que usa el callback por defecto de livekit-agents.      `_cla, El `text_input_cb` de RoomIO: contesta por escrito lo que llego escrito., Volvio la voz: el audio se enciende aunque haya un escrito en vuelo. (+2 more)
 
 ### Community 146 - "Community 146"
-Cohesion: 0.23
-Nodes (13): armarControl(), buscarControlPorTexto(), buscarEnPantalla(), candidatosAX(), clickearEnPantalla(), ControlInternoTv, ControlPantalla, detalleDe() (+5 more)
+Cohesion: 0.21
+Nodes (15): armarControl(), buscarControlPorTexto(), buscarEnPantalla(), candidatosAX(), clickearEnPantalla(), ControlInternoTv, ControlPantalla, detalleDe() (+7 more)
 
 ### Community 147 - "Community 147"
 Cohesion: 0.14
 Nodes (6): CentroControl(), EntradaMemoria, EstadoConexiones, EventoTrader, Pestana, TEMAS_CONOCIMIENTO
 
 ### Community 148 - "Community 148"
-Cohesion: 0.18
-Nodes (12): get_all_sectors(), get_sector_meta(), get_sectors_by_weight(), get_symbols_by_sector(), EGX (Egyptian Exchange) sector classification for stock symbols., Return list of EGX symbols for a given sector., Return list of all available EGX sectors., Return metadata (market cap weight, value, volume) for a sector. (+4 more)
+Cohesion: 0.15
+Nodes (14): get_all_sectors(), get_sector_meta(), get_sectors_by_weight(), get_symbols_by_sector(), EGX (Egyptian Exchange) sector classification for stock symbols., Return list of EGX symbols for a given sector., Return list of all available EGX sectors., Return metadata (market cap weight, value, volume) for a sector. (+6 more)
 
 ### Community 149 - "Community 149"
 Cohesion: 0.13
@@ -967,8 +956,8 @@ Cohesion: 0.29
 Nodes (11): 3. Lógica portable a CDP (Quantum Trader), 4. Problemática Windows/MSIX, 5. Matriz de Integración (Estado en Quantum Trader), Auditoría de tradingview-mcp, c05b8f5755ed8e64ea242de88ddbf46aa24d56a4, Problema Detectado, EACCES, Solución Implementada (Hack (+3 more)
 
 ### Community 151 - "Community 151"
-Cohesion: 0.26
-Nodes (13): 1. OBSERVAR — Capturar estado, 2. ANALIZAR — Tendencia y estructura, 3. CONFIRMAR — Multi-temporalidad, 4. EVALUAR — Indicadores, 5. IDENTIFICAR — Setup, 6. INFORMAR — Resumen, Habilidad: Analizar Gráfico, Inputs (+5 more)
+Cohesion: 0.17
+Nodes (10): CategoriaMemoria, CATEGORIAS_MEMORIA, EntradaMemoriaTrader, OperacionMemoria, validarContenido(), calcularTakeProfitPorRatio(), LADOS_ORDEN, numeroPositivo() (+2 more)
 
 ### Community 152 - "Community 152"
 Cohesion: 0.40
@@ -1007,8 +996,8 @@ Cohesion: 0.22
 Nodes (12): _coinlist_index(), exchanges_listing_symbol(), EXCHANGE (upper) -> frozenset of its listed symbols, from local files.      Bu, Exchanges (per the local coinlists) where *symbol* is listed.      Zero networ, exchanges_listing_symbol() — local-coinlist exchange suggestions.  These sugge, test_aggregate_all_list_never_suggested(), test_blank_symbol_returns_empty(), test_case_insensitive() (+4 more)
 
 ### Community 161 - "Community 161"
-Cohesion: 0.07
-Nodes (20): temporales, temporales, EventosTrader, EventoTrader, TipoEventoTrader, TIPOS_EVENTO_TRADER, ClienteMcpTrader, ConfiguracionMcpTrader (+12 more)
+Cohesion: 0.16
+Nodes (6): temporales, EventosTrader, EventoTrader, TipoEventoTrader, TIPOS_EVENTO_TRADER, nombreSeguro()
 
 ### Community 163 - "Community 163"
 Cohesion: 0.19
@@ -1023,8 +1012,8 @@ Cohesion: 0.24
 Nodes (10): compile(), ensurePineEditorOpen(), getConsole(), getErrors(), getSource(), newScript(), openScript(), save() (+2 more)
 
 ### Community 166 - "Community 166"
-Cohesion: 0.14
-Nodes (13): "Analyze my chart" (full report workflow), Architecture, "Change the chart", Context Management Rules, Decision Tree — Which Tool When, "Draw on the chart", "Give me price data", "Manage alerts" (+5 more)
+Cohesion: 0.13
+Nodes (17): full indicator names, visible, max_labels, "Analyze my chart" (full report workflow), Architecture, "Change the chart", Context Management Rules, Decision Tree — Which Tool When (+9 more)
 
 ### Community 167 - "Community 167"
 Cohesion: 0.32
@@ -1035,8 +1024,8 @@ Cohesion: 0.21
 Nodes (11): Match, _hora(), normalizar(), numero_en_palabras(), Convierte el texto del LLM en texto que se puede pronunciar.  El TTS lee liter, Deletrea un entero en español. Cubre de 0 a 999.999., Deja el texto listo para que el TTS lo lea sin equivocarse., normalizar_para_voz() (+3 more)
 
 ### Community 169 - "Community 169"
-Cohesion: 0.19
-Nodes (13): Completely quit Claude Desktop, Restart the application, Wait for initialization, 1. Install UV Package Manager, 2. Configure Your MCP Client, 3. Restart Claude Desktop, Add MCP Server Configuration:, Claude Desktop (+5 more)
+Cohesion: 0.31
+Nodes (9): Completely quit Claude Desktop, Restart the application, Wait for initialization, 1. Install UV Package Manager, 3. Restart Claude Desktop, Option 1: Using Homebrew (macOS - Recommended):, Option 2: Direct Installation:, Step-by-Step Installation (+1 more)
 
 ### Community 170 - "Community 170"
 Cohesion: 0.40
@@ -1051,8 +1040,8 @@ Cohesion: 0.42
 Nodes (13): Maintainability, Performance, Check the logs, Happy Trading! 📈, Security, Test locally, GitHub Issues, Documentation (+5 more)
 
 ### Community 173 - "Community 173"
-Cohesion: 0.26
-Nodes (13): 1. VERIFICAR — ¿Hay setup?, 2. RECORDAR — ¿Qué dice el plan?, 5. REPETIR — Confirmar con el usuario, 6. PREPARAR — Crear la orden, 7. VERIFICAR — Chequeos finales, 8. ESPERAR — Confirmación del usuario, Habilidad: Preparar Operación, Inputs (+5 more)
+Cohesion: 0.23
+Nodes (15): reason !== 'client initiated', SesionLive.conectar, MOTOR_URL, npm install, 'error', webContents.send('orbe:error', 'Falta la URL del motor de voz', tipo:'error', SesionLive.emit('error', mensaje (+7 more)
 
 ### Community 174 - "Community 174"
 Cohesion: 0.22
@@ -1075,8 +1064,8 @@ Cohesion: 0.17
 Nodes (12): nsis, allowToChangeInstallationDirectory, createDesktopShortcut, createStartMenuShortcut, deleteAppDataOnUninstall, include, installerHeaderIcon, installerIcon (+4 more)
 
 ### Community 181 - "Community 181"
-Cohesion: 0.25
-Nodes (14): Task 2: Core Types and Provider Interfaces, Interfaces, TTSRequest, ITTSProvider, VoiceClone, TTSResponse, ILLMProvider, LLMMessage (+6 more)
+Cohesion: 0.18
+Nodes (19): Task 2: Core Types and Provider Interfaces, Interfaces, TTSRequest, Step 2: Correr el test y ver que falla por import, ITTSProvider, VoiceClone, Step 1: Crear el test que falla, TTSResponse (+11 more)
 
 ### Community 182 - "Community 182"
 Cohesion: 0.21
@@ -1087,8 +1076,8 @@ Cohesion: 0.32
 Nodes (12): MarketAnalyzer, UPPER_SNAKE_CASE, PascalCase, Constants, DEFAULT_LIMIT, Classes, get_top_gainers, snake_case.py (+4 more)
 
 ### Community 184 - "Community 184"
-Cohesion: 0.21
-Nodes (12): Return an error message if a capital/cost input is out of range, else None., _validate_numeric_inputs(), Unit tests for backtest numeric-input validation.  These cover the capital/cos, test_absurd_cost_rejected(), test_cost_boundaries_inclusive(), test_negative_capital_rejected(), test_negative_commission_rejected(), test_negative_slippage_rejected() (+4 more)
+Cohesion: 0.35
+Nodes (13): Desarrollo local, Desplegar un cambio, Motor de voz, Ver logs en producción, motor_de_voz, motor-voz-agente, pipeline, journalctl -f (+5 more)
 
 ### Community 185 - "Community 185"
 Cohesion: 0.48
@@ -1103,16 +1092,16 @@ Cohesion: 0.36
 Nodes (8): findLandingTarget(), isTargetVisible(), withShell(), withTarget(), reconnectTo(), closeTab(), newTab(), switchTab()
 
 ### Community 188 - "Community 188"
-Cohesion: 0.21
-Nodes (13): _change_pct(), _fmt_time(), get_extended_hours_price(), get_extended_hours_price_async(), _quote_url(), Extended-hours price service for US stocks.  Why this exists: a paying custome, Fetch latest pre-market, regular-session, and post-market prices (sync)., Async version of :func:`get_extended_hours_price` (uses httpx).      Same retu (+5 more)
+Cohesion: 0.37
+Nodes (13): 1. El puente MT5 se compila aparte y puede quedar viejo, 6. Las herramientas del modelo se declaran en dos lados que pueden desincronizarse, --path, falla, @llm.function_tool, py, switch, recompilá (+5 more)
 
 ### Community 189 - "Community 189"
 Cohesion: 0.25
 Nodes (3): AccionesInactividad, ControlInactividad, Temporizador
 
 ### Community 190 - "Community 190"
-Cohesion: 0.24
-Nodes (13): build_opener_with_proxy(), _cfg(), check_proxy(), get_proxy(), get_proxy_url(), is_proxy_configured(), Proxy Manager Service for tradingview-mcp.  Reads Webshare proxy credentials f, Test proxy connectivity. Returns current exit IP, country, city. (+5 more)
+Cohesion: 0.39
+Nodes (12): La respuesta sale por donde entró el mensaje, lk.chat, None, no es un mute, user_input_transcribed, on_user_turn_completed, una sola vez, session.output.audio_enabled (+4 more)
 
 ### Community 191 - "Community 191"
 Cohesion: 0.27
@@ -1131,8 +1120,8 @@ Cohesion: 0.35
 Nodes (13): La foto del gráfico dura un turno, add_done_callback, nada del framework saca las imágenes después, pegada_en, speech_created, in, cada, queda en el historial (+5 more)
 
 ### Community 196 - "Community 196"
-Cohesion: 0.26
-Nodes (11): Configuracion de infraestructura, Desarrollo y validacion, Estado de la beta, Instalador, Limites de seguridad, Quantum Asistente Trader, Quantum-Asistente-Trader-Setup-<version>.exe, SOLO-MOTOR-DE-VOZ (+3 more)
+Cohesion: 0.31
+Nodes (9): Desarrollo y validacion, Estado de la beta, Instalador, Limites de seguridad, Quantum Asistente Trader, Quantum-Asistente-Trader-Setup-<version>.exe, SOLO-MOTOR-DE-VOZ, HERRAMIENTAS_TRADER=1 (+1 more)
 
 ### Community 197 - "Community 197"
 Cohesion: 0.56
@@ -1147,8 +1136,8 @@ Cohesion: 0.53
 Nodes (10): Add Configuration (Replace YOUR_USERNAME, Install UV Package Manager, Clone the Repository, Restart Claude Desktop and Test!, Get Your Actual Path, Find Your Claude Desktop Config, claude_desktop_config.json, Install Dependencies (+2 more)
 
 ### Community 200 - "Community 200"
-Cohesion: 0.42
-Nodes (10): market_snapshot, Technical Indicators (pure Python, zero deps, Yahoo Finance Integration, Webshare Rotating Proxy Manager, Supports, yahoo_price, Donchian Channel, Backtesting Engine v2 (+2 more)
+Cohesion: 0.73
+Nodes (6): market_snapshot, get_prices_bulk, Supports, yahoo_price, 💰 Yahoo Finance — Real-Time Prices *(New in v0.6.0, Market Data
 
 ### Community 201 - "Community 201"
 Cohesion: 0.67
@@ -1167,12 +1156,12 @@ Cohesion: 0.20
 Nodes (9): description, name, remotes, repository, source, url, $schema, version (+1 more)
 
 ### Community 205 - "Community 205"
-Cohesion: 0.28
-Nodes (5): CONDITION_TYPE_MAP, requireFinite(), mockDeps(), mockEval(), create()
+Cohesion: 0.17
+Nodes (9): AccionNavegacion, DireccionDesplazamiento, ControlInterno, ControlPagina, DetalleElemento, EstadoPagina, esUrlWeb(), NodoAX (+1 more)
 
 ### Community 206 - "Community 206"
-Cohesion: 0.50
-Nodes (8): addStudyFromSearch(), closeDialog(), delay(), openDialog(), searchStudies(), typeQuery(), setInputs(), toggleVisibility()
+Cohesion: 0.61
+Nodes (7): addStudyFromSearch(), closeDialog(), delay(), openDialog(), searchStudies(), typeQuery(), toggleVisibility()
 
 ### Community 207 - "Community 207"
 Cohesion: 0.31
@@ -1191,8 +1180,8 @@ Cohesion: 0.22
 Nodes (8): compilerOptions, composite, lib, noEmit, types, exclude, extends, include
 
 ### Community 211 - "Community 211"
-Cohesion: 0.20
-Nodes (11): Dip-buy in confirmed uptrend.      Entry: SMA(fast_ma) > SMA(slow_ma)  AND  RS, _run_bollinger(), _run_rsi(), _run_rsi_pullback(), calc_bollinger(), calc_rsi(), calc_sma(), Technical Indicators Calculator — pure Python stdlib, zero dependencies.  All (+3 more)
+Cohesion: 0.24
+Nodes (11): list[dict] | dict, MARKETAUX_API_TOKEN, News pipeline, tradingview-ta, Reliability, Structured error envelopes everywhere, requires-python >=3.10,<3.14, Every tool now runs off the event loop (+3 more)
 
 ### Community 212 - "Community 212"
 Cohesion: 0.28
@@ -1203,8 +1192,8 @@ Cohesion: 0.64
 Nodes (9): get_candlestick_patterns, get_bollinger_band_analysis, screen_stocks, scan_by_signal, get_technical_analysis, get_multiple_analysis, get_multi_timeframe_analysis, get_stock_decision (+1 more)
 
 ### Community 214 - "Community 214"
-Cohesion: 0.41
-Nodes (12): Runs on, price, Best for, Limits, Updates & ops, Time to first call, Two ways to run it — the same 37 tools either way, openclaw doctor (+4 more)
+Cohesion: 0.64
+Nodes (9): Runs on, price, Best for, Limits, Updates & ops, Time to first call, Two ways to run it — the same 37 tools either way, Zero setup (+1 more)
 
 ### Community 215 - "Community 215"
 Cohesion: 0.45
@@ -1239,20 +1228,20 @@ Cohesion: 0.79
 Nodes (8): No API key found for provider "google", PROXY, Tools not showing up in OpenClaw, Reasoning is required for this model endpoint, uvx: command not found, auto, Yahoo Finance data fails, Troubleshooting
 
 ### Community 223 - "Community 223"
-Cohesion: 0.27
-Nodes (10): Copyright (c) 2019 Kevin Sheppard. All rights reserved, apps/mt5-bridge/.venv-build/Lib/site-packages/numpy-2.5.2.dist-info/licenses/numpy/fft/pocketfft/LICENSE.md, apps/mt5-bridge/.venv-build/Lib/site-packages/numpy/random/LICENSE.md, apps/mt5-bridge/.venv-build/Lib/site-packages/pip-26.0.1.dist-info/licenses/src/pip/_vendor/idna/LICENSE.md, apps/mt5-bridge/.venv-build/Lib/site-packages/numpy-2.5.2.dist-info/licenses/numpy/random/LICENSE.md, NCSA Open Source License, Documento, Documento (+2 more)
+Cohesion: 0.24
+Nodes (11): Copyright (c) 2019 Kevin Sheppard. All rights reserved, apps/mt5-bridge/.venv-build/Lib/site-packages/numpy-2.5.2.dist-info/licenses/numpy/fft/pocketfft/LICENSE.md, apps/mt5-bridge/.venv-build/Lib/site-packages/numpy/random/LICENSE.md, apps/mt5-bridge/.venv-build/Lib/site-packages/pip-26.0.1.dist-info/licenses/src/pip/_vendor/idna/LICENSE.md, apps/mt5-bridge/.venv-build/Lib/site-packages/pip/_vendor/idna/LICENSE.md, apps/mt5-bridge/.venv-build/Lib/site-packages/numpy-2.5.2.dist-info/licenses/numpy/random/LICENSE.md, NCSA Open Source License, Documento (+3 more)
 
 ### Community 224 - "Community 224"
 Cohesion: 0.32
 Nodes (7): _clean_html(), fetch_news(), fetch_news_summary(), Financial News Service via RSS feeds.  Uses feedparser (already installed as p, Fetch news and return structured dict for MCP tool output., Strip basic HTML tags from text., Fetch financial news from RSS feeds.      Args:         symbol:   Optional ti
 
 ### Community 225 - "Community 225"
-Cohesion: 0.60
-Nodes (11): Max Drawdown, Profit Factor, Max Consecutive Losses, % return, Total Trades, Average Trade, Net Profit, Sharpe Ratio (+3 more)
+Cohesion: 0.42
+Nodes (14): Términos de gestión de riesgo, Max Drawdown, Profit Factor, Max Consecutive Losses, Kelly Criterion, Risk of Ruin, % return, Position Sizing (+6 more)
 
 ### Community 226 - "Community 226"
-Cohesion: 0.42
-Nodes (10): 2. Estrategia de Registro Canónico, grupo, llm.ai.Tool, grupos, esquema, dispatcher.ts, En Electron, requiresVerification (+2 more)
+Cohesion: 0.34
+Nodes (17): 2. Estrategia de Registro Canónico, grupo, nombre, llm.ai.Tool, grupos, esquema, dispatcher.ts, null (+9 more)
 
 ### Community 227 - "Community 227"
 Cohesion: 0.43
@@ -1279,8 +1268,8 @@ Cohesion: 1.00
 Nodes (7): Weekly (1W, Short-term (15m, Signal Strength, Daily (1D, Trend Alignment, Medium-term (1h, Multi-Timeframe Analysis
 
 ### Community 233 - "Community 233"
-Cohesion: 0.36
-Nodes (5): cargarConfiguracion(), ConfiguracionMotor, FaltaClaveProductoError, FaltaMotorUrlError, main()
+Cohesion: 0.29
+Nodes (4): ClienteMcpTrader, ConfiguracionMcpTrader, leerRespuesta(), RespuestaRpc
 
 ### Community 234 - "Community 234"
 Cohesion: 0.57
@@ -1323,8 +1312,8 @@ Cohesion: 0.40
 Nodes (3): Any, Un SpeechHandle de mentira: se termina cuando el test lo decide., _RespuestaFalsa
 
 ### Community 244 - "Community 244"
-Cohesion: 0.64
-Nodes (9): Términos de trading, Break Even (BE, Stop Loss (SL, R:R, Trailing Stop, Setup, Entry, Take Profit (TP (+1 more)
+Cohesion: 0.53
+Nodes (10): Términos de trading, Break Even (BE, Stop Loss (SL, R:R, Trailing Stop, Setup, Entry, Take Profit (TP (+2 more)
 
 ### Community 245 - "Community 245"
 Cohesion: 1.00
@@ -1363,8 +1352,8 @@ Cohesion: 0.33
 Nodes (5): escaped, src, srcPath, t, targets
 
 ### Community 256 - "Community 256"
-Cohesion: 0.28
-Nodes (9): codex mcp list, codex-mcp.json, Codex Plugin, Claude Desktop Config (`claude_desktop_config.json`), Codex Plugin Config, Install via pip, Optional: news & sentiment (free Marketaux key), Or run from source (+1 more)
+Cohesion: 0.32
+Nodes (8): codex mcp list, codex-mcp.json, 2. Configure Your MCP Client, Add MCP Server Configuration:, Claude Desktop, Codex Plugin, Find Claude Desktop Config File:, Codex Plugin Config
 
 ### Community 257 - "Community 257"
 Cohesion: 0.33
@@ -1459,40 +1448,40 @@ Cohesion: 1.00
 Nodes (3): PR Description, Self Review, Before Submitting PR
 
 ### Community 293 - "Community 293"
-Cohesion: 0.31
-Nodes (8): analyze_sentiment(), _fetch_reddit_posts(), _label(), Market Sentiment Service via Reddit JSON API.  Uses Agent-Reach architecture (, Fetch posts from a subreddit search. Returns raw Reddit post data list., Score a text for bullish/bearish sentiment.     Returns float from -1.0 (fully, Analyze Reddit sentiment for a given symbol.      Args:         symbol:   Ass, _score_text()
+Cohesion: 0.36
+Nodes (7): ErrorMt5, ErrorTradingView, ErrorValidacion, TipoErrorHerramienta, ejecutarHerramientas(), ejecutarUna(), navegadorFalso()
 
 ### Community 294 - "Community 294"
 Cohesion: 0.67
 Nodes (3): apps/mt5-bridge/.venv-build/Lib/site-packages/numpy-2.5.2.dist-info/licenses/numpy/random/src/distributions/LICENSE.md, Julia, NumPy
 
+### Community 312 - "Community 312"
+Cohesion: 0.64
+Nodes (9): Zero extra dependencies, No dependencies, Transport, 78 original tools, 3 morning brief tools, Connection, No external network calls, Architecture (+1 more)
+
 ### Community 400 - "Community 400"
-Cohesion: 0.32
-Nodes (8): AsyncClient, get_httpx_proxy(), Return a single proxy URL string for ``httpx.AsyncClient(proxy=...)``.      Re, _afetch_quote(), get_market_snapshot_async(), get_price_async(), Get real-time price (async). Mirrors :func:`get_price` shape exactly.      Use, Async snapshot — fans all 14 symbols out in parallel via one client.
+Cohesion: 0.42
+Nodes (9): screener_strong_trend, fetch_news_summary, screener_oversold, analyze_sentiment, egx_stock_screen, screener_bullish, Available Tools (After Integration), Screener (+1 more)
 
 ### Community 401 - "Community 401"
-Cohesion: 0.25
-Nodes (8): EMA 20/50 cross gated by long-term trend filter.      Entry: EMA(20) crosses A, _run_ema_cross(), _run_macd(), _run_triple_ema(), calc_ema(), calc_macd(), MACD = EMA(fast) - EMA(slow).     Signal = EMA(MACD, signal_period).     Histo, Exponential Moving Average. First (period-1) values are None.
+Cohesion: 0.28
+Nodes (8): _classify_risk(), get_bitcoin_market_pulse(), _http_get_json(), Bitcoin Market Pulse — single-call macro context for crypto questions.  Why th, Map (btc trend, dominance, broader market) -> label + reasoning paragraph., Fetch BTC price + dominance + total market context in one call.      Returns a, bitcoin_market_pulse(), Single-call BTC macro context: price, dominance, total market cap + risk assessm
 
 ### Community 402 - "Community 402"
-Cohesion: 0.36
-Nodes (7): _run_donchian(), calc_donchian(), Donchian Channel.     Returns dict with 'upper' (highest high), 'lower' (lowest, _candle(), Regression test for the Donchian backtest strategy (PR #71).  The bug: `_run_d, test_donchian_breakout_produces_a_trade(), test_donchian_flat_data_yields_no_false_signals()
+Cohesion: 1.00
+Nodes (6): 3. Revisión de Riesgos, Automatización de TradingView, Distribución Comercial, Datos "Non-display", Cambios de Versión de TradingView, APIs Internas No Documentadas
 
 ### Community 403 - "Community 403"
-Cohesion: 1.00
-Nodes (7): Términos de psicología, Paper Hands, Revenge Trading, Tilt, Overtrading, FOMO, Diamond Hands
-
-### Community 404 - "Community 404"
-Cohesion: 1.00
-Nodes (7): 4. EVALUAR — Puntaje de confluencias, Baja, Alta, accion_precio, Media, patrones_grafico, estructura_mercado
+Cohesion: 0.56
+Nodes (9): Glosario del Trader, Términos de psicología, Paper Hands, Revenge Trading, Tilt, Overtrading, FOMO, Diamond Hands (+1 more)
 
 ### Community 405 - "Community 405"
-Cohesion: 0.29
-Nodes (7): ATR-normalized breakout (volatility-aware Donchian alternative).      Upper =, _run_keltner_breakout(), _run_supertrend(), calc_atr(), calc_supertrend(), Average True Range — measures market volatility.     True Range = max(H-L, |H-p, Supertrend indicator.     Returns dict with:       'direction': 1 (bullish) or
+Cohesion: 1.00
+Nodes (6): Editar o versionar, Backtest, Bots automáticos, Optimización automática, Modo grabar sesión, 2. Fuera de alcance (fases futuras, NO implementar acá
 
 ### Community 406 - "Community 406"
-Cohesion: 0.48
-Nodes (6): _all_tools(), Every MCP tool must carry directory-grade annotations.  Both official marketpl, test_every_tool_explicitly_declares_non_destructive(), test_every_tool_has_annotations_with_title(), test_every_tool_is_declared_read_only(), test_titles_are_unique_and_human_readable()
+Cohesion: 0.40
+Nodes (4): focus(), LAYOUT_NAMES, setLayout(), setSymbol()
 
 ### Community 407 - "Community 407"
 Cohesion: 0.53
@@ -1501,10 +1490,6 @@ Nodes (5): Instrucciones para agentes, Lo mínimo antes de empezar, Objetivo del
 ### Community 408 - "Community 408"
 Cohesion: 1.00
 Nodes (6): La regla de las temporalidades múltiples, Diario (D, 1 Hora (1H, Nunca saltarse temporalidades, 15 minutos (15m, 4 Horas (4H
-
-### Community 410 - "Community 410"
-Cohesion: 0.53
-Nodes (5): Every tool must be non-blocking (issue #77).  mcp 1.12.x runs sync tool functi, test_every_tool_is_async_after_offload(), test_offload_preserves_annotations_and_metadata(), test_wrapped_tool_still_returns_the_original_result(), _tools()
 
 ### Community 411 - "Community 411"
 Cohesion: 0.70
@@ -1519,24 +1504,24 @@ Cohesion: 1.00
 Nodes (4): Overall Mood, Interpretation, Market Indicators, Sentiment Analysis
 
 ## Knowledge Gaps
-- **1221 isolated node(s):** `CEO departamental`, `higgsfield`, `Autoridad`, `Plano de control local`, `Ciclo obligatorio` (+1216 more)
+- **1219 isolated node(s):** `CEO departamental`, `higgsfield`, `Autoridad`, `Plano de control local`, `Ciclo obligatorio` (+1214 more)
   These have ≤1 connection - possible missing edges or undocumented components.
 - **33 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `env.example` connect `Trampas documentadas (CLAUDE.md)` to `Community 196`, `Community 68`, `Community 70`, `Community 263`, `Configuración del motor (env vars)`, `Acción del precio y estructura de mercado`, `Dependencia typescript`, `Community 59`, `Clase MemoriaTrader`?**
+- **Why does `env.example` connect `Trampas documentadas (CLAUDE.md)` to `Community 98`, `Gestor de conocimiento y habilidades`, `Community 70`, `Community 263`, `Configuración del motor (env vars)`, `Acción del precio y estructura de mercado`, `Community 211`, `Dependencia typescript`, `Community 184`, `Community 59`, `Clase MemoriaTrader`?**
   _High betweenness centrality (0.031) - this node is a cross-community bridge._
-- **Why does `Files` connect `Configuración del motor (env vars)` to `Trampas documentadas (CLAUDE.md)`, `Community 68`, `Disciplina y plan de trading`, `Gestión de riesgo y reglas de disciplina`, `Acción del precio y estructura de mercado`, `Dependencia typescript`, `Community 181`, `Community 246`, `Community 183`, `Community 91`, `Sesiones de mercado y horarios`?**
+- **Why does `Files` connect `Configuración del motor (env vars)` to `Trampas documentadas (CLAUDE.md)`, `Gestor de conocimiento y habilidades`, `Disciplina y plan de trading`, `Gestión de riesgo y reglas de disciplina`, `Acción del precio y estructura de mercado`, `Community 184`, `Community 181`, `Community 246`, `Community 85`, `Community 88`, `Community 183`, `Community 91`, `Sesiones de mercado y horarios`?**
   _High betweenness centrality (0.028) - this node is a cross-community bridge._
-- **Why does `tradingview_ta` connect `Community 70` to `Trampas documentadas (CLAUDE.md)`, `Community 68`, `Entrypoint del worker de voz`, `Dependencias LiveKit/WS`, `Script de configuración del servidor`, `Community 108`?**
-  _High betweenness centrality (0.022) - this node is a cross-community bridge._
+- **Why does `pyproject.toml` connect `Gestor de conocimiento y habilidades` to `Trampas documentadas (CLAUDE.md)`, `Community 68`, `Community 70`, `Configuración del motor (env vars)`, `Acción del precio y estructura de mercado`, `Community 211`, `Community 184`, `Community 91`?**
+  _High betweenness centrality (0.021) - this node is a cross-community bridge._
 - **Are the 67 inferred relationships involving `Files` (e.g. with `Interfaces` and `env.example`) actually correct?**
   _`Files` has 67 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `CEO departamental`, `higgsfield`, `Autoridad` to the rest of the system?**
-  _1596 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _1594 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `Errores RPC tipados` be split into smaller, more focused modules?**
+  _Cohesion score 0.0560875512995896 - nodes in this community are weakly interconnected._
 - **Should `Respuesta modal (texto vs voz)` be split into smaller, more focused modules?**
   _Cohesion score 0.028985507246376812 - nodes in this community are weakly interconnected._
-- **Should `Gestor de conocimiento y habilidades` be split into smaller, more focused modules?**
-  _Cohesion score 0.08302485457429931 - nodes in this community are weakly interconnected._

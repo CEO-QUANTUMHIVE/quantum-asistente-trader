@@ -920,8 +920,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/index.ts": {
-    "mtime": 1790873867.811209,
-    "ast_hash": "2241dc000be7591b147884d1632b8f39",
+    "mtime": 1790905963.4559085,
+    "ast_hash": "2295d42e3c3ece2e62f89250e3640198",
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/live/configuracion.test.ts": {
@@ -1100,8 +1100,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/ventanas.ts": {
-    "mtime": 1790873901.0978532,
-    "ast_hash": "86f361aa0806e302a3de7203d1208d19",
+    "mtime": 1790875479.705771,
+    "ast_hash": "e41d5bb4de1b5a42da576ad63a76fe9d",
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/windows-uia.ts": {
@@ -1130,8 +1130,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/scripts/ensure-packager.mjs": {
-    "mtime": 1786678736.3930802,
-    "ast_hash": "25d871cb47138ebb228fc34542b1eee6",
+    "mtime": 1790882473.5956006,
+    "ast_hash": "1867df69e188e0e0d5f223490cfd4544",
     "semantic_hash": ""
   },
   "apps/desktop/scripts/probar-sesion-motor-voz.ts": {
@@ -1165,8 +1165,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/src/orbe/Orbe.tsx": {
-    "mtime": 1790873952.6196702,
-    "ast_hash": "cea173c16984ba85d43a7f4e1a7b24c5",
+    "mtime": 1790878170.934106,
+    "ast_hash": "3387f1eed576ec89d99b92c97b46b369",
     "semantic_hash": ""
   },
   "apps/desktop/src/orbe/audio.ts": {
@@ -3162,6 +3162,21 @@
   "docs/plan-ajustes-2026-10-01.md": {
     "mtime": 1790872716.7487988,
     "ast_hash": "260eb363a23bd20c01725b63e137b3e2",
+    "semantic_hash": ""
+  },
+  "muestras-voz/muestra-474b1c2df4fd4462b8024ab4466306a6.mp3": {
+    "mtime": 1790902827.0883632,
+    "ast_hash": "0bd750a1d440147ce2c78e190ddc350e",
+    "semantic_hash": ""
+  },
+  "muestras-voz/muestra-5544ecf43b14452fa0ce23d888823367.mp3": {
+    "mtime": 1790902828.6963053,
+    "ast_hash": "8aee850c8e425066c423a1e3cab8a1da",
+    "semantic_hash": ""
+  },
+  "muestras-voz/muestra-8fb6fd42128d4b82bb1d8dbba6da64f6.mp3": {
+    "mtime": 1790902829.9442096,
+    "ast_hash": "c2a476008b332dd24dc82ed5eb23b66f",
     "semantic_hash": ""
   }
 }
