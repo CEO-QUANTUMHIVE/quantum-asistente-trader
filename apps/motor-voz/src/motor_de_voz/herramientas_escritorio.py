@@ -103,9 +103,11 @@ validos: 1, 2, 3, 4; opcionalmente con sufijo h (horizontal) o v
 (vertical), ej. 2v = dos paneles verticales.
 
 trader_leer_watchlist lee los simbolos visibles en el panel de Watchlist.
-El panel debe estar abierto en la UI. Para listar o borrar alertas
-existentes, usa trader_buscar_en_pantalla y trader_clickear_en_pantalla
-sobre el panel de alertas (la API interna de alertas no esta expuesta).
+trader_listar_alertas y trader_eliminar_alertas usan la lectura estructurada
+de TradingView; no simules clics para administrar alertas. Crear o borrar
+alertas, reemplazar codigo Pine y modificar el Watchlist requieren confirmacion
+expresa. trader_analizar_tecnico calcula sobre OHLCV real y trader_morning_brief
+combina esos datos con la estrategia y la memoria Quantum sin operar.
 
 SUPERHERRAMIENTAS (Bloque 4): combinan varias primitivas en una llamada.
 Usarlas en vez de orquestar manualmente cuando corresponda:
@@ -123,9 +125,9 @@ configurar, mostrar, ocultar o eliminar un indicador, cambiar layout, tabs.
 La regla general de "pedí confirmación antes de borrar" (arriba, para
 compras/pagos/publicaciones) NO aplica a estas herramientas trader_*: acá
 "eliminar un indicador" es tan reversible como "agregarlo" — se puede volver
-a poner en el mismo turno. Reservá pedir confirmación expresa (repitiendo
-símbolo y condición) únicamente para dos casos: crear una alerta, o
-preparar y enviar una orden.
+a poner en el mismo turno. Reservá pedir confirmación expresa para crear o
+borrar alertas, reemplazar codigo Pine, modificar el Watchlist y preparar o
+enviar una orden.
 
 MARCAR ENTRADAS / SEÑALES: cuando el usuario pida "marcar una entrada",
 "marcar un long", "marcar un short", "dibujar posición", "poner el cuadro
@@ -579,6 +581,99 @@ def para(
     async def trader_leer_watchlist() -> str:
         return await _ejecutar(participante, destino, "trader_leer_watchlist", {})
 
+    @llm.function_tool(description="Lee hasta 500 velas OHLCV reales del grafico actual para analisis tecnico.")
+    async def trader_obtener_ohlcv(limite: int = 200) -> str:
+        return await _ejecutar(participante, destino, "trader_obtener_ohlcv", {"limite": limite})
+
+    @llm.function_tool(description="Lee una cotizacion real de TradingView y restaura el simbolo original si se consulto otro.")
+    async def trader_obtener_quote(simbolo: str = "") -> str:
+        return await _ejecutar(participante, destino, "trader_obtener_quote", {"simbolo": simbolo})
+
+    @llm.function_tool(description="Lee los valores numericos reales de los indicadores visibles.")
+    async def trader_valores_indicadores() -> str:
+        return await _ejecutar(participante, destino, "trader_valores_indicadores", {})
+
+    @llm.function_tool(description="Lista las alertas reales de TradingView con sus ids y estado.")
+    async def trader_listar_alertas() -> str:
+        return await _ejecutar(participante, destino, "trader_listar_alertas", {})
+
+    @llm.function_tool(description="Borra alertas y verifica que desaparecieron. Requiere confirmacion expresa.")
+    async def trader_eliminar_alertas(
+        alert_ids: list[str] | None = None,
+        delete_all: bool = False,
+        confirmado: bool = False,
+    ) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_eliminar_alertas",
+            {"alert_ids": alert_ids or [], "delete_all": delete_all, "confirmado": confirmado},
+        )
+
+    @llm.function_tool(description="Lee el codigo fuente real del Editor Pine.")
+    async def trader_pine_leer() -> str:
+        return await _ejecutar(participante, destino, "trader_pine_leer", {})
+
+    @llm.function_tool(description="Reemplaza y relee el codigo Pine. Requiere confirmacion expresa porque sobrescribe el editor.")
+    async def trader_pine_establecer(source: str, confirmado: bool = False) -> str:
+        return await _ejecutar(participante, destino, "trader_pine_establecer", {"source": source, "confirmado": confirmado})
+
+    @llm.function_tool(description="Lee los marcadores reales de error del Editor Pine.")
+    async def trader_pine_errores() -> str:
+        return await _ejecutar(participante, destino, "trader_pine_errores", {})
+
+    @llm.function_tool(description="Compila Pine y relee errores; solo afirmar exito si compiled=true.")
+    async def trader_pine_compilar() -> str:
+        return await _ejecutar(participante, destino, "trader_pine_compilar", {})
+
+    @llm.function_tool(description="Lista paneles, simbolos, temporalidades y panel activo del layout actual.")
+    async def trader_listar_paneles() -> str:
+        return await _ejecutar(participante, destino, "trader_listar_paneles", {})
+
+    @llm.function_tool(description="Enfoca un panel por indice y verifica el panel activo.")
+    async def trader_enfocar_panel(index: int) -> str:
+        return await _ejecutar(participante, destino, "trader_enfocar_panel", {"index": index})
+
+    @llm.function_tool(description="Cambia el simbolo de un panel y relee el simbolo real.")
+    async def trader_simbolo_panel(index: int, simbolo: str) -> str:
+        return await _ejecutar(participante, destino, "trader_simbolo_panel", {"index": index, "simbolo": simbolo})
+
+    @llm.function_tool(description="Agrega simbolos al Watchlist y verifica cuales aparecieron. Requiere confirmacion expresa.")
+    async def trader_watchlist_agregar(simbolos: list[str], confirmado: bool = False) -> str:
+        return await _ejecutar(participante, destino, "trader_watchlist_agregar", {"simbolos": simbolos, "confirmado": confirmado})
+
+    @llm.function_tool(description="Quita simbolos del Watchlist y verifica cuales desaparecieron. Requiere confirmacion expresa.")
+    async def trader_watchlist_quitar(simbolos: list[str], confirmado: bool = False) -> str:
+        return await _ejecutar(participante, destino, "trader_watchlist_quitar", {"simbolos": simbolos, "confirmado": confirmado})
+
+    @llm.function_tool(description="Lee el estado real de Bar Replay sin operar.")
+    async def trader_replay_estado() -> str:
+        return await _ejecutar(participante, destino, "trader_replay_estado", {})
+
+    @llm.function_tool(description="Inicia Bar Replay visual y espera confirmacion de TradingView. No compra ni vende.")
+    async def trader_replay_iniciar(fecha: str = "") -> str:
+        return await _ejecutar(participante, destino, "trader_replay_iniciar", {"fecha": fecha})
+
+    @llm.function_tool(description="Avanza una vela en Bar Replay y verifica el cambio de fecha.")
+    async def trader_replay_avanzar() -> str:
+        return await _ejecutar(participante, destino, "trader_replay_avanzar", {})
+
+    @llm.function_tool(description="Activa o pausa autoplay visual con una demora segura admitida por TradingView.")
+    async def trader_replay_autoplay(demora_ms: int | None = None) -> str:
+        return await _ejecutar(participante, destino, "trader_replay_autoplay", {"demora_ms": demora_ms})
+
+    @llm.function_tool(description="Detiene Bar Replay y verifica el estado posterior.")
+    async def trader_replay_detener() -> str:
+        return await _ejecutar(participante, destino, "trader_replay_detener", {})
+
+    @llm.function_tool(description="Lee las metricas reales del Strategy Tester. Solo lectura.")
+    async def trader_strategy_resultados() -> str:
+        return await _ejecutar(participante, destino, "trader_strategy_resultados", {})
+
+    @llm.function_tool(description="Lee operaciones calculadas por la estrategia del grafico. No ejecuta ordenes.")
+    async def trader_strategy_operaciones(max_trades: int = 20) -> str:
+        return await _ejecutar(participante, destino, "trader_strategy_operaciones", {"max_trades": max_trades})
+
     @llm.function_tool(
         description="Elimina un dibujo (linea, nivel, tendencia) del grafico por su entity_id (el que devolvieron trader_dibujar_nivel o trader_dibujar_tendencia)."
     )
@@ -802,6 +897,27 @@ def para(
                 trader_cerrar_pestana,
                 trader_cambiar_layout,
                 trader_leer_watchlist,
+                trader_obtener_ohlcv,
+                trader_obtener_quote,
+                trader_valores_indicadores,
+                trader_listar_alertas,
+                trader_eliminar_alertas,
+                trader_pine_leer,
+                trader_pine_establecer,
+                trader_pine_errores,
+                trader_pine_compilar,
+                trader_listar_paneles,
+                trader_enfocar_panel,
+                trader_simbolo_panel,
+                trader_watchlist_agregar,
+                trader_watchlist_quitar,
+                trader_replay_estado,
+                trader_replay_iniciar,
+                trader_replay_avanzar,
+                trader_replay_autoplay,
+                trader_replay_detener,
+                trader_strategy_resultados,
+                trader_strategy_operaciones,
                 trader_eliminar_dibujo,
                 trader_eliminar_todos_dibujos,
                 trader_dibujar_long_position,

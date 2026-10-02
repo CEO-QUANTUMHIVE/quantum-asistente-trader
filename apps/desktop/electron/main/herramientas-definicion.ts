@@ -457,6 +457,123 @@ export const HERRAMIENTAS_LIVE = [
         parameters: { type: 'OBJECT', properties: {} },
       },
       {
+        name: 'trader_obtener_ohlcv',
+        description: 'Lee hasta 500 velas OHLCV reales del gráfico actual. Usar como fuente para análisis técnico; nunca inventar precios.',
+        parameters: { type: 'OBJECT', properties: { limite: { type: 'NUMBER', description: 'Cantidad de velas, entre 1 y 500.' } } },
+      },
+      {
+        name: 'trader_obtener_quote',
+        description: 'Lee una cotización real desde TradingView. Si se indica otro símbolo, restaura el gráfico original al terminar.',
+        parameters: { type: 'OBJECT', properties: { simbolo: { type: 'STRING', description: 'Símbolo opcional; vacío usa el gráfico actual.' } } },
+      },
+      {
+        name: 'trader_valores_indicadores',
+        description: 'Lee los valores numéricos reales de los indicadores visibles en el gráfico actual.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_listar_alertas',
+        description: 'Lista las alertas reales de la cuenta conectada a TradingView, con id, símbolo, condición y estado.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_eliminar_alertas',
+        description: 'Borra alertas y comprueba que desaparecieron. Requiere confirmación expresa del usuario.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            alert_ids: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Ids devueltos por trader_listar_alertas.' },
+            delete_all: { type: 'BOOLEAN', description: 'Verdadero para borrar todas las alertas.' },
+            confirmado: { type: 'BOOLEAN', description: 'Verdadero sólo tras confirmación expresa.' },
+          },
+          required: ['confirmado'],
+        },
+      },
+      {
+        name: 'trader_pine_leer',
+        description: 'Abre el Editor Pine y lee el código fuente real actualmente visible.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_pine_establecer',
+        description: 'Reemplaza el código del Editor Pine y lo relee para verificarlo. Requiere confirmación expresa porque sobrescribe el editor.',
+        parameters: {
+          type: 'OBJECT',
+          properties: { source: { type: 'STRING', description: 'Código Pine completo.' }, confirmado: { type: 'BOOLEAN', description: 'Confirmación expresa.' } },
+          required: ['source', 'confirmado'],
+        },
+      },
+      {
+        name: 'trader_pine_errores',
+        description: 'Lee los marcadores reales de error del modelo Monaco del Editor Pine.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_pine_compilar',
+        description: 'Compila o agrega el Pine al gráfico y relee los errores; no afirmar éxito si compiled=false.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_listar_paneles',
+        description: 'Lista los paneles del layout actual, su símbolo, temporalidad y panel activo.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_enfocar_panel',
+        description: 'Enfoca un panel por índice y relee el panel activo para verificarlo.',
+        parameters: { type: 'OBJECT', properties: { index: { type: 'NUMBER', description: 'Índice desde 0.' } }, required: ['index'] },
+      },
+      {
+        name: 'trader_simbolo_panel',
+        description: 'Cambia el símbolo de un panel específico y relee el símbolo real para verificarlo.',
+        parameters: { type: 'OBJECT', properties: { index: { type: 'NUMBER' }, simbolo: { type: 'STRING' } }, required: ['index', 'simbolo'] },
+      },
+      {
+        name: 'trader_watchlist_agregar',
+        description: 'Agrega hasta 30 símbolos al Watchlist y comprueba cuáles aparecieron. Requiere confirmación expresa.',
+        parameters: { type: 'OBJECT', properties: { simbolos: { type: 'ARRAY', items: { type: 'STRING' } }, confirmado: { type: 'BOOLEAN' } }, required: ['simbolos', 'confirmado'] },
+      },
+      {
+        name: 'trader_watchlist_quitar',
+        description: 'Quita símbolos del Watchlist y comprueba cuáles desaparecieron. Requiere confirmación expresa.',
+        parameters: { type: 'OBJECT', properties: { simbolos: { type: 'ARRAY', items: { type: 'STRING' } }, confirmado: { type: 'BOOLEAN' } }, required: ['simbolos', 'confirmado'] },
+      },
+      {
+        name: 'trader_replay_estado',
+        description: 'Lee el estado real de Bar Replay sin ejecutar operaciones.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_replay_iniciar',
+        description: 'Inicia Bar Replay visual y espera que TradingView confirme una fecha activa. No compra ni vende.',
+        parameters: { type: 'OBJECT', properties: { fecha: { type: 'STRING', description: 'Fecha opcional YYYY-MM-DD.' } } },
+      },
+      {
+        name: 'trader_replay_avanzar',
+        description: 'Avanza una vela de Bar Replay y comprueba que cambió la fecha.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_replay_autoplay',
+        description: 'Activa o pausa autoplay visual con una demora segura admitida por TradingView.',
+        parameters: { type: 'OBJECT', properties: { demora_ms: { type: 'NUMBER', description: 'Opcional: 100, 143, 200, 300, 1000, 2000, 3000, 5000 o 10000.' } } },
+      },
+      {
+        name: 'trader_replay_detener',
+        description: 'Detiene Bar Replay y relee el estado para verificarlo.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_strategy_resultados',
+        description: 'Abre Strategy Tester y lee métricas reales del reporte calculado. Es sólo lectura.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_strategy_operaciones',
+        description: 'Lee las operaciones recientes calculadas por la estrategia del gráfico. No ejecuta ninguna orden.',
+        parameters: { type: 'OBJECT', properties: { max_trades: { type: 'NUMBER', description: 'Entre 1 y 100.' } } },
+      },
+      {
         name: 'trader_eliminar_dibujo',
         description:
           'Elimina un dibujo (línea, nivel, tendencia) del gráfico por su entity_id (el que devolvieron trader_dibujar_nivel o trader_dibujar_tendencia). Requiere TradingView Desktop.',

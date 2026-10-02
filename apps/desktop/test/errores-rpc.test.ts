@@ -65,4 +65,18 @@ describe('errores RPC tipados', () => {
     const r = await ejecutarUna('trader_estado_grafico', {}, trader);
     expect(r?.response).toEqual({ output: JSON.stringify({ symbol: 'NASDAQ:AAPL' }) });
   });
+
+  it('rechaza técnicamente una mutación que no trae evidencia observable', async () => {
+    const trader = { eliminarAlertas: async () => ({ success: true }) };
+    const r = await ejecutarUna('trader_eliminar_alertas', { confirmado: true }, trader);
+    expect(r?.response).toMatchObject({
+      error: { tipo: 'ELECTRON_ERROR', tool: 'trader_eliminar_alertas' },
+    });
+  });
+
+  it('acepta una mutación cuando la relectura vino verificada', async () => {
+    const trader = { eliminarAlertas: async () => ({ success: true, verificado: true }) };
+    const r = await ejecutarUna('trader_eliminar_alertas', { confirmado: true }, trader);
+    expect(r?.response).toEqual({ output: JSON.stringify({ success: true, verificado: true }) });
+  });
 });

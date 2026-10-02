@@ -530,6 +530,136 @@ export class ServicioTrader {
     return como(tv.leerWatchlist(), ErrorTradingView);
   }
 
+  async obtenerOhlcv(limite: unknown): Promise<unknown> {
+    const cantidad = Math.trunc(Number(limite ?? 200));
+    if (!Number.isFinite(cantidad) || cantidad < 1 || cantidad > 500) throw new ErrorValidacion('limite debe estar entre 1 y 500.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Leer OHLCV necesita TradingView Desktop conectado.');
+    return como(tv.ohlcvAcotado(cantidad), ErrorTradingView);
+  }
+
+  async obtenerQuote(simbolo: unknown): Promise<unknown> {
+    const texto = String(simbolo ?? '').trim();
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Leer una cotización necesita TradingView Desktop conectado.');
+    return como(tv.quoteReal(texto || undefined), ErrorTradingView);
+  }
+
+  async valoresIndicadores(): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Leer indicadores necesita TradingView Desktop conectado.');
+    return como(tv.valoresEstudiosActuales(), ErrorTradingView);
+  }
+
+  async listarAlertas(): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Listar alertas necesita TradingView Desktop conectado.');
+    return como(tv.listarAlertas(), ErrorTradingView);
+  }
+
+  async eliminarAlertas(args: Record<string, unknown>): Promise<unknown> {
+    if (args['confirmado'] !== true) throw new ErrorValidacion('Borrar alertas requiere confirmación expresa del usuario.');
+    const ids = Array.isArray(args['alert_ids']) ? args['alert_ids'].filter((id) => typeof id === 'string' || typeof id === 'number') : [];
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Borrar alertas necesita TradingView Desktop conectado.');
+    return como(tv.eliminarAlertas({ delete_all: args['delete_all'] === true, alert_ids: ids }), ErrorTradingView);
+  }
+
+  async obtenerFuentePine(): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Leer Pine necesita TradingView Desktop conectado.');
+    return como(tv.obtenerFuentePine(), ErrorTradingView);
+  }
+
+  async establecerFuentePine(args: Record<string, unknown>): Promise<unknown> {
+    if (args['confirmado'] !== true) throw new ErrorValidacion('Reemplazar el código Pine requiere confirmación expresa del usuario.');
+    const source = String(args['source'] ?? '');
+    if (!source.trim()) throw new ErrorValidacion('Falta el código fuente Pine.');
+    if (source.length > 100_000) throw new ErrorValidacion('El código Pine supera el máximo de 100.000 caracteres.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Editar Pine necesita TradingView Desktop conectado.');
+    return como(tv.establecerFuentePine(source), ErrorTradingView);
+  }
+
+  async obtenerErroresPine(): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Leer errores Pine necesita TradingView Desktop conectado.');
+    return como(tv.obtenerErroresPine(), ErrorTradingView);
+  }
+
+  async compilarPine(): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Compilar Pine necesita TradingView Desktop conectado.');
+    return como(tv.compilarPine(), ErrorTradingView);
+  }
+
+  async listarPaneles(): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Listar paneles necesita TradingView Desktop conectado.');
+    return como(tv.listarPaneles(), ErrorTradingView);
+  }
+
+  async enfocarPanel(index: unknown): Promise<unknown> {
+    const indice = Number(index);
+    if (!Number.isInteger(indice) || indice < 0) throw new ErrorValidacion('index debe ser un entero no negativo.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Enfocar un panel necesita TradingView Desktop conectado.');
+    return como(tv.enfocarPanel(indice), ErrorTradingView);
+  }
+
+  async establecerSimboloPanel(args: Record<string, unknown>): Promise<unknown> {
+    const indice = Number(args['index']);
+    const simbolo = simboloTradingView(String(args['simbolo'] ?? ''));
+    if (!Number.isInteger(indice) || indice < 0) throw new ErrorValidacion('index debe ser un entero no negativo.');
+    if (!simbolo) throw new ErrorValidacion('Falta simbolo.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Cambiar un panel necesita TradingView Desktop conectado.');
+    return como(tv.establecerSimboloPanel(indice, simbolo), ErrorTradingView);
+  }
+
+  async agregarWatchlist(args: Record<string, unknown>): Promise<unknown> {
+    if (args['confirmado'] !== true) throw new ErrorValidacion('Modificar el Watchlist requiere confirmación expresa del usuario.');
+    const symbols = Array.isArray(args['simbolos']) ? args['simbolos'].map(String).map(simboloTradingView).filter(Boolean).slice(0, 30) : [];
+    if (!symbols.length) throw new ErrorValidacion('Falta al menos un símbolo.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Modificar el Watchlist necesita TradingView Desktop conectado.');
+    return como(symbols.length === 1 ? tv.agregarWatchlist(symbols[0]!) : tv.agregarWatchlistLote(symbols), ErrorTradingView);
+  }
+
+  async quitarWatchlist(args: Record<string, unknown>): Promise<unknown> {
+    if (args['confirmado'] !== true) throw new ErrorValidacion('Modificar el Watchlist requiere confirmación expresa del usuario.');
+    const symbols = Array.isArray(args['simbolos']) ? args['simbolos'].map(String).map(simboloTradingView).filter(Boolean).slice(0, 30) : [];
+    if (!symbols.length) throw new ErrorValidacion('Falta al menos un símbolo.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Modificar el Watchlist necesita TradingView Desktop conectado.');
+    return como(tv.quitarWatchlist(symbols), ErrorTradingView);
+  }
+
+  async gestionarReplay(accion: string, args: Record<string, unknown>): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Replay necesita TradingView Desktop conectado.');
+    if (accion === 'estado') return como(tv.estadoReplay(), ErrorTradingView);
+    if (accion === 'iniciar') return como(tv.iniciarReplay(String(args['fecha'] ?? '').trim() || undefined), ErrorTradingView);
+    if (accion === 'avanzar') return como(tv.avanzarReplay(), ErrorTradingView);
+    if (accion === 'autoplay') return como(tv.alternarAutoplayReplay(args['demora_ms'] === undefined ? undefined : Number(args['demora_ms'])), ErrorTradingView);
+    if (accion === 'detener') return como(tv.detenerReplay(), ErrorTradingView);
+    throw new ErrorValidacion(`Acción Replay desconocida: ${accion}.`);
+  }
+
+  async resultadosEstrategia(): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Strategy Tester necesita TradingView Desktop conectado.');
+    return como(tv.resultadosEstrategia(), ErrorTradingView);
+  }
+
+  async operacionesEstrategia(maxTrades: unknown): Promise<unknown> {
+    const limite = Math.trunc(Number(maxTrades ?? 20));
+    if (!Number.isFinite(limite) || limite < 1 || limite > 100) throw new ErrorValidacion('max_trades debe estar entre 1 y 100.');
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) throw new ErrorTradingView('Strategy Tester necesita TradingView Desktop conectado.');
+    return como(tv.operacionesEstrategia(limite), ErrorTradingView);
+  }
+
   /** Elimina un dibujo por entity_id. Sólo TradingView Desktop. */
   async eliminarDibujo(entityId: unknown): Promise<unknown> {
     const id = String(entityId ?? '').trim();

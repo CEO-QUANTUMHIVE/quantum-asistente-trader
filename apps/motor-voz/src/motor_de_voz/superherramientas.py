@@ -13,8 +13,26 @@ from livekit import rtc
 from livekit.agents import llm
 
 from motor_de_voz.conocimiento import gestor as gestor_conocimiento
+from motor_de_voz.analisis_tecnico import analizar_ohlcv
 
 logger = logging.getLogger("motor-de-voz.superherramientas")
+
+
+def _analizar_respuesta_ohlcv(respuesta: dict) -> dict:
+    """Valida el contrato de Electron antes de calcular; jamás rellena velas faltantes."""
+    if respuesta.get("success") is not True:
+        return {
+            "success": False,
+            "error": respuesta.get("error", "TradingView no devolvió OHLCV verificable."),
+            "source": respuesta.get("source", "desktop_rpc"),
+        }
+    velas = respuesta.get("bars")
+    if not isinstance(velas, list) or not velas:
+        return {"success": False, "error": "La respuesta OHLCV no contiene velas.", "source": "desktop_rpc"}
+    try:
+        return analizar_ohlcv(velas)
+    except (TypeError, ValueError) as error:
+        return {"success": False, "error": str(error), "source": "ohlcv_local"}
 
 
 async def _rpc(
@@ -70,6 +88,69 @@ def registrar(
                 "Seguí el procedimiento de analizar_grafico. Usá el estado real del gráfico "
                 "y el conocimiento para fundamentar tu análisis. Nunca inventes datos."
             ),
+        }
+        return json.dumps(resultado, ensure_ascii=False)
+
+    @llm.function_tool(
+        description="Calcula indicadores y patrones sobre OHLCV real de TradingView, localmente y sin Pandas. No genera señales ni ejecuta órdenes."
+    )
+    async def trader_analizar_tecnico(limite: int = 200) -> str:
+        ohlcv = await _rpc(participante, destino, "trader_obtener_ohlcv", {"limite": limite})
+        return json.dumps(_analizar_respuesta_ohlcv(ohlcv), ensure_ascii=False)
+
+    @llm.function_tool(
+        description="Morning Brief verificable: combina memoria y estrategia del usuario con análisis técnico local del gráfico y hasta cinco símbolos del Watchlist, y restaura el símbolo original. No opera."
+    )
+    async def trader_morning_brief(max_simbolos: int = 5, velas: int = 200) -> str:
+        cantidad = min(max(int(max_simbolos), 1), 5)
+        limite = min(max(int(velas), 30), 500)
+        estado_original = await _rpc(participante, destino, "trader_estado_grafico")
+        simbolo_original = str(estado_original.get("symbol") or estado_original.get("simbolo") or "")
+        memoria = await _rpc(
+            participante,
+            destino,
+            "trader_consultar_memoria",
+            {"consulta": "reglas estrategia preferencias lecciones recientes", "limite": 20},
+        )
+        nombres = gestor_conocimiento.listar_estrategias()
+        nombre_estrategia = nombres[0] if nombres else "ejemplo"
+        estrategia = gestor_conocimiento.cargar_estrategia(nombre_estrategia)
+        watchlist = await _rpc(participante, destino, "trader_leer_watchlist")
+        filas = watchlist.get("symbols") if isinstance(watchlist.get("symbols"), list) else []
+        simbolos: list[str] = []
+        for fila in filas:
+            candidato = fila.get("symbol") if isinstance(fila, dict) else fila
+            if candidato and str(candidato) not in simbolos:
+                simbolos.append(str(candidato))
+            if len(simbolos) >= cantidad:
+                break
+        if not simbolos and simbolo_original:
+            simbolos = [simbolo_original]
+
+        analisis: list[dict] = []
+        try:
+            for simbolo in simbolos:
+                if simbolo_original and simbolo != simbolo_original:
+                    cambio = await _rpc(participante, destino, "trader_cambiar_simbolo", {"simbolo": simbolo})
+                    if cambio.get("success") is False:
+                        analisis.append({"symbol": simbolo, "success": False, "error": cambio.get("error", "No se pudo cambiar el gráfico")})
+                        continue
+                ohlcv = await _rpc(participante, destino, "trader_obtener_ohlcv", {"limite": limite})
+                analisis.append({"symbol": simbolo, **_analizar_respuesta_ohlcv(ohlcv)})
+        finally:
+            if simbolo_original:
+                await _rpc(participante, destino, "trader_cambiar_simbolo", {"simbolo": simbolo_original})
+
+        resultado = {
+            "tipo": "morning_brief",
+            "success": any(item.get("success") is True for item in analisis),
+            "estado_original": estado_original,
+            "simbolo_restaurado": simbolo_original or None,
+            "estrategia": estrategia,
+            "memoria_usuario": memoria,
+            "analisis": analisis,
+            "source": "tradingview_ohlcv_plus_quantum_memory",
+            "disclaimer": "Resumen descriptivo; no es una señal ni una orden.",
         }
         return json.dumps(resultado, ensure_ascii=False)
 
@@ -191,6 +272,8 @@ def registrar(
 
     return [
         trader_analizar_grafico,
+        trader_analizar_tecnico,
+        trader_morning_brief,
         trader_escanear_watchlist,
         trader_preparar_workspace,
         trader_preparar_operacion_completa,

@@ -19,6 +19,7 @@ import { mensajeDeError, tipoDeError } from './errores-rpc.js';
 import type { NavegadorQuantum } from './navegador.js';
 import type { InspectorWindows } from './windows-uia.js';
 import type { ServicioTrader } from './trader/servicio.js';
+import { MANIFIESTO_HERRAMIENTAS } from './trader/registro/manifiesto.js';
 
 export interface ServiciosHerramientas {
   inspectorWindows?: InspectorWindows;
@@ -332,6 +333,96 @@ async function ejecutarUna(
         output = JSON.stringify(await servicios.trader.recordar(args));
         break;
       }
+      case 'trader_obtener_ohlcv': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.obtenerOhlcv(args['limite']));
+        break;
+      }
+      case 'trader_obtener_quote': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.obtenerQuote(args['simbolo']));
+        break;
+      }
+      case 'trader_valores_indicadores': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.valoresIndicadores());
+        break;
+      }
+      case 'trader_listar_alertas': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.listarAlertas());
+        break;
+      }
+      case 'trader_eliminar_alertas': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.eliminarAlertas(args));
+        break;
+      }
+      case 'trader_pine_leer': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.obtenerFuentePine());
+        break;
+      }
+      case 'trader_pine_establecer': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.establecerFuentePine(args));
+        break;
+      }
+      case 'trader_pine_errores': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.obtenerErroresPine());
+        break;
+      }
+      case 'trader_pine_compilar': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.compilarPine());
+        break;
+      }
+      case 'trader_listar_paneles': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.listarPaneles());
+        break;
+      }
+      case 'trader_enfocar_panel': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.enfocarPanel(args['index']));
+        break;
+      }
+      case 'trader_simbolo_panel': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.establecerSimboloPanel(args));
+        break;
+      }
+      case 'trader_watchlist_agregar': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.agregarWatchlist(args));
+        break;
+      }
+      case 'trader_watchlist_quitar': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.quitarWatchlist(args));
+        break;
+      }
+      case 'trader_replay_estado':
+      case 'trader_replay_iniciar':
+      case 'trader_replay_avanzar':
+      case 'trader_replay_autoplay':
+      case 'trader_replay_detener': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        const accion = llamada.name.replace('trader_replay_', '');
+        output = JSON.stringify(await servicios.trader.gestionarReplay(accion, args));
+        break;
+      }
+      case 'trader_strategy_resultados': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.resultadosEstrategia());
+        break;
+      }
+      case 'trader_strategy_operaciones': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.operacionesEstrategia(args['max_trades']));
+        break;
+      }
       case 'trader_guardar_estrategia': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(await servicios.trader.guardarEstrategia(args));
@@ -351,6 +442,19 @@ async function ejecutarUna(
       }
       default:
         throw new Error(`herramienta desconocida: ${llamada.name}`);
+    }
+
+    const manifiesto = MANIFIESTO_HERRAMIENTAS.find((herramienta) => herramienta.name === llamada.name);
+    if (manifiesto?.needsVerification) {
+      let dato: Record<string, unknown> | null = null;
+      try {
+        const parseado = JSON.parse(output) as unknown;
+        if (parseado && typeof parseado === 'object') dato = parseado as Record<string, unknown>;
+      } catch {
+        // Una acción verificable debe devolver JSON estructurado; texto libre no alcanza como evidencia.
+      }
+      const confirmado = dato?.['success'] === true && (dato['verified'] === true || dato['verificado'] === true);
+      if (!confirmado) throw new Error(`La herramienta ${llamada.name} no devolvió una verificación observable; no se informará como realizada.`);
     }
 
     return { id: llamada.id, name: llamada.name, response: { output } };

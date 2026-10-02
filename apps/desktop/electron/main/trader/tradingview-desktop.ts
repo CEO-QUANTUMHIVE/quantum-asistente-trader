@@ -5,7 +5,11 @@ import { ohlcvAcotado, quoteReal, valoresEstudiosActuales } from './capacidades/
 import { agregarIndicador, configurarIndicador, eliminarIndicador, alternarIndicador } from './capacidades/indicadores.js';
 import { leerLineasPine, leerEtiquetasPine, leerTablasPine, leerBoxesPine } from './capacidades/pine-graficos.js';
 import { dibujarNivel, dibujarTendencia, dibujarFibonacci, dibujarRectangulo, dibujarLongPosition, dibujarShortPosition, eliminarDibujo, eliminarTodosLosDibujos, dibujarLineaVertical, dibujarTexto, listarDibujos, obtenerPropiedadesDibujo } from './capacidades/dibujos.js';
-import { crearAlerta } from './capacidades/alertas.js';
+import { crearAlerta, eliminarAlertas, listarAlertas, type EliminarAlertasOpciones } from './capacidades/alertas.js';
+import { compilarPine, establecerFuentePine, obtenerErroresPine, obtenerFuentePine } from './capacidades/pine.js';
+import { alternarAutoplayReplay, avanzarReplay, detenerReplay, estadoReplay, iniciarReplay } from './capacidades/replay.js';
+import { operacionesEstrategia, resultadosEstrategia } from './capacidades/strategy-tester.js';
+import { paneFocus, paneList, paneSetLayout, paneSetSymbol, watchlistAdd, watchlistAddBulk, watchlistGet, watchlistRemove } from './capacidades/workspace.js';
 import { leerWatchlist } from './capacidades/watchlist.js';
 import { listarPestanas, cambiarPestana, nuevaPestana, cerrarPestana } from './capacidades/pestanas.js';
 import { buscarEnPantalla, clickearEnPantalla } from './capacidades/interfaz.js';
@@ -97,6 +101,35 @@ export class TradingViewDesktop {
 
   // Alertas
   crearAlerta(condicion: string, precio: number, mensaje: string) { return crearAlerta((e: string, a?: boolean) => this.evaluar(e, a), condicion, precio, mensaje); }
+  listarAlertas() { return listarAlertas((e: string, a?: boolean) => this.evaluar(e, a)); }
+  eliminarAlertas(opciones: EliminarAlertasOpciones) { return eliminarAlertas((e: string, a?: boolean) => this.evaluar(e, a), opciones); }
+
+  // Editor Pine
+  obtenerFuentePine() { return obtenerFuentePine((e: string, a?: boolean) => this.evaluar(e, a)); }
+  establecerFuentePine(source: string) { return establecerFuentePine((e: string, a?: boolean) => this.evaluar(e, a), source); }
+  obtenerErroresPine() { return obtenerErroresPine((e: string, a?: boolean) => this.evaluar(e, a)); }
+  compilarPine() { return compilarPine((e: string, a?: boolean) => this.evaluar(e, a), (metodo, parametros) => this.enviar(metodo, parametros)); }
+
+  // Workspace multipanel y Watchlist verificada
+  listarPaneles() { return paneList((e: string, a?: boolean) => this.evaluar(e, a)); }
+  establecerLayoutPaneles(layout: string) { return paneSetLayout((e: string, a?: boolean) => this.evaluar(e, a), layout); }
+  enfocarPanel(index: number) { return paneFocus((e: string, a?: boolean) => this.evaluar(e, a), index); }
+  establecerSimboloPanel(index: number, symbol: string) { return paneSetSymbol((e: string, a?: boolean) => this.evaluar(e, a), index, symbol); }
+  obtenerWatchlist() { return watchlistGet((e: string, a?: boolean) => this.evaluar(e, a)); }
+  agregarWatchlist(symbol: string) { return watchlistAdd((e: string, a?: boolean) => this.evaluar(e, a), this.cdpGrafico, symbol); }
+  agregarWatchlistLote(symbols: string[]) { return watchlistAddBulk((e: string, a?: boolean) => this.evaluar(e, a), this.cdpGrafico, symbols); }
+  quitarWatchlist(symbols: string[]) { return watchlistRemove((e: string, a?: boolean) => this.evaluar(e, a), symbols); }
+
+  // Replay visual: deliberadamente no expone buy/sell/close.
+  estadoReplay() { return estadoReplay((e: string, a?: boolean) => this.evaluar(e, a)); }
+  iniciarReplay(fecha?: string) { return iniciarReplay((e: string, a?: boolean) => this.evaluar(e, a), fecha); }
+  avanzarReplay() { return avanzarReplay((e: string, a?: boolean) => this.evaluar(e, a)); }
+  alternarAutoplayReplay(demoraMs?: number) { return alternarAutoplayReplay((e: string, a?: boolean) => this.evaluar(e, a), demoraMs); }
+  detenerReplay() { return detenerReplay((e: string, a?: boolean) => this.evaluar(e, a)); }
+
+  // Strategy Tester de solo lectura.
+  resultadosEstrategia() { return resultadosEstrategia((e: string, a?: boolean) => this.evaluar(e, a)); }
+  operacionesEstrategia(maxTrades?: number) { return operacionesEstrategia((e: string, a?: boolean) => this.evaluar(e, a), maxTrades); }
 
   // Watchlist
   leerWatchlist() { return leerWatchlist(this.cdpGrafico); }
