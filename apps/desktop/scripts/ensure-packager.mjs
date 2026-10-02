@@ -23,7 +23,7 @@ const resultado = spawnSync(
     '--no-save',
     'electron-builder@26.15.3',
   ],
-  { cwd: raiz, stdio: 'inherit' },
+  { cwd: raiz, stdio: 'inherit', shell: process.platform === 'win32' },
 );
 
 if (resultado.error) throw resultado.error;
