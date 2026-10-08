@@ -10,7 +10,14 @@ from pathlib import Path
 import pytest
 from livekit.rtc import RpcError
 
-from motor_de_voz.herramientas_escritorio import INSTRUCCIONES_TRADER, _ejecutar
+from motor_de_voz.herramientas_escritorio import (
+    INSTRUCCIONES_TRADER,
+    IndicadorEstrategiaModel,
+    ParEntradaModel,
+    ParParametroModel,
+    _ejecutar,
+    para,
+)
 
 
 class _ParticipanteFalso:
@@ -93,3 +100,54 @@ def test_prompts_exigen_verificacion_para_narrar_mutaciones() -> None:
         assert "success=true" in normalizado
         assert "verificado=true" in normalizado
         assert "Un success sin verificacion no alcanza" in normalizado
+
+
+# Groq no admite mapas libres (additionalProperties:false es obligatorio en
+# todo objeto), asi que esas dos herramientas reciben LISTA DE PARES y el
+# cuerpo rearma el objeto antes de mandarlo a Electron. Si el rearme se pierde,
+# Electron recibe un array y tira "Falta al menos un parametro a ajustar" --
+# el esquema pasaria la validacion igual, asi que sin este test nadie lo nota.
+async def test_inputs_del_indicador_llegan_a_electron_como_objeto() -> None:
+    participante = _ParticipanteFalso(respuesta="ok")
+    herramientas = {t.info.name: t for t in para(participante, "destino", trader=True)}
+
+    # Los argumentos llegan como los modelos que livekit valida en el flujo
+    # del LLM (validated_arguments), no como dicts crudos.
+    await herramientas["trader_configurar_indicador"](
+        "in_1", [ParEntradaModel(clave="in_1", valor=14)]
+    )
+
+    payload = participante.llamadas[-1]["args"]
+    assert payload["entityId"] == "in_1"
+    assert payload["inputs"] == {"in_1": 14.0}
+    assert not isinstance(payload["inputs"], list)
+
+
+async def test_inputs_tambien_se_sobrelleva_si_llegan_como_dict() -> None:
+    """Si alguna via trae dicts crudos en vez de modelos, la herramienta no
+    puede caerse en medio de una conversacion: los acomoda igual."""
+    participante = _ParticipanteFalso(respuesta="ok")
+    herramientas = {t.info.name: t for t in para(participante, "destino", trader=True)}
+
+    await herramientas["trader_configurar_indicador"]("in_1", [{"clave": "in_1", "valor": 14}])
+
+    assert participante.llamadas[-1]["args"]["inputs"] == {"in_1": 14}
+
+
+async def test_parametros_de_indicador_llegan_a_electron_como_objeto() -> None:
+    participante = _ParticipanteFalso(respuesta="ok")
+    herramientas = {t.info.name: t for t in para(participante, "destino", trader=True)}
+
+    await herramientas["trader_guardar_estrategia"](
+        "mi estrategia",
+        [
+            IndicadorEstrategiaModel(
+                nombre="RSI", parametros=[ParParametroModel(clave="periodo", valor=14)]
+            )
+        ],
+    )
+
+    payload = participante.llamadas[-1]["args"]
+    assert payload["indicadores"] == [{"nombre": "RSI", "parametros": {"periodo": 14.0}}]
+    assert payload["entrada"] == {"descripcion": "", "condiciones": []}
+    assert payload["salida"] == {"stop": None, "objetivo": None}
