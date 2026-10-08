@@ -30,6 +30,8 @@ describe('herramientas del escritorio', () => {
       'trader_verificar_cambio',
       'trader_estado_mt5',
       'trader_mt5',
+      'trader_bitacora',
+      'trader_bitacora_anotar',
       'trader_cambiar_simbolo',
       'trader_cambiar_temporalidad',
       'trader_multi_temporalidad',

@@ -30,6 +30,7 @@ import { crearOrbe, crearCentroControl, expandirOrbe, moverOrbeA } from './venta
 import { InspectorWindows } from './windows-uia.js';
 import { MemoriaTrader } from './trader/memoria.js';
 import { EventosTrader } from './trader/eventos.js';
+import { BitacoraTrader } from './trader/bitacora.js';
 import { ClienteMcpTrader } from './trader/mcp.js';
 import { ClaveMt5 } from './trader/clave-mt5.js';
 import { Mt5Mcp } from './trader/mt5-mcp.js';
@@ -612,7 +613,20 @@ app.whenReady().then(() => {
   // usuario de Windows, y si el SO no sabe cifrar no se guarda nada.
   claveMt5 = new ClaveMt5(join(app.getPath('userData'), 'clave-mcp-mt5.bin'), safeStorage);
   mt5Mcp = new Mt5Mcp(claveMt5);
-  servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader, mt5Mcp);
+  // La bitácora no guarda un espejo del historial: lo lee del terminal cada vez
+  // que la consultan, así el calendario nunca puede divergir de MT5. Sólo
+  // persiste lo que MT5 no sabe (emoción, setup, notas del día).
+  const bitacoraTrader = new BitacoraTrader(
+    join(app.getPath('userData'), 'bitacora-trader'),
+    usuario,
+    (desde, hasta) =>
+      mt5Mcp!.llamar('get_trading_history_positions', {
+        datetime_from: desde,
+        datetime_to: hasta,
+        limit: 5000,
+      }),
+  );
+  servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader, mt5Mcp, bitacoraTrader);
   conexionesTrader = new ConexionesTrader({ navegador, mt5Local, mt5Mcp });
 
   registrarIpc();

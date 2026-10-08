@@ -191,6 +191,16 @@ async function ejecutarUna(
         output = String(await servicios.trader.clickearEnPantalla(args));
         break;
       }
+      case 'trader_bitacora': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.bitacoraLeer(args));
+        break;
+      }
+      case 'trader_bitacora_anotar': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.bitacoraAnotar(args));
+        break;
+      }
       case 'trader_cambiar_simbolo': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(

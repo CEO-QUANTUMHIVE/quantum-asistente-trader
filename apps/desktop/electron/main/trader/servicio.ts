@@ -8,6 +8,7 @@ import type { Mt5Mcp } from './mt5-mcp.js';
 import type { NavegadorQuantum } from '../navegador.js';
 import { como, ErrorMt5, ErrorTradingView, ErrorValidacion } from '../errores-rpc.js';
 import type { EventosTrader } from './eventos.js';
+import type { BitacoraTrader } from './bitacora.js';
 
 export type ModoTrading = 'paper' | 'real';
 export const LADOS_ORDEN = ['compra', 'venta'] as const;
@@ -53,6 +54,13 @@ function calcularTakeProfitPorRatio(
   return lado === 'long' ? entrada + distanciaStop * ratio : entrada - distanciaStop * ratio;
 }
 
+/** `2026-10-08` según el calendario local de la máquina. */
+function fechaIso(d: Date): string {
+  const mes = String(d.getMonth() + 1).padStart(2, '0');
+  const dia = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mes}-${dia}`;
+}
+
 function simboloTradingView(valor: string): string {
   const normalizado = valor.trim().toUpperCase().replace(/\s+/g, '');
   const alias: Record<string, string> = {
@@ -77,6 +85,8 @@ export class ServicioTrader {
     private readonly eventos?: EventosTrader,
     /** Cliente del servidor MCP que levanta MetaTrader 5 en 127.0.0.1:22346. */
     private readonly mt5Mcp?: Mt5Mcp,
+    /** Bitácora: los números salen del historial de MT5, las anotaciones de acá. */
+    private readonly bitacora?: BitacoraTrader,
   ) {}
 
   /** Nunca frena ni hace fallar la accion real que lo dispara. */
@@ -806,6 +816,74 @@ export class ServicioTrader {
       );
     }
     return como(this.mt5Mcp.llamar(herramienta, (argumentos ?? {}) as Record<string, unknown>), ErrorMt5);
+  }
+
+  private exigirBitacora(): BitacoraTrader {
+    if (!this.bitacora) throw new ErrorMt5('La bitácora no está disponible en esta sesión.');
+    return this.bitacora;
+  }
+
+  /**
+   * Lee la bitácora: `resumen` para el calendario agregado por día, `dia` para
+   * el detalle de una fecha concreta con sus anotaciones.
+   *
+   * Los números vienen del historial real de MT5 en el momento; si el terminal
+   * no contesta, el error se propaga tal cual (nunca se devuelve "sin
+   * operaciones" como si fuera un día sin trades).
+   */
+  async bitacoraLeer(args: Record<string, unknown>): Promise<unknown> {
+    const bitacora = this.exigirBitacora();
+    const accion = String(args['accion'] ?? 'resumen').trim();
+
+    if (accion === 'dia') {
+      const fecha = String(args['fecha'] ?? '').trim();
+      if (!fecha) throw new ErrorValidacion('Falta la fecha: usá AAAA-MM-DD.');
+      return como(bitacora.detalleDia(fecha), ErrorMt5);
+    }
+    if (accion !== 'resumen') {
+      throw new ErrorValidacion("accion debe ser 'resumen' para el calendario o 'dia' para el detalle.");
+    }
+
+    // `dias` puede llegar como null desde el lado Python: `Number(null)` es 0,
+    // y con eso el rango se caería a 1 día en vez de a los 30 por defecto.
+    const brutoDias = args['dias'];
+    const pedidas =
+      brutoDias === undefined || brutoDias === null || brutoDias === '' ? Number.NaN : Number(brutoDias);
+    const dias = Number.isFinite(pedidas) ? Math.min(365, Math.max(1, Math.trunc(pedidas))) : 30;
+    const hasta = String(args['hasta'] ?? '').trim() || fechaIso(new Date());
+    const desde =
+      String(args['desde'] ?? '').trim() || fechaIso(new Date(Date.now() - (dias - 1) * 86_400_000));
+    return como(bitacora.resumen(desde, hasta), ErrorMt5);
+  }
+
+  /** Guarda el porqué: anota una operación concreta o el día entero. */
+  async bitacoraAnotar(args: Record<string, unknown>): Promise<unknown> {
+    const bitacora = this.exigirBitacora();
+    const nota = String(args['nota'] ?? '');
+    const positionId = String(args['positionId'] ?? '').trim();
+    const fecha = String(args['fecha'] ?? '').trim();
+
+    if (positionId) {
+      const opcion = (clave: 'emocion' | 'setup' | 'estrategia') =>
+        args[clave] !== undefined && String(args[clave]).trim() ? { [clave]: String(args[clave]) } : {};
+      const reglas = Array.isArray(args['reglasVioladas'])
+        ? (args['reglasVioladas'] as unknown[]).map((r) => String(r))
+        : undefined;
+      return como(
+        bitacora.anotarOperacion(positionId, {
+          nota,
+          ...opcion('emocion'),
+          ...opcion('setup'),
+          ...opcion('estrategia'),
+          ...(reglas ? { reglasVioladas: reglas } : {}),
+        }),
+        ErrorMt5,
+      );
+    }
+    if (!fecha) {
+      throw new ErrorValidacion('Falta la operación (positionId) o la fecha del día (AAAA-MM-DD).');
+    }
+    return como(bitacora.anotarDia(fecha, nota), ErrorMt5);
   }
 
   async prepararOrden(args: Record<string, unknown>): Promise<OrdenPreparada & { modo: ModoTrading; vistaPrevia: unknown }> {

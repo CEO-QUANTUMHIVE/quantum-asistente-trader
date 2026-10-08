@@ -272,6 +272,50 @@ export const HERRAMIENTAS_LIVE = [
         },
       },
       {
+        name: 'trader_bitacora',
+        description:
+          'Bitácora de trading: el calendario con los días ganadores y perdedores. Con accion=resumen devuelve el agregado por día (profit, operaciones, ganadoras, perdedoras, racha, mejor y peor día) y con accion=dia el detalle de esa fecha: cada operación cerrada con su profit, su motivo de cierre (Stop loss, Take profit, manual) y sus anotaciones. Los números salen del historial real de MT5 leído al momento, no de una copia guardada. Si MT5 no conecta el error viene marcado: nunca respondas "no hubo operaciones" por tu cuenta, eso sería mentirle al usuario con un sistema caído.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            accion: {
+              type: 'STRING',
+              enum: ['resumen', 'dia'],
+              description: 'resumen para el calendario agregado, dia para el detalle de una fecha.',
+            },
+            fecha: { type: 'STRING', description: 'AAAA-MM-DD; sólo con accion=dia.' },
+            dias: { type: 'NUMBER', description: 'Días hacia atrás que cubre resumen; 30 por defecto.' },
+            desde: { type: 'STRING', description: 'Inicio AAAA-MM-DD; si falta se calcula desde "dias".' },
+            hasta: { type: 'STRING', description: 'Fin AAAA-MM-DD; hoy por defecto.' },
+          },
+          required: [],
+          additionalProperties: false,
+        },
+      },
+      {
+        name: 'trader_bitacora_anotar',
+        description:
+          'Escribe en la bitácora lo que MT5 no sabe: el porqué. Con positionId anota esa operación concreta (nota, emoción, setup, estrategia, reglas violadas); con fecha y sin positionId anota el día entero. El positionId sale del detalle de trader_bitacora (accion=dia). Sólo guarda texto en el equipo: no toca MT5, no envía órdenes y no manda nada a internet.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            nota: { type: 'STRING', description: 'Qué pasó, por qué entraste, qué salió bien o mal.' },
+            positionId: { type: 'STRING', description: 'Id de la operación; si falta, se anota el día completo.' },
+            fecha: { type: 'STRING', description: 'AAAA-MM-DD; sólo cuando no hay positionId.' },
+            emocion: { type: 'STRING', description: 'Cómo te sentiste al operar.' },
+            setup: { type: 'STRING', description: 'Patrón o setup usado.' },
+            estrategia: { type: 'STRING', description: 'Estrategia a la que pertenece.' },
+            reglasVioladas: {
+              type: 'ARRAY',
+              items: { type: 'STRING' },
+              description: 'Reglas de tu plan de trading que se rompieron acá.',
+            },
+          },
+          required: ['nota'],
+          additionalProperties: false,
+        },
+      },
+      {
         name: 'trader_cambiar_simbolo',
         description: 'Cambia el simbolo del grafico conectado en TradingView Desktop o Web.',
         parameters: {

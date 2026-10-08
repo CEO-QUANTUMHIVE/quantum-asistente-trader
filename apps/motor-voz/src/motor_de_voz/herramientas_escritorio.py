@@ -220,6 +220,14 @@ MAPA HONESTO DE MT5 (que hay y que no hay):
 - Si una llamada viene marcada como error, repeti ese error al usuario y no la
   reemplaces por un dato de otro lado sin decirlo. Deci siempre de donde salio
   el precio: MT5 o TradingView.
+- BITACORA (diario de trading): trader_bitacora con accion resumen devuelve el
+  calendario por día (profit, operaciones, ganadoras, perdedoras, racha, mejor y
+  peor día) y con accion dia el detalle de esa fecha, con cada operación cerrada,
+  su profit y su motivo de cierre (Stop loss, Take profit, manual). Los números
+  salen del historial de MT5 leído al momento: si falla, repetí el error y nunca
+  digas que no hubo operaciones. trader_bitacora_anotar guarda lo que MT5 no sabe
+  —por qué entraste, emoción, setup, reglas violadas— con positionId para una
+  operación o con fecha para el día entero.
 - trader_mt5 no hace ordenes, no toca archivos y no manda peticiones por
   internet: eso no existe para vos.
 - trader_preparar_orden valida y devuelve vista previa SIN enviar nada.
@@ -612,6 +620,73 @@ def para(
             destino,
             "trader_mt5",
             {"herramienta": herramienta, "argumentos": _pares_a_objeto(argumentos)},
+        )
+
+    @llm.function_tool(
+        description="Bitácora de trading: el calendario con los días ganadores y perdedores. "
+        "Con accion='resumen' devuelve el agregado por día (profit, operaciones, ganadoras, "
+        "perdedoras, racha, mejor y peor día); con accion='dia' el detalle de esa fecha: cada "
+        "operación cerrada con su profit, su motivo de cierre (Stop loss, Take profit, manual) "
+        "y sus anotaciones. Los números salen del historial real de MT5 leído al momento, no de "
+        "una copia guardada. Si MT5 no conecta el error viene marcado: nunca respondas que no "
+        "hubo operaciones por tu cuenta, eso sería mentirle al usuario con un sistema caído."
+    )
+    async def trader_bitacora(
+        accion: Literal["resumen", "dia"] = "resumen",
+        fecha: str | None = None,
+        dias: int | None = None,
+        desde: str | None = None,
+        hasta: str | None = None,
+    ) -> str:
+        extra: dict = {}
+        if fecha:
+            extra["fecha"] = fecha
+        if dias is not None:
+            extra["dias"] = dias
+        if desde:
+            extra["desde"] = desde
+        if hasta:
+            extra["hasta"] = hasta
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_bitacora",
+            {"accion": accion, **extra},
+        )
+
+    @llm.function_tool(
+        description="Escribe en la bitácora lo que MT5 no sabe: el porqué. Con positionId anota "
+        "esa operación concreta (nota, emoción, setup, estrategia, reglas violadas); con fecha y "
+        "sin positionId anota el día entero. El positionId sale del detalle de trader_bitacora. "
+        "Sólo guarda texto en el equipo: no toca MT5, no envía órdenes ni manda nada a internet."
+    )
+    async def trader_bitacora_anotar(
+        nota: str,
+        positionId: str | None = None,
+        fecha: str | None = None,
+        emocion: str | None = None,
+        setup: str | None = None,
+        estrategia: str | None = None,
+        reglasVioladas: list[str] | None = None,
+    ) -> str:
+        extra: dict = {}
+        if positionId:
+            extra["positionId"] = positionId
+        if fecha:
+            extra["fecha"] = fecha
+        if emocion:
+            extra["emocion"] = emocion
+        if setup:
+            extra["setup"] = setup
+        if estrategia:
+            extra["estrategia"] = estrategia
+        if reglasVioladas:
+            extra["reglasVioladas"] = reglasVioladas
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_bitacora_anotar",
+            {"nota": nota, **extra},
         )
 
     @llm.function_tool(description="Cambia el simbolo visible del grafico conectado.")
@@ -1128,6 +1203,8 @@ def para(
                 trader_verificar_cambio,
                 trader_estado_mt5,
                 trader_mt5,
+                trader_bitacora,
+                trader_bitacora_anotar,
                 trader_cambiar_simbolo,
                 trader_cambiar_temporalidad,
                 trader_multi_temporalidad,

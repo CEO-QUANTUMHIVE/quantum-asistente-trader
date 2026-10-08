@@ -1,0 +1,386 @@
+/**
+ * Bitácora de trading — el diario con los días ganadores y perdedores.
+ *
+ * Diseño aprobado (enfoque 2): **los números viven en MT5, acá se guardan
+ * sólo las anotaciones.** El historial de operaciones cerradas del terminal es
+ * la verdad; la bitácora lo agrupa por día al vuelo y le superpone lo que MT5
+ * no sabe — emoción, setup, por qué entré, reglas violadas — enlazado por
+ * `position_id`.
+ *
+ * Por qué no un espejo local: tendríamos dos fuentes que pueden divergir y
+ * habría que reconciliarlas. El repo ya tiene esa trampa anotada ("el archivo
+ * de una migración aplicada no es el estado de producción"). Sin duplicados no
+ * hay reconciliación.
+ *
+ * Si MT5 no responde, el resultado dice "MT5 no conectado" — nunca "sin
+ * operaciones". Un fallo tapado se ve igual que un sistema sano: es la regla
+ * de oro de este repo.
+ */
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { nombreSeguro } from './memoria.js';
+
+/** Fila cruda tal cual la devuelve `get_trading_history_positions`. */
+export interface FilaHistorialMt5 {
+  position_id?: string;
+  symbol?: string;
+  type?: string;
+  open_time?: string;
+  close_time?: string;
+  open_volume?: number;
+  open_price?: number;
+  close_price?: number;
+  stop_loss?: number;
+  take_profit?: number;
+  profit?: number;
+  open_reason?: string;
+  close_reason?: string;
+  comment?: string;
+}
+
+export interface OperacionBitacora {
+  positionId: string;
+  simbolo: string;
+  lado: 'compra' | 'venta';
+  volumen: number;
+  abiertaEn: string;
+  cerradaEn: string;
+  /** Día del bróker en que cerró, AAAA-MM-DD. Es lo que agrupa el calendario. */
+  fecha: string;
+  precioApertura: number;
+  precioCierre: number;
+  stopLoss?: number;
+  takeProfit?: number;
+  profit: number;
+  motivoApertura?: string;
+  motivoCierre?: string;
+  comentario?: string;
+  /** Sólo existe si alguien la anotó. */
+  anotacion?: AnotacionOperacion;
+}
+
+export interface AnotacionOperacion {
+  nota: string;
+  emocion?: string;
+  setup?: string;
+  estrategia?: string;
+  reglasVioladas: string[];
+  creadaEn: string;
+  editadaEn?: string;
+}
+
+export interface DiaBitacora {
+  fecha: string;
+  profit: number;
+  operaciones: number;
+  ganadoras: number;
+  perdedoras: number;
+  breakeven: number;
+  simbolos: string[];
+  /** Nota libre del día, si hay. */
+  nota?: string;
+}
+
+export interface ResumenBitacora {
+  desde: string;
+  hasta: string;
+  operaciones: number;
+  profit: number;
+  ganadoras: number;
+  perdedoras: number;
+  /** Racha de días consecutivos con profit positivo contando desde el más reciente. */
+  rachaGanadora: number;
+  rachaPerdedora: number;
+  mejorDia: string | null;
+  peorDia: string | null;
+  dias: DiaBitacora[];
+}
+
+export interface ResumenDia extends DiaBitacora {
+  operacionesDetalle: OperacionBitacora[];
+}
+
+interface ArchivoAnotaciones {
+  operaciones: Record<string, AnotacionOperacion>;
+  dias: Record<string, { nota: string; creadaEn: string; editadaEn?: string }>;
+}
+
+const MAXIMO_NOTA = 2_000;
+const MAXIMO_CAMPO = 80;
+const LIMITE_OPERACIONES = 5_000;
+
+function validarNota(valor: unknown, campo: string): string {
+  const limpio = String(valor ?? '').trim();
+  if (!limpio) throw new Error(`La ${campo} no puede quedar vacía.`);
+  if (limpio.length > MAXIMO_NOTA) {
+    throw new Error(`La ${campo} es demasiado larga (máximo ${MAXIMO_NOTA} caracteres).`);
+  }
+  if (/\b(password|contrasena|contraseña|api[_ -]?key|secret|token|clave privada)\b/i.test(limpio)) {
+    throw new Error(`No se guardan contraseñas, tokens ni secretos en la ${campo}.`);
+  }
+  return limpio;
+}
+
+function campoCorto(valor: unknown): string | undefined {
+  const limpio = String(valor ?? '').trim();
+  if (!limpio) return undefined;
+  return limpio.slice(0, MAXIMO_CAMPO);
+}
+
+function numero(valor: unknown): number | undefined {
+  const n = Number(valor);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/** `2026-09-25T16:40:40` → `2026-09-25`. Fecha del bróker, no la local. */
+function diaDe(iso: string | undefined): string {
+  const texto = String(iso ?? '').trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(texto) ? texto.slice(0, 10) : '';
+}
+
+export function normalizarHistorial(bruto: unknown): OperacionBitacora[] {
+  const filas = Array.isArray(bruto)
+    ? (bruto as FilaHistorialMt5[])
+    : Array.isArray((bruto as { positions?: unknown })?.positions)
+      ? ((bruto as { positions: FilaHistorialMt5[] }).positions)
+      : [];
+
+  return filas
+    .map((f): OperacionBitacora | null => {
+      const cerradaEn = String(f.close_time ?? '').trim();
+      const fecha = diaDe(cerradaEn);
+      // Sin cierre no hay día ni profit: no es una operación cerrada y la
+      // bitácora no tiene de qué contarla. La descartamos en vez de inventarle
+      // un resultado.
+      if (!fecha) return null;
+      const positionId = String(f.position_id ?? '').trim();
+      if (!positionId) return null;
+      const lado = String(f.type ?? '').toLowerCase() === 'sell' ? 'venta' : 'compra';
+      const op: OperacionBitacora = {
+        positionId,
+        simbolo: String(f.symbol ?? '').trim(),
+        lado,
+        volumen: numero(f.open_volume) ?? 0,
+        abiertaEn: String(f.open_time ?? ''),
+        cerradaEn,
+        fecha,
+        precioApertura: numero(f.open_price) ?? 0,
+        precioCierre: numero(f.close_price) ?? 0,
+        profit: numero(f.profit) ?? 0,
+      };
+      const sl = numero(f.stop_loss);
+      const tp = numero(f.take_profit);
+      if (sl !== undefined) op.stopLoss = sl;
+      if (tp !== undefined) op.takeProfit = tp;
+      const motivoApertura = campoCorto(f.open_reason);
+      const motivoCierre = campoCorto(f.close_reason);
+      const comentario = campoCorto(f.comment);
+      if (motivoApertura) op.motivoApertura = motivoApertura;
+      if (motivoCierre) op.motivoCierre = motivoCierre;
+      if (comentario) op.comentario = comentario;
+      return op;
+    })
+    .filter((op): op is OperacionBitacora => op !== null)
+    .sort((a, b) => a.cerradaEn.localeCompare(b.cerradaEn))
+    .slice(-LIMITE_OPERACIONES);
+}
+
+function agruparPorDia(operaciones: OperacionBitacora[], desde: string, hasta: string): DiaBitacora[] {
+  const porDia = new Map<string, OperacionBitacora[]>();
+  for (const op of operaciones) {
+    if (op.fecha < desde || op.fecha > hasta) continue;
+    const lista = porDia.get(op.fecha);
+    if (lista) lista.push(op);
+    else porDia.set(op.fecha, [op]);
+  }
+
+  return [...porDia.entries()]
+    .map(([fecha, ops]) => {
+      const profit = ops.reduce((n, o) => n + o.profit, 0);
+      return {
+        fecha,
+        profit: Math.round(profit * 100) / 100,
+        operaciones: ops.length,
+        ganadoras: ops.filter((o) => o.profit > 0).length,
+        perdedoras: ops.filter((o) => o.profit < 0).length,
+        breakeven: ops.filter((o) => o.profit === 0).length,
+        simbolos: [...new Set(ops.map((o) => o.simbolo).filter(Boolean))].sort(),
+      } satisfies DiaBitacora;
+    })
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+
+function rachas(dias: DiaBitacora[]): { ganadora: number; perdedora: number } {
+  let ganadora = 0;
+  let perdedora = 0;
+  for (let i = dias.length - 1; i >= 0; i--) {
+    const profit = dias[i].profit;
+    if (profit > 0) {
+      if (perdedora > 0) break;
+      ganadora++;
+    } else if (profit < 0) {
+      if (ganadora > 0) break;
+      perdedora++;
+    } else {
+      break;
+    }
+  }
+  return { ganadora, perdedora };
+}
+
+export class BitacoraTrader {
+  private readonly archivo: string;
+
+  /**
+   * @param directorio carpeta donde vive el archivo de anotaciones.
+   * @param usuario   dueño de la bitácora (define el nombre del archivo).
+   * @param historial trae las operaciones cerradas de MT5 para el rango.
+   */
+  constructor(
+    directorio: string,
+    usuario: string,
+    private readonly historial: (desde: string, hasta: string) => Promise<unknown>,
+  ) {
+    this.archivo = join(directorio, `${nombreSeguro(usuario)}.json`);
+  }
+
+  private async leerAnotaciones(): Promise<ArchivoAnotaciones> {
+    try {
+      const datos = JSON.parse(await readFile(this.archivo, 'utf8')) as Partial<ArchivoAnotaciones>;
+      return {
+        operaciones: datos.operaciones ?? {},
+        dias: datos.dias ?? {},
+      };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { operaciones: {}, dias: {} };
+      // Un archivo de anotaciones corrupto no tiene por qué tirar abajo la
+      // bitácora: los números vienen de MT5 y siguen siendo legibles.
+      if (error instanceof SyntaxError) return { operaciones: {}, dias: {} };
+      throw error;
+    }
+  }
+
+  private async escribirAnotaciones(datos: ArchivoAnotaciones): Promise<void> {
+    await mkdir(dirname(this.archivo), { recursive: true });
+    const temporal = `${this.archivo}.${process.pid}.tmp`;
+    await writeFile(temporal, JSON.stringify(datos, null, 2), 'utf8');
+    await rename(temporal, this.archivo);
+  }
+
+  private async traer(desde: string, hasta: string): Promise<OperacionBitacora[]> {
+    return normalizarHistorial(await this.historial(`${desde}T00:00:00`, `${hasta}T23:59:59`));
+  }
+
+  /** Resumen agregado por día para el calendario. */
+  async resumen(desde: string, hasta: string): Promise<ResumenBitacora> {
+    const operaciones = await this.traer(desde, hasta);
+    const anotaciones = await this.leerAnotaciones();
+    const dias = agruparPorDia(operaciones, desde, hasta).map((d) => {
+      const nota = anotaciones.dias[d.fecha]?.nota;
+      return nota ? { ...d, nota } : d;
+    });
+
+    const profit = Math.round(dias.reduce((n, d) => n + d.profit, 0) * 100) / 100;
+    const racha = rachas(dias);
+    const conGanancia = dias.filter((d) => d.profit > 0);
+    const conPerdida = dias.filter((d) => d.profit < 0);
+
+    return {
+      desde,
+      hasta,
+      operaciones: operaciones.filter((o) => o.fecha >= desde && o.fecha <= hasta).length,
+      profit,
+      ganadoras: dias.reduce((n, d) => n + d.ganadoras, 0),
+      perdedoras: dias.reduce((n, d) => n + d.perdedoras, 0),
+      rachaGanadora: racha.ganadora,
+      rachaPerdedora: racha.perdedora,
+      mejorDia: conGanancia.length ? conGanancia.reduce((a, b) => (b.profit > a.profit ? b : a)).fecha : null,
+      peorDia: conPerdida.length ? conPerdida.reduce((a, b) => (b.profit < a.profit ? b : a)).fecha : null,
+      dias,
+    };
+  }
+
+  /** Un día concreto con sus operaciones y sus anotaciones ya fusionadas. */
+  async detalleDia(fecha: string): Promise<ResumenDia> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new Error('Fecha inválida: usá AAAA-MM-DD.');
+    const desde = fecha;
+    const hasta = fecha;
+    const [operaciones, anotaciones] = await Promise.all([
+      this.traer(desde, hasta),
+      this.leerAnotaciones(),
+    ]);
+    const delDia = operaciones.filter((o) => o.fecha === fecha);
+    const detalle: OperacionBitacora[] = delDia.map((o) => {
+      const anotacion = anotaciones.operaciones[o.positionId];
+      return anotacion ? { ...o, anotacion } : o;
+    });
+    const profit = Math.round(delDia.reduce((n, o) => n + o.profit, 0) * 100) / 100;
+    const nota = anotaciones.dias[fecha]?.nota;
+
+    return {
+      fecha,
+      profit,
+      operaciones: delDia.length,
+      ganadoras: delDia.filter((o) => o.profit > 0).length,
+      perdedoras: delDia.filter((o) => o.profit < 0).length,
+      breakeven: delDia.filter((o) => o.profit === 0).length,
+      simbolos: [...new Set(delDia.map((o) => o.simbolo).filter(Boolean))].sort(),
+      operacionesDetalle: detalle,
+      ...(nota ? { nota } : {}),
+    };
+  }
+
+  /** Anota el porqué de una operación concreta. */
+  async anotarOperacion(
+    positionId: string,
+    campos: { nota: string; emocion?: string; setup?: string; estrategia?: string; reglasVioladas?: string[] },
+  ): Promise<AnotacionOperacion> {
+    const id = String(positionId ?? '').trim();
+    if (!id) throw new Error('Falta el id de la operación (positionId).');
+    const ahora = new Date().toISOString();
+    const previa = (await this.leerAnotaciones()).operaciones[id];
+    const reglas = (campos.reglasVioladas ?? [])
+      .map((r) => campoCorto(r) ?? '')
+      .filter(Boolean)
+      .slice(0, 20);
+
+    const anotacion: AnotacionOperacion = {
+      nota: validarNota(campos.nota, 'nota'),
+      reglasVioladas: reglas,
+      creadaEn: previa?.creadaEn ?? ahora,
+      editadaEn: previa ? ahora : undefined,
+      ...(campoCorto(campos.emocion) ? { emocion: campoCorto(campos.emocion) } : {}),
+      ...(campoCorto(campos.setup) ? { setup: campoCorto(campos.setup) } : {}),
+      ...(campoCorto(campos.estrategia) ? { estrategia: campoCorto(campos.estrategia) } : {}),
+    };
+
+    const datos = await this.leerAnotaciones();
+    datos.operaciones[id] = anotacion;
+    await this.escribirAnotaciones(datos);
+    return anotacion;
+  }
+
+  /** Anota el día entero: el resumen del día, la lección, el ánimo. */
+  async anotarDia(
+    fecha: string,
+    nota: string,
+  ): Promise<{ fecha: string; nota: string; creadaEn: string; editadaEn?: string }> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new Error('Fecha inválida: usá AAAA-MM-DD.');
+    const datos = await this.leerAnotaciones();
+    const previa = datos.dias[fecha];
+    const ahora = new Date().toISOString();
+    const entrada = {
+      nota: validarNota(nota, 'nota'),
+      creadaEn: previa?.creadaEn ?? ahora,
+      ...(previa ? { editadaEn: ahora } : {}),
+    };
+    datos.dias[fecha] = entrada;
+    await this.escribirAnotaciones(datos);
+    return { fecha, ...entrada };
+  }
+
+  /** Anotaciones guardadas, para diagnóstico y pruebas. */
+  async leerTodo(): Promise<ArchivoAnotaciones> {
+    return this.leerAnotaciones();
+  }
+}
