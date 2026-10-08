@@ -27,6 +27,8 @@ export const CANALES = {
   conectarTradingViewWeb: 'trader:conectar-tv-web',
   conectarTradingViewDesktop: 'trader:conectar-tv-desktop',
   conectarMt5: 'trader:conectar-mt5',
+  guardarClaveMt5: 'trader:guardar-clave-mt5',
+  estadoClaveMt5: 'trader:estado-clave-mt5',
   abrirCentroControl: 'centro:abrir',
 
   // main → renderer
@@ -116,10 +118,18 @@ export type EstadoConexionTrader =
   | 'requiere_accion'
   | 'error';
 
+/** Pareo de la Clave API del MCP de MetaTrader 5, que se hace UNA sola vez. */
+export interface PareoMcp {
+  /** 'pendiente': no hay clave. 'lista': hay y el terminal la aceptó. 'rechazada': MT5 dice que ya no sirve. */
+  estado: 'pendiente' | 'lista' | 'rechazada';
+  detalle: string;
+}
+
 export interface ConexionTrader {
   estado: EstadoConexionTrader;
   titulo: string;
   detalle: string;
+  pareo?: PareoMcp;
 }
 
 export interface EstadoConexionesTrader {

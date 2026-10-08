@@ -54,10 +54,16 @@ interface FuenteInfo {
 
 type EstadoConexion = 'desconectado' | 'conectando' | 'conectado' | 'requiere_accion' | 'error';
 
+interface PareoMcp {
+  estado: 'pendiente' | 'lista' | 'rechazada';
+  detalle: string;
+}
+
 interface ConexionTrader {
   estado: EstadoConexion;
   titulo: string;
   detalle: string;
+  pareo?: PareoMcp;
 }
 
 interface EstadoConexionesTrader {
@@ -96,6 +102,9 @@ export function Orbe(): JSX.Element {
     desktop: false,
     mt5: false,
   });
+  const [claveMt5, setClaveMt5] = useState('');
+  const [probandaClave, setProbandaClave] = useState(false);
+  const [avisoClave, setAvisoClave] = useState<string | null>(null);
 
   const registro = useRef<HTMLDivElement>(null);
   const [sesionRemotaEstado, setSesionRemotaEstado] = useState<EstadoSesionRemota>('cerrada');
@@ -411,6 +420,42 @@ export function Orbe(): JSX.Element {
     [qh],
   );
 
+  /**
+   * El pareo con el MCP de MetaTrader 5: se hace UNA vez.
+   *
+   * Si la clave no se guarda o el terminal no la acepta, el aviso va en el
+   * cartel de pareo — nunca en rojo sobre el botón de conexión, porque el
+   * puente local ya quedó andando y la app funciona sin la clave.
+   */
+  const guardarClaveMt5 = useCallback(async () => {
+    if (qh === null) return;
+    if (!claveMt5.trim()) {
+      setAvisoClave('Pegá la clave del MCP para guardarla.');
+      return;
+    }
+    setAvisoClave(null);
+    setProbandaClave(true);
+    try {
+      const guardada = await qh.guardarClaveMt5(claveMt5);
+      if (!guardada.guardada) {
+        setAvisoClave(guardada.motivo ?? 'No se pudo guardar la clave.');
+        return;
+      }
+      const siguiente = await qh.conectarMt5();
+      setConexiones(siguiente);
+      if (siguiente.mt5.pareo?.estado === 'lista') {
+        setClaveMt5('');
+        setAvisoClave('Clave guardada y verificada. Ya podés cerrar esto.');
+      } else {
+        setAvisoClave('MetaTrader 5 no aceptó la clave. Revisá que la hayas copiado de Opciones → MCP.');
+      }
+    } catch (error) {
+      setAvisoClave(error instanceof Error ? error.message : String(error));
+    } finally {
+      setProbandaClave(false);
+    }
+  }, [qh, claveMt5]);
+
   const estadoEfectivo: EstadoOrbe = {
     ...estado,
     sesion: sesionRemotaEstado,
@@ -500,6 +545,14 @@ export function Orbe(): JSX.Element {
                 }
                 accion="Conectar MT5"
                 onConectar={() => void conectarServicio('mt5')}
+              />
+              <CartaPareoMt5
+                pareo={conexiones.mt5.pareo}
+                clave={claveMt5}
+                onClave={setClaveMt5}
+                aviso={avisoClave}
+                probando={probandaClave}
+                onGuardar={() => void guardarClaveMt5()}
               />
             </div>
           ) : null}
@@ -614,6 +667,70 @@ function BotonConexion({
       {!conectando && !conectado && conexion.detalle ? (
         <p className="conexion-directa__detalle">{conexion.detalle}</p>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * El cartel de pareo del MCP de MetaTrader 5.
+ *
+ * Aparece sólo cuando falta la clave o cuando MT5 dejó de reconocerla. Mientras
+ * tanto el puente local ya quedó conectado, así que no hay ningún estado rojo:
+ * esto es un paso más, y se hace una sola vez.
+ */
+function CartaPareoMt5({
+  pareo,
+  clave,
+  onClave,
+  aviso,
+  probando,
+  onGuardar,
+}: {
+  pareo: PareoMcp | undefined;
+  clave: string;
+  onClave: (valor: string) => void;
+  aviso: string | null;
+  probando: boolean;
+  onGuardar: () => void;
+}): JSX.Element | null {
+  if (!pareo || pareo.estado === 'lista') return null;
+  const rechazada = pareo.estado === 'rechazada';
+  return (
+    <div className="pareo-mcp" data-tipo={pareo.estado}>
+      <strong className="pareo-mcp__titulo">
+        {rechazada ? 'La clave dejó de servir' : 'Conectá la clave del MCP (una sola vez)'}
+      </strong>
+      <p className="pareo-mcp__texto">{pareo.detalle}</p>
+      <ol className="pareo-mcp__pasos">
+        <li>Abrí MetaTrader 5.</li>
+        <li>
+          Andá a <b>Herramientas → Opciones → pestaña MCP</b>.
+        </li>
+        <li>
+          Tocá <b>Generar</b> si todavía no hay clave, y después <b>Copiar</b>.
+        </li>
+        <li>Pegala acá abajo.</li>
+      </ol>
+      <div className="pareo-mcp__fila">
+        <input
+          type="password"
+          value={clave}
+          placeholder="Pegá la clave del MCP…"
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => onClave(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') onGuardar();
+          }}
+        />
+        <button type="button" onClick={onGuardar} disabled={probando || !clave.trim()}>
+          {probando ? 'Guardando…' : 'Guardar clave'}
+        </button>
+      </div>
+      {aviso ? <p className="pareo-mcp__aviso">{aviso}</p> : null}
+      <p className="pareo-mcp__nota">
+        Se guarda cifrada para tu usuario de Windows. No hace falta volver a pegarla.
+      </p>
     </div>
   );
 }

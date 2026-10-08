@@ -15,10 +15,155 @@ from typing import Any, Literal
 from livekit import rtc
 from livekit.agents import llm
 from livekit.rtc import RpcError
+from pydantic import BaseModel, ConfigDict, Field
 
 from motor_de_voz.conocimiento import gestor as gestor_conocimiento
 
 logger = logging.getLogger("motor-de-voz.herramientas")
+
+# --- Modelos de esquema estricto (Groq rechaza con 400 los objetos abiertos) ---
+# Reglas verificadas contra la API real de Groq, no deducidas de la spec:
+#   - additionalProperties:true en un objeto -> 400. Un mapa libre con
+#     additionalProperties:{schema} si lo acepta.
+#   - anyOf con integer y number juntos -> 400 ("union is ambiguous"). Por eso
+#     los numeros van como float y nunca como float | int.
+# Ver tests/test_esquema_groq.py, que las aplica a las 68 herramientas.
+class PrecioModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    last: float | None = None
+    bid: float | None = None
+    ask: float | None = None
+    close: float | None = None
+    high: float | None = None
+    low: float | None = None
+    change: float | None = None
+    change_percent: float | None = None
+    volume: float | None = None
+    time: int | str | None = None
+
+class PuntoModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    x: float | None = None
+    y: float | None = None
+    time: int | str | None = None
+    price: float | None = None
+
+class EntradaOrdenModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    precio: float | None = None
+    tipo: str | None = None
+    limite: float | None = None
+    stop: float | None = None
+
+class SalidaOrdenModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    precio: float | None = None
+    tipo: str | None = None
+    limite: float | None = None
+    stop: float | None = None
+
+
+# Formas de trader_guardar_estrategia, tal como las declara Electron en
+# herramientas-definicion.ts. Son texto libre, NO los precios de una orden:
+# aca "entrada" es descripcion + condiciones y "salida" es stop + objetivo.
+# Los pares clave/valor van como lista, nunca como mapa libre: Groq exige
+# additionalProperties:false en TODO objeto, y un dict no lo puede cumplir.
+# El cuerpo rearma el objeto antes de mandarlo, asi que el payload que llega
+# a Electron queda identico al de antes.
+class ParParametroModel(BaseModel):
+    """Par de parametro de un indicador ({"periodo": 14} -> clave/valor)."""
+
+    model_config = ConfigDict(extra="forbid")
+    clave: str
+    valor: float | str | bool
+
+
+class ParArgumentoMcpModel(BaseModel):
+    """Par de argumento de trader_mt5 ({"symbol": "XAUUSD"} -> clave/valor).
+
+    Misma restriccion que ParParametroModel: Groq exige ``additionalProperties:
+    false`` en TODO objeto, y un ``dict`` libre no lo puede cumplir, asi que los
+    argumentos viajan como lista de pares y el cuerpo rearma el objeto. El valor
+    admite lista porque hay tools del MCP que esperan un arreglo (ej. una lista
+    de simbolos o de ids).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    clave: str
+    valor: float | str | bool | list[float | str | bool]
+
+
+class ParEntradaModel(BaseModel):
+    """Par de trader_configurar_indicador ({"in_1": 14} -> clave/valor).
+
+    valor es float sin int: Groq rechaza cualquier union de integer con
+    number ("union is ambiguous"), y pydantic convierte 14 a 14.0 igual.
+    Electron exige ademas que el valor sea numerico.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    clave: str
+    valor: float
+
+
+def _pares_a_objeto(pares: Any) -> dict[str, Any]:
+    """Convierte una lista de pares en el objeto que Electron espera.
+
+    En el flujo del LLM livekit valida contra los modelos y llegan como
+    ParEntradaModel; una llamada directa (o una validacion que falle en silencio)
+    trae dicts crudos. Los acepta los dos: la herramienta no puede caerse por
+    eso en medio de una conversacion.
+    """
+    objeto: dict[str, Any] = {}
+    for par in pares or []:
+        if isinstance(par, dict):
+            objeto[par["clave"]] = par["valor"]
+        else:
+            objeto[par.clave] = par.valor
+    return objeto
+
+
+class IndicadorEstrategiaModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    nombre: str
+    parametros: list[ParParametroModel] = []
+
+
+class EntradaEstrategiaModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    descripcion: str = ""
+    condiciones: list[str] = []
+
+
+class SalidaEstrategiaModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    stop: str = ""
+    objetivo: str = ""
+
+
+class EjemploEstrategiaModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cuando: str = ""
+    que_paso: str = ""
+    valida: bool = False
+
+
+class IndicadorInputModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str | None = None
+    name: str | None = None
+    value: float | int | str | None = None
+    enabled: bool | None = None
+    type: str | None = None
+    defaultValue: float | int | str | None = None
+    min: float | int | None = None
+    max: float | int | None = None
+    step: float | int | None = None
+    precision: int | None = None
+    isInteger: bool | None = None
+    text: str | None = None
+    options: list[str] | list[dict[str, Any]] | None = None
+
 
 METODO_RPC = "quantum.desktop.tool"
 
@@ -50,6 +195,32 @@ Trader y nunca inventes precios, velas ni indicadores. Nunca uses las
 herramientas del Navegador Quantum ni abras una pagina web para leer o
 modificar TradingView: existen las herramientas trader_* especificas para
 eso, usalas siempre.
+
+MAPA HONESTO DE MT5 (que hay y que no hay):
+- trader_estado_mt5 devuelve: conectado, cuentas, cuentaActiva, servidor, moneda,
+  demo y operacionPermitida. Si el MCP esta pareado trae ademas el bloque "mcp"
+  con balance, equity, margen y posiciones abiertas; si no lo ves, no esta pareado.
+- trader_mt5 es la puerta al servidor MCP de MetaTrader 5. Ahi estan los precios
+  en vivo (get_chart_ticks_history, get_marketwatch_symbols), las velas OHLCV
+  (get_chart_history), las posiciones y el historial (get_trading_open_positions,
+  get_trading_history_positions), el grafico y sus indicadores
+  (chart_open, chart_add_indicator, list_available_indicators) y el calendario
+  economico (economic_calendar_list_events_by_currency). Devuelve lo que trajo:
+  si viene marcado como error, repeti el error; no lo reemplaces por nada.
+- trader_mt5 no hace ordenes, no toca archivos y no manda peticiones por
+  internet: eso no existe para vos.
+- trader_preparar_orden valida y devuelve vista previa SIN enviar nada.
+  trader_confirmar_orden abre el dialogo nativo de Windows y solo con la
+  confirmacion de la persona sale a la cuenta DEMO de MetaTrader (cuentas con
+  dinero real quedan bloqueadas). Ninguna de las dos te da precios.
+- Si trader_mt5 responde que falta la clave del MCP, pasale ese texto tal cual al
+  usuario: ya existe un cartel en el panel con el paso a paso para pegarla una
+  sola vez.
+
+REGLA DE PRECIOS: antes de nombrar un precio tenes que haberlo recibido de una
+herramienta en ESTE turno. Si no lo recibiste, deci que no lo tenes y pidi que
+te lo den; nunca lo estimes, nunca lo repitas de un turno anterior y nunca
+trates la imagen de la pantalla como si fuera un dato ejecutable.
 
 CONOCIMIENTO BAJO DEMANDA: tenés acceso a una base de conocimiento de
 trading. Usá trader_consultar_conocimiento cuando necesites fundamentar un
@@ -371,7 +542,7 @@ def para(
         studies_count: int,
         timestamp: int,
         study_ids: list[str] | None = None,
-        precio: dict | None = None,
+        precio: PrecioModel | None = None,
     ) -> str:
         return await _ejecutar(
             participante,
@@ -388,10 +559,42 @@ def para(
         )
 
     @llm.function_tool(
-        description="Consulta el puente local de MetaTrader 5 y devuelve si esta conectado, cuenta activa, servidor, moneda y si es demo. Usar antes de responder sobre MT5; nunca pedir una URL de conexion."
+        description="Consulta el puente local de MetaTrader 5 y devuelve: conectado, cuentas, cuentaActiva, servidor, moneda, demo y operacionPermitida. Si el MCP de MT5 esta pareado, agrega un bloque \"mcp\" con la cuenta (balance, equity, margen) y las posiciones abiertas; si no esta pareado ese bloque no existe. Para precio, velas u otra lectura en vivo usa trader_mt5. Usar antes de responder sobre MT5; nunca pedir una URL de conexion."
     )
     async def trader_estado_mt5() -> str:
         return await _ejecutar(participante, destino, "trader_estado_mt5", {})
+
+    @llm.function_tool(
+        description=(
+            "Lee datos en vivo de MetaTrader 5 por su servidor MCP: precios y velas, "
+            "posiciones e historial, watchlist, grafico e indicadores y calendario economico. "
+            "'herramienta' es el nombre tal cual del servidor, por ejemplo "
+            "get_trading_account_info (balance, equity, margen, tipo de cuenta), "
+            "get_trading_open_positions (posiciones abiertas), "
+            "get_chart_ticks_history (ultimo tick con bid y ask), "
+            "get_chart_history (velas OHLCV), get_marketwatch_symbols (precios de la watchlist), "
+            "get_time_information, list_available_indicators y "
+            "economic_calendar_list_events_by_currency. "
+            "'argumentos' va como LISTA de pares clave/valor, nunca como objeto: por "
+            "ejemplo clave symbol con valor XAUUSD, o clave limit con valor 100. Si esa "
+            "herramienta no lleva argumentos, dejalo vacio. Si la respuesta viene con un "
+            "error que enumera los parametros faltantes, vuelve a "
+            "llamar corrigiendolos. No hace ordenes ni toca archivos ni manda peticiones por "
+            "internet. Si la llamada falla o viene marcada como error, repeti ese error al "
+            "usuario: nunca lo reemplaces por un precio, un saldo o una posicion que no "
+            "leiste. Si la respuesta dice que falta la clave del MCP, pasale ese texto tal "
+            "cual al usuario."
+        )
+    )
+    async def trader_mt5(
+        herramienta: str, argumentos: list[ParArgumentoMcpModel] | None = None
+    ) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_mt5",
+            {"herramienta": herramienta, "argumentos": _pares_a_objeto(argumentos)},
+        )
 
     @llm.function_tool(description="Cambia el simbolo visible del grafico conectado.")
     async def trader_cambiar_simbolo(simbolo: str) -> str:
@@ -428,14 +631,19 @@ def para(
         )
 
     @llm.function_tool(
-        description="Ajusta parametros de un indicador ya agregado, usando los ids reales (ej. in_1) que devolvio trader_agregar_indicador. Nunca inventar un id que esa respuesta no incluyo."
+        description="Ajusta parametros de un indicador ya agregado, usando los ids reales (ej. in_1) que devolvio trader_agregar_indicador. Nunca inventar un id que esa respuesta no incluyo. Los parametros van como LISTA de pares clave/valor, no como objeto: por ejemplo clave in_1 con valor 14, o clave in_2 con valor 0.5. Los valores tienen que ser numericos."
     )
-    async def trader_configurar_indicador(entity_id: str, inputs: dict[str, float]) -> str:
+    async def trader_configurar_indicador(
+        entity_id: str, inputs: list[ParEntradaModel] | None = None
+    ) -> str:
         return await _ejecutar(
             participante,
             destino,
             "trader_configurar_indicador",
-            {"entityId": entity_id, "inputs": inputs},
+            {
+                "entityId": entity_id,
+                "inputs": _pares_a_objeto(inputs) if inputs else None,
+            },
         )
 
     @llm.function_tool(
@@ -744,7 +952,7 @@ def para(
         )
 
     @llm.function_tool(
-        description='Prepara y valida una orden PAPER sin enviarla. La vista previa debe explicarse antes de confirmar. Si el usuario dio una relacion riesgo/beneficio (ej. "1 a 2") en vez de un take profit explicito, mandá "ratio_riesgo_beneficio" junto con "precio" y "stop_loss" -- el take profit se calcula solo.'
+        description='Prepara y valida una orden pero NO la envia: devuelve un id y una vista previa que deben mostrarse al usuario. Con MT5 conectado la validacion la hace el propio broker contra la cuenta de MT5; sin MT5 se previsualiza contra TradingView. Nunca afirmes que quedo enviada o ejecutada: eso solo puede decirlo trader_confirmar_orden cuando vuelva con el resultado. Si el usuario dio una relacion riesgo/beneficio (ej. "1 a 2") en vez de un take profit explicito, mandá "ratio_riesgo_beneficio" junto con "precio" y "stop_loss" -- el take profit se calcula solo.'
     )
     async def trader_preparar_orden(
         simbolo: str,
@@ -773,7 +981,7 @@ def para(
         )
 
     @llm.function_tool(
-        description="Abre la confirmacion nativa y envia solamente una orden PAPER ya preparada. Dinero real esta bloqueado."
+        description="Abre el dialogo nativo de Windows y, solo si la persona aprieta confirmar, envia la orden que preparo trader_preparar_orden. Hasta que no vuelva un resultado con la orden enviada la orden NO salio: nunca la des por hecha. Con MT5 conectado sale a la cuenta DEMO de MetaTrader (cuentas con dinero real quedan bloqueadas); sin MT5 se envia por TradingView. Dinero real esta bloqueado en la beta."
     )
     async def trader_confirmar_orden(id: str) -> str:
         return await _ejecutar(participante, destino, "trader_confirmar_orden", {"id": id})
@@ -809,18 +1017,19 @@ def para(
     @llm.function_tool(
         description=(
             "Guarda una estrategia estructurada solo despues de la confirmacion expresa de la persona. "
-            "El nombre es obligatorio y lo elige la persona. Los campos no dichos van vacios o null; nunca se inventan."
+            "El nombre es obligatorio y lo elige la persona. Los campos no dichos van vacios o null; nunca se inventan. "
+            "Cada indicador lleva sus parametros como LISTA de pares clave/valor (ej. clave periodo con valor 14), no como objeto."
         )
     )
     async def trader_guardar_estrategia(
         nombre: str,
-        indicadores: list[dict[str, Any]],
+        indicadores: list[IndicadorEstrategiaModel],
         activos: list[str] | None = None,
         temporalidad: str = "",
-        entrada: dict[str, Any] | None = None,
+        entrada: EntradaEstrategiaModel | None = None,
         filtros: list[str] | None = None,
-        salida: dict[str, Any] | None = None,
-        ejemplos: list[dict[str, Any]] | None = None,
+        salida: SalidaEstrategiaModel | None = None,
+        ejemplos: list[EjemploEstrategiaModel] | None = None,
         notas: str = "",
     ) -> str:
         return await _ejecutar(
@@ -831,11 +1040,19 @@ def para(
                 "nombre": nombre,
                 "activos": activos or [],
                 "temporalidad": temporalidad,
-                "indicadores": indicadores,
-                "entrada": entrada or {"descripcion": "", "condiciones": []},
+                "indicadores": [
+                    {
+                        "nombre": indicador.nombre,
+                        "parametros": _pares_a_objeto(indicador.parametros),
+                    }
+                    for indicador in indicadores
+                ],
+                "entrada": entrada.model_dump()
+                if entrada
+                else {"descripcion": "", "condiciones": []},
                 "filtros": filtros or [],
-                "salida": salida or {"stop": None, "objetivo": None},
-                "ejemplos": ejemplos or [],
+                "salida": salida.model_dump() if salida else {"stop": None, "objetivo": None},
+                "ejemplos": [e.model_dump() for e in (ejemplos or [])],
                 "notas": notas,
             },
         )
@@ -877,6 +1094,7 @@ def para(
                 trader_capturar_estado,
                 trader_verificar_cambio,
                 trader_estado_mt5,
+                trader_mt5,
                 trader_cambiar_simbolo,
                 trader_cambiar_temporalidad,
                 trader_multi_temporalidad,

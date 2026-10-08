@@ -4,6 +4,7 @@ import { CATEGORIAS_MEMORIA, type CategoriaMemoria, type MemoriaTrader } from '.
 import type { ClienteMcpTrader } from './mcp.js';
 import type { TradingViewDesktop } from './tradingview-desktop.js';
 import type { Mt5Local } from './mt5-local.js';
+import type { Mt5Mcp } from './mt5-mcp.js';
 import type { NavegadorQuantum } from '../navegador.js';
 import { como, ErrorMt5, ErrorTradingView, ErrorValidacion } from '../errores-rpc.js';
 import type { EventosTrader } from './eventos.js';
@@ -74,6 +75,8 @@ export class ServicioTrader {
     private readonly mt5Local?: Mt5Local,
     private readonly tradingViewWeb?: NavegadorQuantum,
     private readonly eventos?: EventosTrader,
+    /** Cliente del servidor MCP que levanta MetaTrader 5 en 127.0.0.1:22346. */
+    private readonly mt5Mcp?: Mt5Mcp,
   ) {}
 
   /** Nunca frena ni hace fallar la accion real que lo dispara. */
@@ -711,16 +714,73 @@ export class ServicioTrader {
     );
   }
 
+  /**
+   * Estado de MT5.
+   *
+   * El puente manda porque es el único que sabe arrancar el terminal y el
+   * único que tiene `order_check`. Si el MCP además responde, se le suma la
+   * cuenta y las posiciones, que es justo lo que el puente no expone.
+   */
   async estadoMt5(): Promise<unknown> {
-    if (this.mt5Local && await this.mt5Local.disponible()) {
-      return { source: 'mt5_local', ...(await como(this.mt5Local.estado(), ErrorMt5)) };
+    const base =
+      this.mt5Local && (await this.mt5Local.disponible())
+        ? { source: 'mt5_local', ...(await como(this.mt5Local.estado(), ErrorMt5)) }
+        : {
+            source: 'mt5_local',
+            conectado: false,
+            cuentas: [] as string[],
+            detalle: 'MT5 no esta conectado. Abrilo, inicia sesion y usa Conectar en el panel.',
+          };
+    if (!this.mt5Mcp?.hayClave()) return base;
+    if (!(await this.mt5Mcp.disponible())) {
+      // Sin conexión al MCP el estado sigue siendo el del puente: no se le
+      // agrega al usuario un `ECONNREFUSED` al lado de un MT5 que ya sabe
+      // que está apagado.
+      return { ...base, mcp: { activo: false } };
     }
+
+    // Dos lecturas en paralelo y falla parcial tolerada: si una de las dos se
+    // cae, que el usuario igual vea la otra. Un solo `Promise.all` acá haría
+    // que un fallo de posiciones tirara abajo el estado entero de la cuenta.
+    const [cuenta, posiciones] = await Promise.allSettled([
+      this.mt5Mcp.llamar('get_trading_account_info', {}),
+      this.mt5Mcp.llamar('get_trading_open_positions', {}),
+    ]);
+    const razon = (m: PromiseRejectedResult) => (m.reason instanceof Error ? m.reason.message : String(m.reason));
     return {
-      source: 'mt5_local',
-      conectado: false,
-      cuentas: [],
-      detalle: 'MT5 no esta conectado. Abrilo, inicia sesion y usa Conectar en el panel.',
+      ...base,
+      mcp: {
+        activo: cuenta.status === 'fulfilled',
+        ...(cuenta.status === 'fulfilled'
+          ? { cuenta: cuenta.value }
+          : { errorMcp: razon(cuenta) }),
+        ...(posiciones.status === 'fulfilled'
+          ? { posiciones: posiciones.value }
+          : { errorPosiciones: razon(posiciones) }),
+      },
     };
+  }
+
+  /**
+   * Puerta única del modelo hacia el MCP de MetaTrader 5.
+   *
+   * El nombre de la herramienta pasa por la whitelist de `Mt5Mcp.llamar()`,
+   * que es código: acá sólo se valida que venga y que la conexión exista.
+   */
+  async traderMt5(args: Record<string, unknown>): Promise<unknown> {
+    const herramienta = String(args['herramienta'] ?? '').trim();
+    if (!herramienta) throw new ErrorValidacion('Falta el nombre de la herramienta de MetaTrader 5.');
+    if (!this.mt5Mcp) throw new ErrorMt5('MetaTrader 5 no esta disponible. Usa Conectar MT5 desde el panel.');
+    const argumentos = args['argumentos'];
+    if (argumentos !== undefined && (argumentos === null || typeof argumentos !== 'object' || Array.isArray(argumentos))) {
+      throw new ErrorValidacion('argumentos debe ser un objeto.');
+    }
+    if (!this.mt5Mcp.hayClave()) {
+      throw new ErrorMt5(
+        'Falta parear la clave del MCP: en MetaTrader 5 andá a Opciones → MCP → Copiar y pegala una vez en Conectar MT5.',
+      );
+    }
+    return como(this.mt5Mcp.llamar(herramienta, (argumentos ?? {}) as Record<string, unknown>), ErrorMt5);
   }
 
   async prepararOrden(args: Record<string, unknown>): Promise<OrdenPreparada & { modo: ModoTrading; vistaPrevia: unknown }> {

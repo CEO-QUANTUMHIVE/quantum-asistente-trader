@@ -29,6 +29,7 @@ describe('herramientas del escritorio', () => {
       'trader_capturar_estado',
       'trader_verificar_cambio',
       'trader_estado_mt5',
+      'trader_mt5',
       'trader_cambiar_simbolo',
       'trader_cambiar_temporalidad',
       'trader_multi_temporalidad',

@@ -229,8 +229,47 @@ export const HERRAMIENTAS_LIVE = [
       {
         name: 'trader_estado_mt5',
         description:
-          'Consulta el puente local de MetaTrader 5 y devuelve si esta conectado, cuenta activa, servidor, moneda y si es demo. Usar antes de responder sobre MT5; nunca pedir una URL de conexion.',
+          'Consulta el puente local de MetaTrader 5 y devuelve: conectado, cuentas, cuentaActiva, servidor, moneda, demo y operacionPermitida. Si el MCP de MT5 esta pareado, agrega un bloque "mcp" con la cuenta (balance, equity, margen) y las posiciones abiertas; si no esta pareado ese bloque no existe. Para precio, velas u otra lectura en vivo usa trader_mt5. Usar antes de responder sobre MT5; nunca pedir una URL de conexion.',
         parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
+        name: 'trader_mt5',
+        description:
+          'Lee datos en vivo de MetaTrader 5 por su servidor MCP: precios y velas, posiciones e historial, watchlist, grafico e indicadores y calendario economico. "herramienta" es el nombre tal cual del servidor, por ejemplo get_trading_account_info (balance, equity, margen, tipo de cuenta), get_trading_open_positions (posiciones abiertas), get_chart_ticks_history (ultimo tick con bid y ask), get_chart_history (velas OHLCV), get_marketwatch_symbols (precios de la watchlist), get_time_information, list_available_indicators y economic_calendar_list_events_by_currency. "argumentos" va como LISTA de pares clave/valor, nunca como objeto: por ejemplo clave symbol con valor XAUUSD, o clave limit con valor 100; si esa herramienta no lleva argumentos, dejalo vacio. Si la respuesta viene con un error que enumera los parametros faltantes, vuelve a llamar corrigiendolos. No hace ordenes ni toca archivos ni manda peticiones por internet. Si la llamada falla o viene marcada como error, repeti ese error al usuario: nunca lo reemplaces por un precio, un saldo o una posicion que no leiste. Si la respuesta dice que falta la clave del MCP, pasale ese texto tal cual al usuario.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            herramienta: {
+              type: 'STRING',
+              description: 'Nombre exacto de la herramienta del MCP, por ejemplo get_trading_account_info.',
+            },
+            argumentos: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  clave: { type: 'STRING', description: 'Nombre del parametro, por ejemplo symbol.' },
+                  valor: {
+                    description: 'Valor del parametro: texto, numero, booleano o lista de esos.',
+                    anyOf: [
+                      { type: 'STRING' },
+                      { type: 'NUMBER' },
+                      { type: 'BOOLEAN' },
+                      {
+                        type: 'ARRAY',
+                        items: { anyOf: [{ type: 'STRING' }, { type: 'NUMBER' }, { type: 'BOOLEAN' }] },
+                      },
+                    ],
+                  },
+                },
+                required: ['clave', 'valor'],
+                additionalProperties: false,
+              },
+              description: 'Parametros de esa herramienta, como pares clave/valor. Lista vacia si no lleva ninguno.',
+            },
+          },
+          required: ['herramienta'],
+        },
       },
       {
         name: 'trader_cambiar_simbolo',
@@ -644,7 +683,7 @@ export const HERRAMIENTAS_LIVE = [
       {
         name: 'trader_preparar_orden',
         description:
-          'Prepara y valida una orden PAPER, pero no la envia. Devuelve un id y una vista previa que deben mostrarse al usuario. Si el usuario dio una relación riesgo/beneficio (ej. "1 a 2") en vez de un take profit explícito, mandá "ratioRiesgoBeneficio" junto con "precio" y "stopLoss" -- el take profit se calcula solo.',
+          'Prepara y valida una orden pero NO la envia: devuelve un id y una vista previa que deben mostrarse al usuario. Con MT5 conectado la validacion la hace el propio broker contra la cuenta de MT5; sin MT5 se previsualiza contra TradingView. Nunca afirmes que quedo enviada o ejecutada: eso solo puede decirlo trader_confirmar_orden cuando vuelva con el resultado. Si el usuario dio una relación riesgo/beneficio (ej. "1 a 2") en vez de un take profit explícito, mandá "ratioRiesgoBeneficio" junto con "precio" y "stopLoss" -- el take profit se calcula solo.',
         parameters: {
           type: 'OBJECT',
           properties: {
@@ -663,7 +702,7 @@ export const HERRAMIENTAS_LIVE = [
       {
         name: 'trader_confirmar_orden',
         description:
-          'Solicita confirmacion nativa y, si la persona confirma, envia una orden PAPER preparada. Dinero real esta bloqueado en la beta.',
+          'Abre el dialogo nativo de Windows y, solo si la persona aprieta confirmar, envia la orden que preparo trader_preparar_orden. Hasta que no vuelva un resultado con la orden enviada la orden NO salio: nunca la des por hecha. Con MT5 conectado sale a la cuenta DEMO de MetaTrader (cuentas con dinero real quedan bloqueadas); sin MT5 se envia por TradingView. Dinero real esta bloqueado en la beta.',
         parameters: {
           type: 'OBJECT',
           properties: { id: { type: 'STRING', description: 'Id devuelto por trader_preparar_orden.' } },

@@ -11,7 +11,7 @@
  * cuando el copiloto pueda ejecutar algo con consecuencias.
  */
 
-import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, Menu, nativeImage, Tray } from 'electron';
+import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, Tray } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { CANALES, NOMBRE_VOZ, VOCES_DISPONIBLES, type EstadoOrbe, type VozDisponible } from '../canales.js';
@@ -31,11 +31,19 @@ import { InspectorWindows } from './windows-uia.js';
 import { MemoriaTrader } from './trader/memoria.js';
 import { EventosTrader } from './trader/eventos.js';
 import { ClienteMcpTrader } from './trader/mcp.js';
+import { ClaveMt5 } from './trader/clave-mt5.js';
+import { Mt5Mcp } from './trader/mt5-mcp.js';
 import { ServicioTrader, type ModoTrading } from './trader/servicio.js';
 import { ConexionesTrader } from './trader/conexiones.js';
 import { TradingViewDesktop } from './trader/tradingview-desktop.js';
 import { generarDiagnosticoTradingView } from './trader/diagnostico-tradingview.js';
 import { Mt5Local } from './trader/mt5-local.js';
+import { blindarSalidas } from './consola.js';
+
+// Lo primero y sin condición: si stdout/stderr están rotos (no hay consola
+// detrás de una app instalada, o murió la que lanzó Electron), un solo
+// `process.stdout.write` tira EPIPE y cierra la app entera. Ver consola.ts.
+blindarSalidas();
 
 /**
  * Compatibilidad temporal para los handlers IPC viejos. El renderer nuevo no
@@ -80,6 +88,8 @@ const inspectorWindows = new InspectorWindows();
 let servicioTrader: ServicioTrader | null = null;
 let conexionesTrader: ConexionesTrader | null = null;
 let mt5Local: Mt5Local | null = null;
+let claveMt5: ClaveMt5 | null = null;
+let mt5Mcp: Mt5Mcp | null = null;
 let memoriaTrader: MemoriaTrader | null = null;
 let eventosTrader: EventosTrader | null = null;
 const tradingViewDesktop = new TradingViewDesktop();
@@ -313,6 +323,22 @@ function registrarIpc(): void {
   ipcMain.handle(CANALES.conectarTradingViewWeb, () => conexionesTrader?.conectarTradingViewWeb());
   ipcMain.handle(CANALES.conectarTradingViewDesktop, () => conexionesTrader?.conectarTradingViewDesktop());
   ipcMain.handle(CANALES.conectarMt5, () => conexionesTrader?.conectarMt5());
+  ipcMain.handle(CANALES.estadoClaveMt5, () => ({ guardada: claveMt5?.estaGuardada() ?? false }));
+  ipcMain.handle(CANALES.guardarClaveMt5, async (_evento, clave: unknown) => {
+    if (typeof clave !== 'string' || !clave.trim()) {
+      return { guardada: false, motivo: 'Pegá la clave completa del MCP.' };
+    }
+    if (!claveMt5?.guardar(clave)) {
+      return {
+        guardada: false,
+        motivo: 'Windows no permite cifrar la clave en este equipo, así que no se puede guardar.',
+      };
+    }
+    // Una clave nueva puede reemplazar a la vencida: hay que probar de cero.
+    mt5Mcp?.reintentar();
+    await conexionesTrader?.conectarMt5();
+    return { guardada: true };
+  });
 
   ipcMain.handle('orbe:token-motor', async (_evento, voz: unknown) => {
     if (!__QH_MOTOR_URL__ || !__QH_CLAVE_PRODUCTO__) {
@@ -582,8 +608,12 @@ app.whenReady().then(() => {
     ? join(process.resourcesPath, 'mt5-bridge', 'quantum-mt5-bridge.exe')
     : join(app.getAppPath(), '..', 'mt5-bridge', 'dist', 'quantum-mt5-bridge.exe');
   mt5Local = new Mt5Local({ ejecutable: ejecutableMt5 });
-  servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader);
-  conexionesTrader = new ConexionesTrader({ navegador, mt5Local });
+  // La Clave API del MCP de MT5 vive cifrada con DPAPI: sólo puede leerla este
+  // usuario de Windows, y si el SO no sabe cifrar no se guarda nada.
+  claveMt5 = new ClaveMt5(join(app.getPath('userData'), 'clave-mcp-mt5.bin'), safeStorage);
+  mt5Mcp = new Mt5Mcp(claveMt5);
+  servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader, mt5Mcp);
+  conexionesTrader = new ConexionesTrader({ navegador, mt5Local, mt5Mcp });
 
   registrarIpc();
   orbe = crearOrbe();

@@ -7,6 +7,8 @@ import WebSocket from 'ws';
 import type { ConexionTrader, EstadoConexionesTrader } from '../../canales.js';
 import type { NavegadorQuantum } from '../navegador.js';
 import type { Mt5Local } from './mt5-local.js';
+import type { Mt5Mcp } from './mt5-mcp.js';
+import type { PareoMcp } from '../../canales.js';
 import { ARGUMENTOS_CDP, asegurarCopiaLocal, ubicacionPaqueteTradingView } from './tradingview-copia-local.js';
 
 const ejecutarArchivo = promisify(execFile);
@@ -24,6 +26,7 @@ type Dependencias = {
   prepararEjecutableTradingView?: (ruta: string) => Promise<string>;
   mt5BridgeUrl?: string;
   mt5Local?: Mt5Local;
+  mt5Mcp?: Mt5Mcp;
   /** Inyectable para tests: nunca abre un WebSocket real por defecto en la suite. */
   abrirGraficoPorDefecto?: (fetchImpl: typeof fetch) => Promise<boolean>;
 };
@@ -292,7 +295,36 @@ export class ConexionesTrader {
     return this.actual();
   }
 
+  /**
+   * Estado del pareo con el servidor MCP de MetaTrader 5.
+   *
+   * Sin clave NO es un error: el puente ya quedó conectado y la app anda. Lo
+   * que sí queremos es que el usuario vea que le queda un paso, una sola vez.
+   */
+  private async pareoMt5(): Promise<PareoMcp | undefined> {
+    const mcp = this.deps.mt5Mcp;
+    if (!mcp) return undefined;
+    if (!mcp.hayClave()) {
+      return {
+        estado: 'pendiente',
+        detalle:
+          'Conectado por el puente local. Para que el asistente además lea precios, posiciones y calendario en vivo, pegá la Clave API del MCP: se hace una sola vez.',
+      };
+    }
+    if (await mcp.disponible()) {
+      return { estado: 'lista', detalle: 'MCP pareado: precios, posiciones y calendario en vivo.' };
+    }
+    return {
+      estado: 'rechazada',
+      detalle:
+        'MetaTrader 5 no reconoce la clave guardada. En Opciones → MCP, tocá Generar, Copiar y pegala de nuevo acá abajo.',
+    };
+  }
+
   async conectarMt5(): Promise<EstadoConexionesTrader> {
+    // Un clic en Conectar es un intento fresco: borra el recuerdo del último
+    // fracaso para no devolver "no responde" con el terminal ya abierto.
+    this.deps.mt5Mcp?.reintentar();
     this.estado.mt5 = {
       estado: 'conectando',
       titulo: 'MetaTrader 5',
@@ -324,12 +356,14 @@ export class ConexionesTrader {
         const datos = await this.deps.mt5Local.iniciar(ruta);
         const cuentas = Array.isArray(datos.cuentas) ? datos.cuentas.map(String) : [];
         const cuentaActiva = datos.cuentaActiva === undefined ? undefined : String(datos.cuentaActiva);
+        const pareo = await this.pareoMt5();
         this.estado.mt5 = {
           estado: 'conectado',
           titulo: 'MetaTrader 5',
           detalle: `${datos.demo ? 'Cuenta demo' : 'Cuenta real bloqueada'} ${cuentaActiva ?? ''} conectada en ${this.estado.vm}.`.replace(/\s+/g, ' ').trim(),
           cuentas,
           ...(cuentaActiva ? { cuentaActiva } : {}),
+          ...(pareo ? { pareo } : {}),
         };
         return this.actual();
       } catch (error) {
@@ -352,6 +386,7 @@ export class ConexionesTrader {
         const datos = (await respuesta.json()) as { cuentas?: unknown; cuentaActiva?: unknown };
         const cuentas = Array.isArray(datos.cuentas) ? datos.cuentas.map(String) : [];
         const cuentaActiva = datos.cuentaActiva === undefined ? undefined : String(datos.cuentaActiva);
+        const pareo = await this.pareoMt5();
         this.estado.mt5 = {
           estado: 'conectado',
           titulo: 'MetaTrader 5',
@@ -360,6 +395,7 @@ export class ConexionesTrader {
             : `Conectado en ${this.estado.vm}.`,
           cuentas,
           ...(cuentaActiva ? { cuentaActiva } : {}),
+          ...(pareo ? { pareo } : {}),
         };
         return this.actual();
       } catch (error) {

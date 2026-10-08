@@ -68,6 +68,10 @@ const api = {
   conectarTradingViewDesktop: (): Promise<EstadoConexionesTrader> =>
     ipcRenderer.invoke(CANALES.conectarTradingViewDesktop),
   conectarMt5: (): Promise<EstadoConexionesTrader> => ipcRenderer.invoke(CANALES.conectarMt5),
+  /** Guarda la Clave API del MCP de MetaTrader 5 (cifrada con DPAPI). */
+  guardarClaveMt5: (clave: string): Promise<{ guardada: boolean; motivo?: string }> =>
+    ipcRenderer.invoke(CANALES.guardarClaveMt5, clave),
+  estadoClaveMt5: (): Promise<{ guardada: boolean }> => ipcRenderer.invoke(CANALES.estadoClaveMt5),
 
   // --- eventos -----------------------------------------------------------
   alEstado: (f: (e: EstadoOrbe) => void): Baja => escuchar(CANALES.estado, f),
