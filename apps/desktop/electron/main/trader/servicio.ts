@@ -329,6 +329,31 @@ export class ServicioTrader {
     );
   }
 
+  /**
+   * Línea vertical en el tiempo de una vela concreta.
+   *
+   * La capacidad ya existía y estaba probada, pero **nadie la había expuesto
+   * como herramienta**: por eso el asistente le decía al usuario que TradingView
+   * no tenía cómo marcar verticales, que era falso. Sólo TradingView Desktop.
+   */
+  async dibujarLineaVertical(args: Record<string, unknown>): Promise<unknown> {
+    const tiempo = String(args['tiempo'] ?? 'precio_actual').trim();
+    const momentos = ['ultimo_maximo', 'ultimo_minimo', 'precio_actual'];
+    if (!momentos.includes(tiempo)) {
+      throw new ErrorValidacion(`tiempo debe ser uno de: ${momentos.join(', ')}.`);
+    }
+    const etiqueta = String(args['etiqueta'] ?? '').trim().slice(0, 120);
+    const color = String(args['color'] ?? 'amarillo').trim().slice(0, 30);
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('La línea vertical necesita TradingView Desktop conectado.');
+    }
+    return como(
+      tv.dibujarLineaVertical(tiempo as 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta, color),
+      ErrorTradingView,
+    );
+  }
+
   /** Sólo TradingView Desktop: la barra de tabs vive en su propia ventana Electron. */
   async listarPestanas(): Promise<unknown> {
     const tv = this.tradingViewDesktop;

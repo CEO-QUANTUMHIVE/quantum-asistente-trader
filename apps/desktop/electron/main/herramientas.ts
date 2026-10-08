@@ -246,6 +246,11 @@ async function ejecutarUna(
         output = JSON.stringify(await servicios.trader.dibujarNivel(args));
         break;
       }
+      case 'trader_dibujar_linea_vertical': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.dibujarLineaVertical(args));
+        break;
+      }
       case 'trader_dibujar_tendencia': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(await servicios.trader.dibujarTendencia(args));

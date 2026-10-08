@@ -36,7 +36,8 @@ export async function dibujarFigura2Puntos(evaluar: (expr: string, awaitPromise?
       );
       var after=chart.getAllShapes();
       var nuevo=after.find(function(s){return before.indexOf(s.id)===-1;});
-      return {success:true,shape:${JSON.stringify(shape)},desde:puntoDesde,hasta:puntoHasta,entity_id:nuevo?nuevo.id:null};
+      var ok=Boolean(nuevo);
+      return {success:ok,verified:ok,shape:${JSON.stringify(shape)},desde:puntoDesde,hasta:puntoHasta,entity_id:nuevo?nuevo.id:null,error:ok?null:'La forma no se llegó a crear en el gráfico.'};
     })()`, true);
   }
 
@@ -54,7 +55,8 @@ export async function dibujarNivel(evaluar: (expr: string, awaitPromise?: boolea
       );
       var after=chart.getAllShapes();
       var nuevo=after.find(function(s){return before.indexOf(s.id)===-1;});
-      return {success:true,shape:'horizontal_line',price:${precio},entity_id:nuevo?nuevo.id:null};
+      var ok=Boolean(nuevo);
+      return {success:ok,verified:ok,shape:'horizontal_line',price:${precio},entity_id:nuevo?nuevo.id:null,error:ok?null:'La forma no se llegó a crear en el gráfico.'};
     })()`, true);
   }
 
@@ -111,9 +113,10 @@ export async function dibujarLongPosition(evaluar: (expr: string, awaitPromise?:
       );
       var after=chart.getAllShapes();
       var nuevo=after.find(function(s){return before.indexOf(s.id)===-1;});
-      return {success:true,shape:'long_position',entry:entrada,sl:sl,tp:tp,
+      var ok=Boolean(nuevo);
+      return {success:ok,verified:ok,shape:'long_position',entry:entrada,sl:sl,tp:tp,
         stopLevel:stopLevel,profitLevel:profitLevel,pricescale:pricescale,
-        entity_id:nuevo?nuevo.id:null};
+        entity_id:nuevo?nuevo.id:null,error:ok?null:'La forma no se llegó a crear en el gráfico.'};
     })()`, true);
   }
 
@@ -142,9 +145,10 @@ export async function dibujarShortPosition(evaluar: (expr: string, awaitPromise?
       );
       var after=chart.getAllShapes();
       var nuevo=after.find(function(s){return before.indexOf(s.id)===-1;});
-      return {success:true,shape:'short_position',entry:entrada,sl:sl,tp:tp,
+      var ok=Boolean(nuevo);
+      return {success:ok,verified:ok,shape:'short_position',entry:entrada,sl:sl,tp:tp,
         stopLevel:stopLevel,profitLevel:profitLevel,pricescale:pricescale,
-        entity_id:nuevo?nuevo.id:null};
+        entity_id:nuevo?nuevo.id:null,error:ok?null:'La forma no se llegó a crear en el gráfico.'};
     })()`, true);
   }
 

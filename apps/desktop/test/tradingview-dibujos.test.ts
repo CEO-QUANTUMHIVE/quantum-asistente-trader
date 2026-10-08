@@ -449,3 +449,91 @@ describe('Nuevas capacidades de dibujos', () => {
     expect(res.eliminados).toBe(1);
   });
 });
+
+/**
+ * El bug que hizo que el asistente diga "Listo. Marqué" con el gráfico vacío.
+ *
+ * Cuatro herramientas devolvían `success: true` pegado, sin mirar si la forma
+ * llegó a crearse. Si `createShape` no agregaba nada, la herramienta igual
+ * contestaba éxito, el modelo leía éxito y le decía al usuario que estaba
+ * marcado. El usuario veía el gráfico vacío y no había ninguna respuesta
+ * honesta que darle: el error ni siquiera llegaba al proceso de Electron.
+ *
+ * `dibujarLineaVertical` y `dibujarTexto` sí lo hacen bien
+ * (`success: Boolean(nuevo)`); estos tests dejan escrita la misma regla para
+ * las otras cuatro, para que no vuelva a haber una que mienta.
+ */
+describe('Ninguna herramienta de dibujo miente sobre el éxito', () => {
+  /** Recibe el `createShape` pero no agrega nada: es la falla silenciosa real. */
+  function graficoQueNoDibuja() {
+    const velas = [
+      [1000, 10, 12, 9, 11],
+      [1060, 11, 15, 10, 14],
+      [1120, 14, 14.5, 13, 13.5],
+    ];
+    const formas = [{ id: 'forma-vieja' }];
+    return {
+      _chartWidget: {
+        model: () => ({
+          mainSeries: () => ({
+            symbolInfo: () => ({ pricescale: 100 }),
+            bars: () => ({
+              lastIndex: () => velas.length - 1,
+              firstIndex: () => 0,
+              valueAt: (i: number) => velas[i],
+            }),
+          }),
+        }),
+      },
+      getAllShapes: () => formas.slice(),
+      createShape: async () => {},
+      createMultipointShape: async () => {},
+    };
+  }
+
+  it('dibujarNivel devuelve success:false si la forma no apareció', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.dibujarNivel(50900, 'Soporte', 'rojo');
+    const res = (await ejecutarComoLaPagina(expresiones[0]!, graficoQueNoDibuja())) as any;
+    expect(res.success).toBe(false);
+    expect(res.entity_id).toBeNull();
+  });
+
+  it('dibujarTendencia devuelve success:false si la forma no apareció', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.dibujarTendencia('ultimo_minimo', 'precio_actual', 'Tendencia', 'verde');
+    const res = (await ejecutarComoLaPagina(expresiones[0]!, graficoQueNoDibuja())) as any;
+    expect(res.success).toBe(false);
+    expect(res.entity_id).toBeNull();
+  });
+
+  it('dibujarLongPosition devuelve success:false si la forma no apareció', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.dibujarLongPosition(120, 115, 130, 'Long');
+    const res = (await ejecutarComoLaPagina(expresiones[0]!, graficoQueNoDibuja())) as any;
+    expect(res.success).toBe(false);
+    expect(res.entity_id).toBeNull();
+  });
+
+  it('dibujarShortPosition devuelve success:false si la forma no apareció', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.dibujarShortPosition(120, 125, 110, 'Short');
+    const res = (await ejecutarComoLaPagina(expresiones[0]!, graficoQueNoDibuja())) as any;
+    expect(res.success).toBe(false);
+    expect(res.entity_id).toBeNull();
+  });
+
+  it('y cuando la forma sí aparece, sigue devolviendo éxito con su id', async () => {
+    const tv = new TradingViewDesktop();
+    const expresiones = capturarExpresiones(tv);
+    await tv.dibujarNivel(50900, 'Soporte', 'rojo');
+    const { chart } = graficoFalso();
+    const res = (await ejecutarComoLaPagina(expresiones[0]!, chart)) as any;
+    expect(res.success).toBe(true);
+    expect(res.entity_id).toBe('forma-nueva');
+  });
+});

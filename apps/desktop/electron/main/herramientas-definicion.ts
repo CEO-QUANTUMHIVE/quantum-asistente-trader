@@ -404,6 +404,20 @@ export const HERRAMIENTAS_LIVE = [
         },
       },
       {
+        name: 'trader_dibujar_linea_vertical',
+        description:
+          'Traza una línea vertical sobre el tiempo de una vela del gráfico (último máximo, último mínimo o precio actual de las últimas 30 velas). Útil para marcar un momento concreto del precio. Requiere TradingView Desktop; si el dibujo no llega a crearse devuelve success:false en vez de dar por hecho que quedó marcado.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            tiempo: { type: 'STRING', enum: ['ultimo_maximo', 'ultimo_minimo', 'precio_actual'], description: 'Sobre qué momento de las últimas 30 velas cae la línea.' },
+            etiqueta: { type: 'STRING', description: 'Nombre visible de la línea.' },
+            color: { type: 'STRING', description: 'Color solicitado; por defecto amarillo.' },
+          },
+          required: ['tiempo', 'etiqueta'],
+        },
+      },
+      {
         name: 'trader_dibujar_tendencia',
         description:
           'Traza una linea de tendencia real (dos puntos, con pendiente) entre el ultimo maximo, el ultimo minimo o el precio actual de las ultimas 30 velas. Nunca inventa fechas: lee los puntos reales del grafico. Requiere TradingView Desktop.',

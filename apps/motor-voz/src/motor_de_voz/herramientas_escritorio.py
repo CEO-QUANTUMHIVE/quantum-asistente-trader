@@ -724,6 +724,21 @@ def para(
         )
 
     @llm.function_tool(
+        description="Traza una linea vertical sobre el tiempo de una vela del grafico (ultimo maximo, ultimo minimo o precio actual de las ultimas 30 velas). Sirve para marcar un momento concreto. Si el dibujo no llega a crearse devuelve success:false en vez de dar por hecho que quedo marcado."
+    )
+    async def trader_dibujar_linea_vertical(
+        tiempo: Literal["ultimo_maximo", "ultimo_minimo", "precio_actual"],
+        etiqueta: str,
+        color: str = "amarillo",
+    ) -> str:
+        return await _ejecutar(
+            participante,
+            destino,
+            "trader_dibujar_linea_vertical",
+            {"tiempo": tiempo, "etiqueta": etiqueta, "color": color},
+        )
+
+    @llm.function_tool(
         description="Traza una linea de tendencia real (dos puntos, con pendiente) entre el ultimo maximo, el ultimo minimo o el precio actual de las ultimas 30 velas. Nunca inventa fechas: lee los puntos reales del grafico."
     )
     async def trader_dibujar_tendencia(
@@ -1124,6 +1139,7 @@ def para(
                 trader_buscar_en_pantalla,
                 trader_clickear_en_pantalla,
                 trader_dibujar_nivel,
+                trader_dibujar_linea_vertical,
                 trader_dibujar_tendencia,
                 trader_dibujar_fibonacci,
                 trader_dibujar_rectangulo,

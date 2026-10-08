@@ -41,6 +41,7 @@ describe('herramientas del escritorio', () => {
       'trader_buscar_en_pantalla',
       'trader_clickear_en_pantalla',
       'trader_dibujar_nivel',
+      'trader_dibujar_linea_vertical',
       'trader_dibujar_tendencia',
       'trader_dibujar_fibonacci',
       'trader_dibujar_rectangulo',
