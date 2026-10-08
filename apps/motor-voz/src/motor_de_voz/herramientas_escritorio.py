@@ -200,13 +200,26 @@ MAPA HONESTO DE MT5 (que hay y que no hay):
 - trader_estado_mt5 devuelve: conectado, cuentas, cuentaActiva, servidor, moneda,
   demo y operacionPermitida. Si el MCP esta pareado trae ademas el bloque "mcp"
   con balance, equity, margen y posiciones abiertas; si no lo ves, no esta pareado.
-- trader_mt5 es la puerta al servidor MCP de MetaTrader 5. Ahi estan los precios
-  en vivo (get_chart_ticks_history, get_marketwatch_symbols), las velas OHLCV
-  (get_chart_history), las posiciones y el historial (get_trading_open_positions,
-  get_trading_history_positions), el grafico y sus indicadores
-  (chart_open, chart_add_indicator, list_available_indicators) y el calendario
-  economico (economic_calendar_list_events_by_currency). Devuelve lo que trajo:
-  si viene marcado como error, repeti el error; no lo reemplaces por nada.
+- PRECIO EN VIVO DE MT5: trader_mt5 con herramienta get_marketwatch_symbols.
+  Con el argumento [{"clave":"symbol","valor":"XAUUSD"}] devuelve UN simbolo con
+  su bid y ask reales de tu bróker; sin argumentos devuelve toda la watchlist
+  visible con sus cotizaciones, que sirve para listar pero abruma. Para un
+  precio puntual pon siempre el filtro symbol. Este es el precio de MT5; el de
+  TradingView es otro y puede diferir.
+- VELAS OHLCV DE MT5: trader_mt5 con get_chart_history y cuatro argumentos:
+  symbol, period (M1 M5 M15 M30 H1 H4 D1, entre otros), datetime_from y
+  datetime_to en ISO 8601. Las velas vienen en "history". Si no sabes la hora
+  actual, pedi primero get_time_information, que devuelve utc_time y
+  trade_server_last_known_time; datetime_to tiene que ser mayor que datetime_from.
+- get_chart_ticks_history hace lo mismo con ticks (time, bid, ask) pero TAMBIEN
+  exige datetime_from y datetime_to.
+- Posiciones, historial y cuenta: get_trading_open_positions,
+  get_trading_history_positions, get_trading_account_info. Calendario economico:
+  economic_calendar_list_events_by_currency. Grafico e indicadores de MT5:
+  chart_open, chart_add_indicator, list_available_indicators.
+- Si una llamada viene marcada como error, repeti ese error al usuario y no la
+  reemplaces por un dato de otro lado sin decirlo. Deci siempre de donde salio
+  el precio: MT5 o TradingView.
 - trader_mt5 no hace ordenes, no toca archivos y no manda peticiones por
   internet: eso no existe para vos.
 - trader_preparar_orden valida y devuelve vista previa SIN enviar nada.
@@ -566,15 +579,20 @@ def para(
 
     @llm.function_tool(
         description=(
-            "Lee datos en vivo de MetaTrader 5 por su servidor MCP: precios y velas, "
-            "posiciones e historial, watchlist, grafico e indicadores y calendario economico. "
-            "'herramienta' es el nombre tal cual del servidor, por ejemplo "
-            "get_trading_account_info (balance, equity, margen, tipo de cuenta), "
+            "Lee datos en vivo de MetaTrader 5 por su servidor MCP. "
+            "Para PRECIO usa get_marketwatch_symbols con el argumento symbol (por ejemplo "
+            "clave symbol, valor XAUUSD): devuelve bid y ask reales del bróker. Sin el "
+            "argumento symbol no trae cotizaciones, sólo el catalogo de simbolos: siempre "
+            "ponelo. "
+            "Para VELAS usa get_chart_history con cuatro argumentos: symbol, period "
+            "(M1 M5 M15 M30 H1 H4 D1, entre otros), datetime_from y datetime_to en ISO "
+            "8601; las velas vienen en la clave history. Si no sabes la hora actual, pedi "
+            "primero get_time_information, que devuelve utc_time y trade_server_last_known_time. "
+            "También hay get_trading_account_info (balance, equity, margen, tipo de cuenta), "
             "get_trading_open_positions (posiciones abiertas), "
-            "get_chart_ticks_history (ultimo tick con bid y ask), "
-            "get_chart_history (velas OHLCV), get_marketwatch_symbols (precios de la watchlist), "
-            "get_time_information, list_available_indicators y "
-            "economic_calendar_list_events_by_currency. "
+            "economic_calendar_list_events_by_currency (calendario) y "
+            "list_available_indicators. "
+            "'herramienta' es el nombre tal cual del servidor. "
             "'argumentos' va como LISTA de pares clave/valor, nunca como objeto: por "
             "ejemplo clave symbol con valor XAUUSD, o clave limit con valor 100. Si esa "
             "herramienta no lleva argumentos, dejalo vacio. Si la respuesta viene con un "

@@ -104,6 +104,44 @@ enVivo('MetaTrader 5 MCP en vivo', () => {
     expect(Array.isArray(lista)).toBe(true);
   });
 
+  it('el precio en vivo sale por get_marketwatch_symbols con el filtro symbol', async () => {
+    const mcp = crearMtp();
+    // Sin el filtro symbol el servidor devuelve el catálogo y NO trae cotizaciones;
+    // con el sí, trae bid y ask. Es la receta que le queda al asistente.
+    // Sin filtro trae toda la watchlist visible, con sus cotizaciones incluidas.
+    const watchlist = (await mcp.llamar('get_marketwatch_symbols', {})) as { symbols?: Array<Record<string, unknown>> };
+    expect(Array.isArray(watchlist.symbols)).toBe(true);
+    expect(watchlist.symbols?.length).toBeGreaterThan(0);
+    expect(typeof watchlist.symbols?.[0]?.['bid']).toBe('number');
+
+    // Con el filtro exacto llega sólo ese símbolo, y ese es el que hay que usar
+    // cuando se quiere UN precio: el sin-filtro responde un poco de todo.
+    const conPrecio = (await mcp.llamar('get_marketwatch_symbols', { symbol: 'XAUUSD' })) as {
+      symbols?: Array<Record<string, unknown>>;
+    };
+    const xau = conPrecio.symbols?.[0];
+    expect(xau).toBeTruthy();
+    expect(String(xau?.['symbol'])).toMatch(/xauusd/i);
+    expect(typeof xau?.['bid']).toBe('number');
+    expect(typeof xau?.['ask']).toBe('number');
+    expect(Number(xau?.['ask'])).toBeGreaterThanOrEqual(Number(xau?.['bid']));
+  });
+
+  it('las velas salen por get_chart_history con rango ISO y periodo', async () => {
+    const mcp = crearMtp();
+    const ahora = new Date();
+    const desde = new Date(ahora.getTime() - 6 * 60 * 60 * 1000);
+    const velas = (await mcp.llamar('get_chart_history', {
+      symbol: 'XAUUSD',
+      period: 'M5',
+      datetime_from: desde.toISOString(),
+      datetime_to: ahora.toISOString(),
+      limit: 3,
+    })) as { ok?: boolean; history?: unknown[] };
+    expect(velas.ok).toBe(true);
+    expect(Array.isArray(velas.history)).toBe(true);
+  });
+
   it('ninguna herramienta de escritura o de red cruza la whitelist, ni con la clave buena', async () => {
     const mcp = crearMtp();
     for (const prohibida of ['write_file', 'read_file', 'replace_text_in_file', 'delete_folder', 'send_web_request', 'shell']) {
