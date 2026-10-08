@@ -1050,8 +1050,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/trader/conexiones.ts": {
-    "mtime": 1791468382.5839198,
-    "ast_hash": "547c132a7e631b57e62d40c39507aebc",
+    "mtime": 1791469761.0229483,
+    "ast_hash": "7a8e212628dbfb77bf1a8ad21eb92bea",
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/trader/diagnostico-tradingview.ts": {
@@ -1065,8 +1065,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/trader/mcp.ts": {
-    "mtime": 1791468055.062021,
-    "ast_hash": "6625e1c1c9de9c571b0c7a34133f85c4",
+    "mtime": 1791471886.2857697,
+    "ast_hash": "0383daf639d872efa769e068b6eb5ea3",
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/trader/memoria.ts": {
@@ -1085,8 +1085,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/trader/servicio.ts": {
-    "mtime": 1791468218.931139,
-    "ast_hash": "170e14c9f313a0a56bbd2051fb121204",
+    "mtime": 1791469787.9453428,
+    "ast_hash": "1f58935298f3cf8453cbac9b5cfeb11c",
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/trader/tradingview-copia-local.ts": {
@@ -3190,8 +3190,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/trader/mt5-mcp.ts": {
-    "mtime": 1791468171.1830757,
-    "ast_hash": "6d7925ab6744d76a3aa24809267034a9",
+    "mtime": 1791471886.2804058,
+    "ast_hash": "b20a02e44016904d023ede1347699785",
     "semantic_hash": ""
   },
   "apps/desktop/test/clave-mt5.test.ts": {
@@ -3205,8 +3205,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/test/mt5-mcp.test.ts": {
-    "mtime": 1791469050.3407366,
-    "ast_hash": "6f6cad8c44651afb837bdca379f59bbf",
+    "mtime": 1791469802.488472,
+    "ast_hash": "7ba6a31063dab1e2623d5c72da1d8736",
     "semantic_hash": ""
   },
   "apps/motor-voz/tests/test_esquema_groq.py": {
@@ -3215,8 +3215,13 @@
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-10-08-conexion-mcp-mt5-un-click-design.md": {
-    "mtime": 1791468569.9749684,
-    "ast_hash": "3ef4e9a1ce283de9a1189e40f7b5bfa9",
+    "mtime": 1791472038.900519,
+    "ast_hash": "6d6cb16e669fb86c32dff170bea922d0",
+    "semantic_hash": ""
+  },
+  "apps/desktop/test/mt5-mcp-en-vivo.test.ts": {
+    "mtime": 1791471871.6834118,
+    "ast_hash": "34f36ed2da24bb02736a465abf2ac5f8",
     "semantic_hash": ""
   }
 }
