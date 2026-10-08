@@ -153,7 +153,6 @@ export class Mt5Mcp {
       this.cliente = new ClienteMcpTrader({
         url: this.url,
         token,
-        protocolVersion: '2025-06-18',
         fetchImpl: this.opciones.fetchImpl,
         timeoutMs: this.opciones.timeoutMs ?? 8000,
       });

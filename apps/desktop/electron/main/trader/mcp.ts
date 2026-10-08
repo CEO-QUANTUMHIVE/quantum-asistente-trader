@@ -3,8 +3,8 @@ export interface ConfiguracionMcpTrader {
   token?: string;
   /**
    * Versión que el cliente ofrece en `initialize`. Cada servidor devuelve la
-   * suya y a partir de ahí la pasamos a usar nosotros: MetaTrader 5 contesta
-   * 2025-06-18, no la 2025-11-25 que traía este cliente escrito a mano.
+   * suya y a partir de ahí la pasamos a usar nosotros: verificado en vivo
+   * contra MetaTrader 5, que ofrece 2025-11-25 y devuelve 2025-06-18.
    */
   protocolVersion?: string;
   /**

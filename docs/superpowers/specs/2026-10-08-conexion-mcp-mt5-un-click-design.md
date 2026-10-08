@@ -91,6 +91,10 @@ sea cero cambio para TradingView); después de `initialize` se pasa a usar la
 versión que devolvió el servidor; y la cabecera **omite** en `initialize`, que
 es el único pedido donde la versión todavía no está negociada.
 
+Verificado en vivo contra el terminal: el cliente ofrece `2025-11-25`, MT5
+devuelve `2025-06-18` y el cliente pasa a esa. Por eso `Mt5Mcp` no hardcodea
+ninguna — la que hace es negociar.
+
 ### 3.5 La clave se guarda cifrada o no se guarda
 
 `ClaveMt5` envuelve `safeStorage` de Electron (DPAPI en Windows): la clave queda
@@ -255,6 +259,13 @@ ya quedó conectado.
 - `servicio-trader.test.ts` — `estadoMt5()` con y sin clave, y fallo parcial;
   `traderMt5()` rechaza argumentos malformados.
 
+**`test/mt5-mcp-en-vivo.test.ts`** — contra el terminal real, se saltea si no
+hay `MT5_MCP_TOKEN` (necesita MT5 abierto y una clave pareada, así que en CI no
+corre). Cubre: la negociación de versión de protocolo, leer cuenta y posiciones
+con `Mt5Mcp`, que ninguna herramienta de escritura ni de red cruza la whitelist
+con la clave buena, y que una clave inventada da el `401` con el mensaje del
+pareo.
+
 **Paridad** — `npm run build` ya corre
 `scripts/verificar-herramientas-motor-voz.mjs`; `trader_mt5` debe existir en
 `.ts` y en `.py`.
@@ -270,6 +281,8 @@ pegar una clave inventada y ver `401` traducido al mensaje de la sección 5.
 - Tools de modelo nuevas para gráfico, indicadores y calendario: la whitelist
   los habilita por código, pero exponerlos al modelo es un paso aparte con su
   propio texto y sus propias pruebas.
-- Rotación de las claves MCP que quedaron expuestas en el chat y en una
-  captura durante esta investigación — hacerla al cerrar este trabajo.
+- Rotación de las claves MCP: quedaron impresas en el chat y en una captura
+  (la de `.mcp.json`, la de `.codex\config.toml` y la que se usó para esta
+  investigación). Cerrar con **Generar** en MT5 → Opciones → MCP y volver a
+  pegarlas en cada archivo que las tenga.
 - Auto-aprovisionamiento de la clave: verificado que no existe vía oficial.
