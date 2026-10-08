@@ -45,6 +45,7 @@ export const CANALES = {
   centroMemoria: 'centro:memoria',
   centroEventos: 'centro:eventos',
   centroEstado: 'centro:estado',
+  centroBitacora: 'centro:bitacora',
   centroConocimiento: 'centro:conocimiento',
   centroEstrategia: 'centro:estrategia',
 } as const;

@@ -93,6 +93,14 @@ const api = {
     ipcRenderer.invoke(CANALES.centroEventos),
   centroEstado: (): Promise<{ conexiones: EstadoConexionesTrader | null; modo: string }> =>
     ipcRenderer.invoke(CANALES.centroEstado),
+  /**
+   * Lee la bitácora sin pasar por el modelo. `accion: 'resumen'` trae el
+   * calendario agregado; `'dia'` el detalle de una fecha. Si MT5 no contesta,
+   * en vez de traer un calendario vacío (que se vería igual que un mes sin
+   * operaciones) viene `{ error: ... }` y el panel lo muestra tal cual.
+   */
+  centroBitacora: (consulta: { accion: 'resumen' | 'dia'; fecha?: string; dias?: number }) =>
+    ipcRenderer.invoke(CANALES.centroBitacora, consulta) as Promise<Record<string, unknown>>,
 } as const;
 
 export type ApiOrbe = typeof api;

@@ -570,6 +570,26 @@ function registrarIpc(): void {
     const conexiones = conexionesTrader?.actual() ?? null;
     return { conexiones, modo: servicioTrader ? 'disponible' : 'no_disponible' };
   });
+
+  // La bitácora se lee desde acá mismo, sin pasar por el modelo: los números
+  // salen del historial real de MT5 en el momento. Si MT5 no contesta el
+  // error vuelve como `{ error }` — el panel debe decir "MT5 no conectado" y
+  // nunca "sin operaciones", que es un fallo tapado que se ve igual que un
+  // sistema sano.
+  ipcMain.handle(CANALES.centroBitacora, async (_evento, consulta: unknown) => {
+    if (!servicioTrader) return { error: 'El servicio Trader no esta disponible.' };
+    const c = (typeof consulta === 'object' && consulta !== null
+      ? consulta
+      : {}) as Record<string, unknown>;
+    const args: Record<string, unknown> = { accion: String(c['accion'] ?? 'resumen') };
+    if (c['fecha']) args['fecha'] = String(c['fecha']);
+    if (c['dias'] !== undefined) args['dias'] = c['dias'];
+    try {
+      return await servicioTrader.bitacoraLeer(args);
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------

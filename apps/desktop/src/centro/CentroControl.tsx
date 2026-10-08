@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-type Pestana = 'resumen' | 'memoria' | 'operaciones' | 'reglas' | 'conocimiento' | 'eventos';
+type Pestana = 'resumen' | 'memoria' | 'operaciones' | 'reglas' | 'conocimiento' | 'eventos' | 'bitacora';
 
 interface EntradaMemoria {
   id: string;
@@ -8,6 +8,54 @@ interface EntradaMemoria {
   contenido: string;
   etiquetas: string[];
   creadaEn: string;
+}
+
+interface DiaBitacora {
+  fecha: string;
+  profit: number;
+  operaciones: number;
+  ganadoras: number;
+  perdedoras: number;
+  nota?: string;
+}
+
+interface ResumenBitacora {
+  desde: string;
+  hasta: string;
+  operaciones: number;
+  profit: number;
+  ganadoras: number;
+  perdedoras: number;
+  rachaGanadora: number;
+  rachaPerdedora: number;
+  mejorDia: string | null;
+  peorDia: string | null;
+  dias: DiaBitacora[];
+}
+
+interface OperacionBitacora {
+  positionId: string;
+  simbolo: string;
+  lado: string;
+  volumen: number;
+  profit: number;
+  cerradaEn: string;
+  motivoCierre?: string;
+  anotacion?: { nota: string; emocion?: string; setup?: string; reglasVioladas?: string[] };
+}
+
+interface DetalleDia {
+  fecha: string;
+  profit: number;
+  operaciones: number;
+  ganadoras: number;
+  perdedoras: number;
+  nota?: string;
+  operacionesDetalle: OperacionBitacora[];
+}
+
+interface RespuestaBitacora {
+  error?: string;
 }
 
 interface EventoTrader {
@@ -33,19 +81,54 @@ export function CentroControl() {
   const [memoria, setMemoria] = useState<EntradaMemoria[]>([]);
   const [eventos, setEventos] = useState<EventoTrader[]>([]);
   const [conexiones, setConexiones] = useState<EstadoConexiones | null>(null);
+  const [bitacora, setBitacora] = useState<ResumenBitacora | null>(null);
+  const [errorBitacora, setErrorBitacora] = useState<string | null>(null);
+  const [mes, setMes] = useState<{ anio: number; mes: number }>(() => {
+    const hoy = new Date();
+    return { anio: hoy.getFullYear(), mes: hoy.getMonth() };
+  });
+  const [diaAbierto, setDiaAbierto] = useState<string | null>(null);
+  const [detalle, setDetalle] = useState<{ cargando: boolean; error?: string; datos?: DetalleDia }>({
+    cargando: false,
+  });
 
   const cargarDatos = useCallback(async () => {
     try {
-      const [mem, ev, est] = await Promise.all([
+      const [mem, ev, est, bit] = await Promise.all([
         window.qh.centroMemoria(100),
         window.qh.centroEventos(),
         window.qh.centroEstado(),
+        window.qh.centroBitacora({ accion: 'resumen', dias: 365 }),
       ]);
       setMemoria(mem.entradas);
       setEventos(ev.eventos);
       setConexiones(est.conexiones as EstadoConexiones | null);
+      if (bit && typeof bit === 'object' && 'error' in bit) {
+        // MT5 caído o sin parear: se muestra y ya. Un mes en blanco se leería
+        // igual que "no operaste", que es justamente lo que hay que evitar.
+        setBitacora(null);
+        setErrorBitacora(String((bit as RespuestaBitacora).error));
+      } else {
+        setBitacora(bit as unknown as ResumenBitacora);
+        setErrorBitacora(null);
+      }
     } catch {
       // ignore
+    }
+  }, []);
+
+  const abrirDia = useCallback(async (fecha: string) => {
+    setDiaAbierto(fecha);
+    setDetalle({ cargando: true });
+    try {
+      const res = await window.qh.centroBitacora({ accion: 'dia', fecha });
+      if (res && typeof res === 'object' && 'error' in res) {
+        setDetalle({ cargando: false, error: String((res as RespuestaBitacora).error) });
+      } else {
+        setDetalle({ cargando: false, datos: res as unknown as DetalleDia });
+      }
+    } catch (error) {
+      setDetalle({ cargando: false, error: error instanceof Error ? error.message : String(error) });
     }
   }, []);
 
@@ -58,6 +141,7 @@ export function CentroControl() {
     { id: 'reglas', label: 'Reglas' },
     { id: 'conocimiento', label: 'Conocimiento' },
     { id: 'eventos', label: 'Eventos' },
+    { id: 'bitacora', label: 'Bitácora' },
   ];
 
   return (
@@ -86,6 +170,17 @@ export function CentroControl() {
         {pestana === 'reglas' && <PestanaReglas entradas={memoria} />}
         {pestana === 'conocimiento' && <PestanaConocimiento />}
         {pestana === 'eventos' && <PestanaEventos eventos={eventos} />}
+        {pestana === 'bitacora' && (
+          <PestanaBitacora
+            resumen={bitacora}
+            error={errorBitacora}
+            mes={mes}
+            setMes={setMes}
+            diaAbierto={diaAbierto}
+            detalle={detalle}
+            onAbrirDia={abrirDia}
+          />
+        )}
       </main>
     </div>
   );
@@ -254,6 +349,199 @@ function EstadoLinea({ label, estado, detalle }: { label: string; estado: string
     <div className="centro-estado-linea">
       <span className={`centro-dot ${clase}`} />
       <strong>{label}:</strong> {estado}{detalle ? ` — ${detalle}` : ''}
+    </div>
+  );
+}
+
+const MESES = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+];
+const DIAS_SEMANA = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
+
+const dinero = (n: number) =>
+  `${n > 0 ? '+' : ''}${n.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`;
+
+function PestanaBitacora({
+  resumen, error, mes, setMes, diaAbierto, detalle, onAbrirDia,
+}: {
+  resumen: ResumenBitacora | null;
+  error: string | null;
+  mes: { anio: number; mes: number };
+  setMes: (m: { anio: number; mes: number }) => void;
+  diaAbierto: string | null;
+  detalle: { cargando: boolean; error?: string; datos?: DetalleDia };
+  onAbrirDia: (fecha: string) => void;
+}) {
+  if (error) {
+    // Sin inventar nada: si MT5 no contesta, el calendario no existe.
+    return (
+      <div className="centro-card">
+        <h3>Bitácora</h3>
+        <p className="centro-err">{error}</p>
+        <p className="centro-vacio">
+          Los días ganadores y perdedores salen del historial del terminal, así que sin MT5
+          conectado no hay nada que mostrar. Esto no significa que no hubo operaciones.
+        </p>
+      </div>
+    );
+  }
+  if (!resumen) return <p className="centro-vacio">Cargando bitácora…</p>;
+
+  const mapa = new Map(resumen.dias.map((d) => [d.fecha, d] as const));
+  const { anio, mes: numeroMes } = mes;
+  const hueco = (new Date(anio, numeroMes, 1).getDay() + 6) % 7;
+  const diasDelMes = new Date(anio, numeroMes + 1, 0).getDate();
+  const celdas: Array<number | null> = [
+    ...Array.from({ length: hueco }, () => null),
+    ...Array.from({ length: diasDelMes }, (_, i) => i + 1),
+  ];
+  while (celdas.length % 7 !== 0) celdas.push(null);
+
+  const clave = (dia: number) =>
+    `${anio}-${String(numeroMes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+
+  const mover = (delta: number) => {
+    const nuevo = new Date(anio, numeroMes + delta, 1);
+    setMes({ anio: nuevo.getFullYear(), mes: nuevo.getMonth() });
+  };
+
+  const primerDia = clave(1);
+  const ultimoDia = clave(diasDelMes);
+  const fueraDeRango = primerDia < resumen.desde || ultimoDia > resumen.hasta;
+  const diasDelPeriodo = resumen.dias.filter(
+    (d) => d.fecha >= primerDia && d.fecha <= ultimoDia,
+  );
+  const profitMes = diasDelPeriodo.reduce((suma, d) => suma + d.profit, 0);
+
+  return (
+    <div className="centro-grid">
+      <div className="centro-card">
+        <div className="centro-mes">
+          <button className="centro-mes-btn" onClick={() => mover(-1)}>‹</button>
+          <h3>{MESES[numeroMes]} {anio}</h3>
+          <button className="centro-mes-btn" onClick={() => mover(1)}>›</button>
+        </div>
+
+        <div className="centro-calendario">
+          {DIAS_SEMANA.map((d) => (
+            <span key={d} className="centro-cal-dow">{d}</span>
+          ))}
+          {celdas.map((dia, i) => {
+            if (dia === null) return <span key={i} className="centro-dia vacio" />;
+            const info = mapa.get(clave(dia));
+            const signo = info ? (info.profit > 0 ? ' verde' : info.profit < 0 ? ' rojo' : ' gris') : '';
+            const marcado = diaAbierto === clave(dia) ? ' elegido' : '';
+            return (
+              <button
+                key={i}
+                className={`centro-dia${signo}${marcado}`}
+                onClick={() => onAbrirDia(clave(dia))}
+                title={info ? `${dinero(info.profit)} en ${info.operaciones} operación(es)` : 'Sin operaciones cargadas'}
+              >
+                <span className="centro-dia-num">{dia}</span>
+                {info && <span className="centro-dia-profit">{dinero(info.profit)}</span>}
+                {info?.nota && <span className="centro-dia-nota" title={info.nota}>✎</span>}
+              </button>
+            );
+          })}
+        </div>
+
+        {fueraDeRango && (
+          <p className="centro-vacio">
+            Este mes queda fuera de lo leído (desde {resumen.desde} hasta {resumen.hasta}).
+            Volve con ‹ para ver los meses cargados.
+          </p>
+        )}
+      </div>
+
+      <div className="centro-card">
+        <h3>Resumen</h3>
+        <div className="centro-stats">
+          <div><span className={`centro-stat-num ${resumen.profit >= 0 ? 'ok' : 'err'}`}>{dinero(resumen.profit)}</span> profit</div>
+          <div><span className="centro-stat-num">{resumen.operaciones}</span> operaciones</div>
+          <div><span className="centro-stat-num ok">{resumen.ganadoras}</span> ganadoras</div>
+          <div><span className="centro-stat-num err">{resumen.perdedoras}</span> perdedoras</div>
+        </div>
+        <div className="centro-estado-linea">
+          Racha: {resumen.rachaGanadora > 0
+            ? <strong className="ok">{resumen.rachaGanadora} días en verde</strong>
+            : resumen.rachaPerdedora > 0
+              ? <strong className="err">{resumen.rachaPerdedora} días en rojo</strong>
+              : 'ninguna'}
+        </div>
+        <div className="centro-estado-linea">Mejor día: {resumen.mejorDia ?? '—'}</div>
+        <div className="centro-estado-linea">Peor día: {resumen.peorDia ?? '—'}</div>
+        <div className="centro-estado-linea">Profit de {MESES[numeroMes]}: <strong className={profitMes >= 0 ? 'ok' : 'err'}>{dinero(profitMes)}</strong></div>
+        <p className="centro-vacio">Hacé clic en un día para ver sus operaciones.</p>
+      </div>
+
+      <div className="centro-card centro-card-wide">
+        {!diaAbierto ? (
+          <p className="centro-vacio">Ningún día seleccionado.</p>
+        ) : detalle.cargando ? (
+          <p className="centro-vacio">Cargando {diaAbierto}…</p>
+        ) : detalle.error ? (
+          <p className="centro-err">{detalle.error}</p>
+        ) : !detalle.datos ? (
+          <p className="centro-vacio">Sin detalle para {diaAbierto}.</p>
+        ) : (
+          <>
+            <h3>
+              {diaAbierto} —{' '}
+              <span className={detalle.datos.profit >= 0 ? 'ok' : 'err'}>
+                {dinero(detalle.datos.profit)}
+              </span>
+              {' '}en {detalle.datos.operaciones} operación(es)
+            </h3>
+            {detalle.datos.nota && <p className="centro-nota-dia">✎ {detalle.datos.nota}</p>}
+            {detalle.datos.operaciones.length === 0 ? (
+              <p className="centro-vacio">MT5 no registra operaciones cerradas en esta fecha.</p>
+            ) : (
+              <table className="centro-tabla">
+                <thead>
+                  <tr>
+                    <th>Cerrada</th><th>Símbolo</th><th>Lado</th><th>Profit</th><th>Motivo</th><th>Anotación</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detalle.datos.operacionesDetalle.map((op) => (
+                    <tr key={op.positionId}>
+                      <td>{op.cerradaEn.slice(11, 16)}</td>
+                      <td>{op.simbolo}</td>
+                      <td>{op.lado}</td>
+                      <td className={op.profit >= 0 ? 'ok' : 'err'}>{dinero(op.profit)}</td>
+                      <td>{op.motivoCierre ?? '—'}</td>
+                      <td className="centro-datos">
+                        {op.anotacion ? (
+                          <>
+                            {op.anotacion.nota}
+                            {(op.anotacion.emocion || op.anotacion.setup) && (
+                              <span className="centro-etiquetas">
+                                {op.anotacion.setup && <span className="centro-etiqueta">{op.anotacion.setup}</span>}
+                                {op.anotacion.emocion && <span className="centro-etiqueta">{op.anotacion.emocion}</span>}
+                              </span>
+                            )}
+                            {(op.anotacion.reglasVioladas?.length ?? 0) > 0 && (
+                              <span className="centro-etiquetas">
+                                {op.anotacion.reglasVioladas!.map((r) => (
+                                  <span key={r} className="centro-etiqueta centro-etiqueta-err">{r}</span>
+                                ))}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
