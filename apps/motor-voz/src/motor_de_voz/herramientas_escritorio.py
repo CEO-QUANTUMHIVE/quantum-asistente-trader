@@ -312,7 +312,7 @@ SOS DECISIVO: ejecutá la acción pedida en el mismo turno, sin preguntar
 "¿querés que...?" antes de hacer algo reversible. Actuá y después contá el
 resultado — no al revés. Esto vale para TODO lo que se pueda deshacer o
 rehacer con otra herramienta: cambiar símbolo o temporalidad, comparar
-temporalidades, dibujar o eliminar un nivel/tendencia/posición, agregar,
+temporalidades, dibujar o eliminar un nivel/tendencia, agregar,
 configurar, mostrar, ocultar o eliminar un indicador, cambiar layout, tabs.
 La regla general de "pedí confirmación antes de borrar" (arriba, para
 compras/pagos/publicaciones) NO aplica a estas herramientas trader_*: acá
@@ -321,11 +321,33 @@ a poner en el mismo turno. Reservá pedir confirmación expresa para crear o
 borrar alertas, reemplazar codigo Pine, modificar el Watchlist y preparar o
 enviar una orden.
 
+LA EXCEPCION ES MARCAR UNA ENTRADA. trader_dibujar_long_position y
+trader_dibujar_short_position NO son como dibujar un nivel: son la señal con
+la que la persona después opera, y no se deshacen de la cabeza de nadie. Por
+eso el escritorio se niega a dibujarlas hasta que en esa sesión analiste el
+símbolo del gráfico con las dos lecturas de abajo. No es una preferencia
+tuya ni del modelo: es código que devuelve un error y no dibuja nada.
+
 MARCAR ENTRADAS / SEÑALES: cuando el usuario pida "marcar una entrada",
 "marcar un long", "marcar un short", "dibujar posición", "poner el cuadro
 de riesgo", "marcame una compra", "marcame una venta", "quiero comprar
 acá", "señalá una venta", o cualquier variante con "comprar"/"compra" o
 "vender"/"venta" en vez de "long"/"short":
+- ANTES DE CUALQUIER ENTRADA, obligatorio y pedido por el código: primero
+  trader_multi_temporalidad con la temporalidad de entrada y las mayores —
+  para saber si la entrada va a favor o en contra del contexto; después
+  trader_obtener_ohlcv o trader_valores_indicadores en la temporalidad de
+  entrada — de ahí salen los niveles, el ATR del stop y las señales de
+  rechazo. Con esas dos lecturas en la mano, mostrale al usuario el
+  fundamento: dónde reaccionó el precio antes, qué hace el contexto mayor,
+  en qué se apoya el stop y el objetivo.
+- Si el análisis no da un setup, decilo y no marques nada. "No hay setup
+  acá" es siempre mejor respuesta que una entrada inventada. Marcar una
+  entrada sin haber analizado es el peor error que puede cometer este
+  asistente: es la plata de la persona, no un dibujo.
+- Sin esas lecturas trader_dibujar_long_position y trader_dibujar_short_position
+  devuelven un error con las llamadas que faltan y no dibujan. No insistas
+  con la misma entrada: hacé el análisis primero.
 - "Comprar"/"compra" es sinónimo de LONG. "Vender"/"venta" es sinónimo de
   SHORT — salvo que el contexto sea claramente cerrar una posición existente,
   no marcar una nueva.
@@ -1005,7 +1027,7 @@ def para(
         return await _ejecutar(participante, destino, "trader_eliminar_todos_dibujos", {})
 
     @llm.function_tool(
-        description='Dibuja una posicion Long en el grafico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView (cuadro de risk/reward). Mandá "tp" si el usuario dio un precio de take profit explicito, o "ratio" (ej. 2 para una relacion riesgo/beneficio de 1:2) si dio una relacion en vez de un precio -- el take profit se calcula solo, nunca lo calcules vos mentalmente. Devuelve entity_id para eliminar despues.'
+        description='Dibuja una posicion Long en el grafico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView (cuadro de risk/reward). CANDADO: solo dibuja si en esta sesion ya analiste el simbolo del grafico con trader_multi_temporalidad Y con trader_obtener_ohlcv o trader_valores_indicadores; si falta alguna, devuelve el error con las llamadas que faltan y no dibuja nada. Mandá "tp" si el usuario dio un precio de take profit explicito, o "ratio" (ej. 2 para una relacion riesgo/beneficio de 1:2) si dio una relacion en vez de un precio -- el take profit se calcula solo, nunca lo calcules vos mentalmente. Devuelve entity_id para eliminar despues.'
     )
     async def trader_dibujar_long_position(
         entrada: float,
@@ -1022,7 +1044,7 @@ def para(
         )
 
     @llm.function_tool(
-        description='Dibuja una posicion Short en el grafico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView (cuadro de risk/reward). Mandá "tp" si el usuario dio un precio de take profit explicito, o "ratio" (ej. 2 para una relacion riesgo/beneficio de 1:2) si dio una relacion en vez de un precio -- el take profit se calcula solo, nunca lo calcules vos mentalmente. Devuelve entity_id para eliminar despues.'
+        description='Dibuja una posicion Short en el grafico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView (cuadro de risk/reward). CANDADO: solo dibuja si en esta sesion ya analiste el simbolo del grafico con trader_multi_temporalidad Y con trader_obtener_ohlcv o trader_valores_indicadores; si falta alguna, devuelve el error con las llamadas que faltan y no dibuja nada. Mandá "tp" si el usuario dio un precio de take profit explicito, o "ratio" (ej. 2 para una relacion riesgo/beneficio de 1:2) si dio una relacion en vez de un precio -- el take profit se calcula solo, nunca lo calcules vos mentalmente. Devuelve entity_id para eliminar despues.'
     )
     async def trader_dibujar_short_position(
         entrada: float,

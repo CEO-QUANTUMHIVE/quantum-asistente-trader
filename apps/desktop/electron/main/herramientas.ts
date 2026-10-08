@@ -220,6 +220,7 @@ async function ejecutarUna(
       case 'trader_multi_temporalidad': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(await servicios.trader.multiTemporalidad(args['temporalidades']));
+        await servicios.trader.registrarAnalisis('trader_multi_temporalidad');
         break;
       }
       case 'trader_agregar_indicador': {
@@ -356,6 +357,7 @@ async function ejecutarUna(
       case 'trader_obtener_ohlcv': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(await servicios.trader.obtenerOhlcv(args['limite']));
+        await servicios.trader.registrarAnalisis('trader_obtener_ohlcv');
         break;
       }
       case 'trader_obtener_quote': {
@@ -366,6 +368,7 @@ async function ejecutarUna(
       case 'trader_valores_indicadores': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(await servicios.trader.valoresIndicadores());
+        await servicios.trader.registrarAnalisis('trader_valores_indicadores');
         break;
       }
       case 'trader_listar_alertas': {

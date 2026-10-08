@@ -691,7 +691,7 @@ export const HERRAMIENTAS_LIVE = [
       {
         name: 'trader_dibujar_long_position',
         description:
-          'Dibuja una posición Long en el gráfico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView. Mandá "tp" si el usuario dio un precio de take profit explícito, o "ratio" (ej. 2 para una relación riesgo/beneficio de 1:2) si dio una relación en vez de un precio -- el take profit se calcula solo, nunca lo calcules vos mentalmente. Devuelve el entity_id para eliminar después.',
+          'Dibuja una posición Long en el gráfico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView. CANDADO: sólo funciona si en esta sesión ya analiste el símbolo del gráfico con trader_multi_temporalidad Y con trader_obtener_ohlcv o trader_valores_indicadores; si no, devuelve el error con las llamadas que faltan y no dibuja nada — primero mostrale al usuario los números y recién después marcales la entrada. Mandá "tp" si el usuario dio un precio de take profit explícito, o "ratio" (ej. 2 para una relación riesgo/beneficio de 1:2) si dio una relación en vez de un precio -- el take profit se calcula solo, nunca lo calcules vos mentalmente. Devuelve el entity_id para eliminar después.',
         parameters: {
           type: 'OBJECT',
           properties: {
@@ -707,7 +707,7 @@ export const HERRAMIENTAS_LIVE = [
       {
         name: 'trader_dibujar_short_position',
         description:
-          'Dibuja una posición Short en el gráfico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView. Mandá "tp" si el usuario dio un precio de take profit explícito, o "ratio" (ej. 2 para una relación riesgo/beneficio de 1:2) si dio una relación en vez de un precio -- el take profit se calcula solo, nunca lo calcules vos mentalmente. Devuelve el entity_id para eliminar después.',
+          'Dibuja una posición Short en el gráfico con Entry, Stop Loss y Take Profit usando la herramienta nativa de TradingView. CANDADO: sólo funciona si en esta sesión ya analiste el símbolo del gráfico con trader_multi_temporalidad Y con trader_obtener_ohlcv o trader_valores_indicadores; si no, devuelve el error con las llamadas que faltan y no dibuja nada — primero mostrale al usuario los números y recién después marcales la entrada. Mandá "tp" si el usuario dio un precio de take profit explícito, o "ratio" (ej. 2 para una relación riesgo/beneficio de 1:2) si dio una relación en vez de un precio -- el take profit se calcula solo, nunca lo calcules vos mentalmente. Devuelve el entity_id para eliminar después.',
         parameters: {
           type: 'OBJECT',
           properties: {

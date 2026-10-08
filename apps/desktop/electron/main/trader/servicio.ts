@@ -9,6 +9,7 @@ import type { NavegadorQuantum } from '../navegador.js';
 import { como, ErrorMt5, ErrorTradingView, ErrorValidacion } from '../errores-rpc.js';
 import type { EventosTrader } from './eventos.js';
 import type { BitacoraTrader } from './bitacora.js';
+import { RegistroAnalisis, mensajeDeBloqueo } from './analisis-previo.js';
 
 export type ModoTrading = 'paper' | 'real';
 export const LADOS_ORDEN = ['compra', 'venta'] as const;
@@ -73,6 +74,8 @@ function simboloTradingView(valor: string): string {
 }
 
 export class ServicioTrader {
+  /** Qué se analizó y para qué símbolo: candado de trader_dibujar_*_position. */
+  private readonly analisisPrevio = new RegistroAnalisis();
   private readonly ordenes = new Map<string, OrdenPreparada>();
 
   constructor(
@@ -484,7 +487,51 @@ export class ServicioTrader {
     );
   }
 
+  /**
+   * Símbolo del gráfico conectado, o null si no se pudo leer.
+   *
+   * Devolver null a propósito: si no hay gráfico legible, el candado se
+   * aparta y deja que el dibujo dé su propio error ("necesita TradingView
+   * Desktop conectado"), que es más útil que hablar de análisis cuando no hay
+   * nada conectado.
+   */
+  private async simboloActual(): Promise<string | null> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || typeof tv.estadoGrafico !== 'function') return null;
+    try {
+      if (!(await tv.disponible())) return null;
+      const estado = (await tv.estadoGrafico()) as Record<string, unknown> | null;
+      const simbolo = typeof estado?.['symbol'] === 'string' ? estado['symbol'].trim() : '';
+      return simbolo || null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Anota que una herramienta de análisis corrió sobre el gráfico.
+   *
+   * Lo llama `herramientas.ts` desde los casos de análisis, después de que la
+   * llamada salió bien: si falló, no hay nada que registrar.
+   */
+  async registrarAnalisis(herramienta: string): Promise<void> {
+    this.analisisPrevio.registrar(herramienta, await this.simboloActual());
+  }
+
+  /** Niega marcar una entrada si no hay análisis fresco del símbolo actual. */
+  private async exigirAnalisisPrevio(): Promise<void> {
+    const simbolo = await this.simboloActual();
+    if (simbolo === null) return;
+    const veredicto = this.analisisPrevio.veredicto(simbolo);
+    if (veredicto.motivo !== 'ok') {
+      throw new ErrorValidacion(mensajeDeBloqueo(simbolo, veredicto));
+    }
+  }
+
   async dibujarLongPosition(args: Record<string, unknown>): Promise<unknown> {
+    // Primero el proceso, después los números: si no analicé el símbolo, los
+    // precios de la entrada dan igual — no corresponde dibujar nada todavía.
+    await this.exigirAnalisisPrevio();
     const entrada = Number(args['entrada']);
     const sl = Number(args['sl']);
     const ratio = numeroPositivo(args['ratio'], 'ratio', false);
@@ -518,6 +565,7 @@ export class ServicioTrader {
   }
 
   async dibujarShortPosition(args: Record<string, unknown>): Promise<unknown> {
+    await this.exigirAnalisisPrevio();
     const entrada = Number(args['entrada']);
     const sl = Number(args['sl']);
     const ratio = numeroPositivo(args['ratio'], 'ratio', false);
