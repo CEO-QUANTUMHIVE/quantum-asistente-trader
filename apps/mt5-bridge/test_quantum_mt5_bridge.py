@@ -13,6 +13,7 @@ class Mt5Falso:
     ACCOUNT_TRADE_MODE_DEMO = 0
     TRADE_ACTION_DEAL = 1
     TRADE_ACTION_PENDING = 5
+    TRADE_ACTION_SLTP = 6
     ORDER_TYPE_BUY = 0
     ORDER_TYPE_SELL = 1
     ORDER_TYPE_BUY_LIMIT = 2
@@ -21,6 +22,8 @@ class Mt5Falso:
     ORDER_TYPE_SELL_STOP = 5
     ORDER_TIME_GTC = 0
     ORDER_FILLING_RETURN = 2
+    POSITION_TYPE_BUY = 0
+    POSITION_TYPE_SELL = 1
 
     def __init__(self, demo=True):
         self.demo = demo
@@ -41,6 +44,9 @@ class Mt5Falso:
     def order_send(self, request):
         self.enviados.append(request)
         return SimpleNamespace(retcode=10009, order=77)
+    def positions_get(self, ticket=None):
+        # Una posición abierta de compra: cerrar debe mandar la venta.
+        return [SimpleNamespace(ticket=ticket, type=0, volume=0.1, symbol="EURUSD")]
 
 
 def test_estado_usa_la_cuenta_que_ya_esta_abierta_en_el_terminal():
@@ -60,7 +66,7 @@ def test_prepara_sin_ejecutar():
 
 def test_bloquea_dinero_real_aunque_haya_confirmacion():
     with pytest.raises(PermissionError, match="dinero real"):
-        AdaptadorMt5(Mt5Falso(demo=False)).enviar_demo({
+        AdaptadorMt5(Mt5Falso(demo=False)).enviar({
             "simbolo": "EURUSD", "lado": "compra", "tipo": "mercado",
             "cantidad": 0.1, "confirmacionUsuario": True,
         })
@@ -82,3 +88,107 @@ def test_el_estado_de_la_cuenta_tambien_exige_el_token_local():
     finally:
         servidor.shutdown()
         servidor.server_close()
+
+
+def _adaptador(demo: bool, carpeta) -> AdaptadorMt5:
+    return AdaptadorMt5(
+        Mt5Falso(demo=demo),
+        ruta_autorizaciones=str(carpeta / "autorizaciones.json"),
+    )
+
+
+ORDEN = {
+    "simbolo": "EURUSD", "lado": "compra", "tipo": "mercado",
+    "cantidad": 0.1, "confirmacionUsuario": True,
+}
+
+
+def test_demo_sigue_operando_sin_pasar_por_el_consentimiento(tmp_path):
+    adaptador = _adaptador(demo=True, carpeta=tmp_path)
+
+    resultado = adaptador.enviar(dict(ORDEN))
+
+    assert resultado["pedido"]["symbol"] == "EURUSD"
+
+
+def test_live_sin_autorizar_se_niega(tmp_path):
+    adaptador = _adaptador(demo=False, carpeta=tmp_path)
+
+    with pytest.raises(PermissionError, match="autoriz"):
+        adaptador.enviar(dict(ORDEN))
+
+
+def test_live_autorizada_envia_y_queda_registrada(tmp_path):
+    adaptador = _adaptador(demo=False, carpeta=tmp_path)
+    adaptador.autorizar({"login": "1001", "servidor": "Quantum-Real"})
+
+    resultado = adaptador.enviar(dict(ORDEN))
+
+    assert resultado["pedido"]["symbol"] == "EURUSD"
+    assert (tmp_path / "autorizaciones.json").exists()
+
+
+def test_revocar_vuelve_a_bloquear(tmp_path):
+    adaptador = _adaptador(demo=False, carpeta=tmp_path)
+    adaptador.autorizar({"login": "1001"})
+    adaptador.revocar({"login": "1001"})
+
+    with pytest.raises(PermissionError):
+        adaptador.enviar(dict(ORDEN))
+
+
+def test_cerrar_manda_la_operacion_contraria(tmp_path):
+    mt5 = Mt5Falso()
+    adaptador = AdaptadorMt5(mt5, ruta_autorizaciones=str(tmp_path / "a.json"))
+
+    adaptador.cerrar({"positionId": 55, "cantidad": 0.1, "confirmacionUsuario": True})
+
+    pedido = mt5.enviados[-1]
+    assert pedido["action"] == mt5.TRADE_ACTION_DEAL
+    # La posición era de compra, así que cerrar es vender.
+    assert pedido["type"] == mt5.ORDER_TYPE_SELL
+    assert pedido["volume"] == 0.1
+    assert pedido["position"] == 55
+
+
+def test_mover_sl_quita_el_que_queda_en_cero(tmp_path):
+    mt5 = Mt5Falso()
+    adaptador = AdaptadorMt5(mt5, ruta_autorizaciones=str(tmp_path / "a.json"))
+
+    adaptador.modificar({
+        "positionId": 55, "simbolo": "EURUSD", "sl": None, "tp": 1.5,
+        "confirmacionUsuario": True,
+    })
+
+    pedido = mt5.enviados[-1]
+    assert pedido["action"] == mt5.TRADE_ACTION_SLTP
+    assert pedido["position"] == 55
+    # MT5 entiende 0 como "sin stop loss".
+    assert pedido["sl"] == 0.0
+    assert pedido["tp"] == 1.5
+
+
+def test_cerrar_tambien_exige_el_consentimiento_en_live(tmp_path):
+    adaptador = _adaptador(demo=False, carpeta=tmp_path)
+
+    # Con la confirmación del usuario puesta, lo que falta es el registro de
+    # la cuenta: el consentimiento no se puede saltear.
+    with pytest.raises(PermissionError, match="autoriz"):
+        adaptador.cerrar({"positionId": 55, "cantidad": 0.1, "confirmacionUsuario": True})
+
+
+def test_cerrar_sin_posicion_abierta_avisa(tmp_path):
+    mt5 = Mt5Falso()
+    mt5.positions_get = lambda ticket=None: []
+    adaptador = AdaptadorMt5(mt5, ruta_autorizaciones=str(tmp_path / "a.json"))
+
+    with pytest.raises(ValueError, match="55"):
+        adaptador.cerrar({"positionId": 55, "cantidad": 0.1, "confirmacionUsuario": True})
+
+
+def test_cerrar_exige_la_confirmacion_del_usuario(tmp_path):
+    mt5 = Mt5Falso()
+    adaptador = AdaptadorMt5(mt5, ruta_autorizaciones=str(tmp_path / "a.json"))
+
+    with pytest.raises(PermissionError, match="confirmaci"):
+        adaptador.cerrar({"positionId": 55, "cantidad": 0.1})

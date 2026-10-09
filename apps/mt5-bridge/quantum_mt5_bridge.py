@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -20,9 +22,20 @@ def serializar(valor: Any) -> Any:
 
 
 class AdaptadorMt5:
-    def __init__(self, mt5: Any, ruta_terminal: str | None = None) -> None:
+    def __init__(
+        self,
+        mt5: Any,
+        ruta_terminal: str | None = None,
+        ruta_autorizaciones: str | None = None,
+    ) -> None:
         self.mt5 = mt5
         self.ruta_terminal = ruta_terminal
+        # Las autorizaciones de cuentas con dinero real viven junto al ejecutable:
+        # es el mismo Windows user que instaló, y así sobreviven a un reinicio
+        # sin tener que pedirle nada a nadie.
+        self.ruta_autorizaciones = ruta_autorizaciones or os.path.join(
+            os.path.dirname(os.path.abspath(sys.argv[0])), "autorizaciones.json"
+        )
 
     def estado(self) -> dict[str, Any]:
         kwargs = {"timeout": 5_000}
@@ -53,17 +66,125 @@ class AdaptadorMt5:
             raise RuntimeError(f"MT5 no pudo revisar la orden: {self.mt5.last_error()}")
         return {"pedido": pedido, "revision": serializar(resultado)}
 
-    def enviar_demo(self, datos: dict[str, Any]) -> dict[str, Any]:
+    def enviar(self, datos: dict[str, Any]) -> dict[str, Any]:
         estado = self.estado()
-        if not estado["demo"]:
-            raise PermissionError("La beta bloquea operaciones en cuentas con dinero real.")
-        if datos.get("confirmacionUsuario") is not True:
-            raise PermissionError("Falta la confirmación expresa del usuario.")
+        self._exigir_permiso_operar(estado, datos)
         pedido = self._pedido(datos)
         resultado = self.mt5.order_send(pedido)
         if resultado is None:
             raise RuntimeError(f"MT5 no pudo enviar la orden: {self.mt5.last_error()}")
         return {"pedido": pedido, "resultado": serializar(resultado)}
+
+    def cerrar(self, datos: dict[str, Any]) -> dict[str, Any]:
+        estado = self.estado()
+        self._exigir_permiso_operar(estado, datos)
+        ticket = self._posicion_requerida(datos)
+        posiciones = self.mt5.positions_get(ticket=ticket)
+        if not posiciones:
+            raise ValueError(f"La posición {ticket} no está abierta en este terminal.")
+        posicion = posiciones[0]
+        compra = posicion.type == self.mt5.POSITION_TYPE_BUY
+        simbolo = str(posicion.symbol)
+        tick = self.mt5.symbol_info_tick(simbolo)
+        if tick is None:
+            raise RuntimeError(f"No pude obtener el precio actual de {simbolo}.")
+        pedido: dict[str, Any] = {
+            # Cerrar es operar al revés sobre la misma posición.
+            "action": self.mt5.TRADE_ACTION_DEAL,
+            "symbol": simbolo,
+            "volume": float(datos.get("cantidad") or posicion.volume),
+            "type": self.mt5.ORDER_TYPE_SELL if compra else self.mt5.ORDER_TYPE_BUY,
+            "price": tick.bid if compra else tick.ask,
+            "position": ticket,
+            "deviation": 20,
+            "magic": 8142026,
+            "comment": "Quantum Trader beta",
+            "type_time": self.mt5.ORDER_TIME_GTC,
+            "type_filling": self.mt5.ORDER_FILLING_RETURN,
+        }
+        resultado = self.mt5.order_send(pedido)
+        if resultado is None:
+            raise RuntimeError(f"MT5 no pudo cerrar la posición: {self.mt5.last_error()}")
+        return {"pedido": pedido, "resultado": serializar(resultado)}
+
+    def modificar(self, datos: dict[str, Any]) -> dict[str, Any]:
+        estado = self.estado()
+        self._exigir_permiso_operar(estado, datos)
+        ticket = self._posicion_requerida(datos)
+        simbolo = str(datos.get("simbolo", "")).strip().upper()
+        if not simbolo:
+            raise ValueError("Falta el símbolo de la posición a mover.")
+        pedido: dict[str, Any] = {
+            "action": self.mt5.TRADE_ACTION_SLTP,
+            "symbol": simbolo,
+            "position": ticket,
+        }
+        for clave in ("sl", "tp"):
+            if clave in datos:
+                # MT5 entiende 0 como "sin stop loss" ni "sin take profit".
+                pedido[clave] = 0.0 if datos[clave] in (None, "", 0) else float(datos[clave])
+        if len(pedido) == 3:
+            raise ValueError("Falta el stop loss o el take profit a mover.")
+        resultado = self.mt5.order_send(pedido)
+        if resultado is None:
+            raise RuntimeError(f"MT5 no pudo mover la posición: {self.mt5.last_error()}")
+        return {"pedido": pedido, "resultado": serializar(resultado)}
+
+    def autorizar(self, datos: dict[str, Any]) -> dict[str, Any]:
+        estado = self.estado()
+        login = str(datos.get("login") or estado["cuentaActiva"]).strip()
+        if login != str(estado["cuentaActiva"]):
+            raise ValueError(
+                f"La cuenta {login} no es la que está abierta en este terminal "
+                f"({estado['cuentaActiva']})."
+            )
+        autorizaciones = self._leer_autorizaciones()
+        autorizaciones[login] = {
+            "servidor": str(datos.get("servidor") or estado["servidor"]),
+            "autorizadaEn": datetime.now().isoformat(timespec="seconds"),
+        }
+        self._escribir_autorizaciones(autorizaciones)
+        return {"autorizada": True, "cuenta": login, "demo": bool(estado["demo"])}
+
+    def revocar(self, datos: dict[str, Any]) -> dict[str, Any]:
+        login = str(datos.get("login", "")).strip()
+        autorizaciones = self._leer_autorizaciones()
+        autorizaciones.pop(login, None)
+        self._escribir_autorizaciones(autorizaciones)
+        return {"autorizada": False, "cuenta": login}
+
+    def _exigir_permiso_operar(self, estado: dict[str, Any], datos: dict[str, Any]) -> None:
+        if datos.get("confirmacionUsuario") is not True:
+            raise PermissionError("Falta la confirmación expresa del usuario.")
+        if estado["demo"]:
+            return
+        login = str(estado["cuentaActiva"])
+        if login not in self._leer_autorizaciones():
+            raise PermissionError(
+                f"La cuenta {login} tiene dinero real y todavía no la autorizaste. "
+                "Se hace una vez desde el panel, y queda registrada."
+            )
+
+    def _posicion_requerida(self, datos: dict[str, Any]) -> int:
+        ticket = datos.get("positionId")
+        if ticket in (None, "", 0, "0"):
+            raise ValueError("Falta el identificador de la posición.")
+        return int(ticket)
+
+    def _leer_autorizaciones(self) -> dict[str, Any]:
+        try:
+            with open(self.ruta_autorizaciones, "r", encoding="utf-8") as archivo:
+                datos = json.load(archivo)
+            return datos if isinstance(datos, dict) else {}
+        except (OSError, json.JSONDecodeError):
+            return {}
+
+    def _escribir_autorizaciones(self, autorizaciones: dict[str, Any]) -> None:
+        carpeta = os.path.dirname(self.ruta_autorizaciones)
+        if carpeta:
+            os.makedirs(carpeta, exist_ok=True)
+        with open(self.ruta_autorizaciones, "w", encoding="utf-8") as archivo:
+            json.dump(autorizaciones, archivo, ensure_ascii=False, indent=2)
 
     def _pedido(self, datos: dict[str, Any]) -> dict[str, Any]:
         simbolo = str(datos.get("simbolo", "")).strip().upper()
@@ -148,7 +269,15 @@ def crear_manejador(adaptador: AdaptadorMt5, token: str):
             if self.path == "/preview":
                 self._ejecutar(lambda: adaptador.preparar(datos))
             elif self.path == "/order":
-                self._ejecutar(lambda: adaptador.enviar_demo(datos))
+                self._ejecutar(lambda: adaptador.enviar(datos))
+            elif self.path == "/close":
+                self._ejecutar(lambda: adaptador.cerrar(datos))
+            elif self.path == "/modify":
+                self._ejecutar(lambda: adaptador.modificar(datos))
+            elif self.path == "/autorizar":
+                self._ejecutar(lambda: adaptador.autorizar(datos))
+            elif self.path == "/revocar":
+                self._ejecutar(lambda: adaptador.revocar(datos))
             else:
                 self._responder(404, {"error": "Ruta inexistente."})
 
