@@ -320,7 +320,13 @@ function registrarIpc(): void {
     return true;
   });
 
-  ipcMain.handle(CANALES.conexionesTrader, () => conexionesTrader?.actual());
+  ipcMain.handle(CANALES.conexionesTrader, async () => {
+    // El estado "conectado" de MT5 se comprueba acá, en el pedido de la
+    // interface, y no en un timer propio: así sólo se gasta cuando alguien
+    // está mirando, y el cartel deja de mentir apenas se cierra el terminal.
+    await conexionesTrader?.comprobarVida();
+    return conexionesTrader?.actual();
+  });
   ipcMain.handle(CANALES.conectarTradingViewWeb, () => conexionesTrader?.conectarTradingViewWeb());
   ipcMain.handle(CANALES.conectarTradingViewDesktop, () => conexionesTrader?.conectarTradingViewDesktop());
   ipcMain.handle(CANALES.conectarMt5, () => conexionesTrader?.conectarMt5());

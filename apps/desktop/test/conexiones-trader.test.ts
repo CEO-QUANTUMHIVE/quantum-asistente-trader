@@ -179,4 +179,52 @@ describe('ConexionesTrader', () => {
     expect(mt5Local.iniciar).not.toHaveBeenCalledWith(expect.stringContaining('liveupdate'));
     expect(estado.mt5.estado).toBe('conectado');
   });
+
+  describe('la vida real del cartel de MetaTrader 5', () => {
+    function conTerminal(listarProcesos: () => Promise<string>) {
+      return new ConexionesTrader({
+        navegador: navegador() as never,
+        mt5Local: {
+          iniciar: vi.fn(async () => ({ cuentas: ['9001'], cuentaActiva: '9001', demo: true })),
+        } as never,
+        detectarTerminalMt5: vi.fn(async () => 'C:\\Program Files\\MetaTrader 5\\terminal64.exe'),
+        listarProcesos: vi.fn(listarProcesos),
+      });
+    }
+
+    it('deja de decir listo cuando el terminal se cierra', async () => {
+      let abierto = true;
+      const conexiones = conTerminal(async () =>
+        abierto ? '"terminal64.exe","1234","Servicio de memoria","12.345 K"' : 'INFO: No hay tareas que coincidan',
+      );
+
+      await conexiones.conectarMt5();
+      expect(conexiones.actual().mt5.estado).toBe('conectado');
+
+      abierto = false;
+      const estado = await conexiones.comprobarVida();
+
+      expect(estado.mt5.estado).toBe('requiere_accion');
+      expect(estado.mt5.detalle).toContain('Conectar');
+      expect(estado.mt5.detalle).toContain('MetaTrader 5');
+    });
+
+    it('no toca el estado mientras el terminal siga abierto', async () => {
+      const conexiones = conTerminal(async () => '"terminal64.exe","1234"');
+
+      await conexiones.conectarMt5();
+      const estado = await conexiones.comprobarVida();
+
+      expect(estado.mt5.estado).toBe('conectado');
+      expect(estado.mt5.cuentaActiva).toBe('9001');
+    });
+
+    it('no inventa un estado para lo que nunca se conectó', async () => {
+      const conexiones = conTerminal(async () => 'INFO: No hay tareas que coincidan');
+
+      const estado = await conexiones.comprobarVida();
+
+      expect(estado.mt5.estado).toBe('desconectado');
+    });
+  });
 });

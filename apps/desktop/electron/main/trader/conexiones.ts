@@ -469,6 +469,29 @@ export class ConexionesTrader {
     }
   }
 
+  /**
+   * El cartel "MetaTrader 5 listo" era un recuerdo del último éxito: cerrabas
+   * el terminal y seguía mintiendo, con el botón muerto y sin manera de
+   * reconectar. Cada vez que la interface pide el estado, acá se comprueba
+   * que el terminal siga vivo de verdad.
+   *
+   * Se observa el proceso y no se le pega al /health del puente, porque ese
+   * endpoint llama mt5.initialize() y eso arranca el terminal solo: un sondeo
+   * así reabriría MT5 sin que nadie lo pida.
+   */
+  async comprobarVida(): Promise<EstadoConexionesTrader> {
+    if (this.estado.mt5.estado !== 'conectado') return this.actual();
+    if (await this.mt5Abierto()) return this.actual();
+    this.estado.mt5 = {
+      estado: 'requiere_accion',
+      titulo: 'MetaTrader 5',
+      detalle:
+        'MetaTrader 5 se desconectó (lo cerraste o se cayó el terminal). Abrilo, iniciá sesión y volvé a tocar Conectar.',
+      cuentas: [],
+    };
+    return this.actual();
+  }
+
   private async mt5Abierto(): Promise<boolean> {
     const listar = this.deps.listarProcesos ?? (async () => {
       const { stdout } = await ejecutarArchivo('tasklist.exe', [

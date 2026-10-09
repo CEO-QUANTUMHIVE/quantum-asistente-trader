@@ -176,6 +176,16 @@ export function Orbe(): JSX.Element {
   useEffect(() => {
     if (qh === null) return;
 
+    // El estado "conectado" de MT5 es un recuerdo del último éxito: sin este
+    // refresco, cerrar el terminal dejaba el cartel mintiendo "listo" con el
+    // botón muerto y sin poder reconectar. Cada 5 segundos la interface vuelve
+    // a pedir el estado y el proceso principal comprueba la vida real antes de
+    // responder. No es un timer del proceso principal: si nadie está mirando,
+    // no se gasta nada.
+    const relojConexiones = setInterval(() => {
+      void qh.conexionesTrader().then(setConexiones).catch(() => {});
+    }, 5_000);
+
     void qh.estadoActual().then(setEstado);
     void qh.listarFuentes().then(setFuentes).catch(() => {
       setAviso('No pude listar las ventanas abiertas de Windows.');
@@ -203,7 +213,10 @@ export function Orbe(): JSX.Element {
       }),
     ];
 
-    return () => bajas.forEach((baja) => baja());
+    return () => {
+      clearInterval(relojConexiones);
+      bajas.forEach((baja) => baja());
+    };
   }, [qh, agregar, cerrarTurno, sesionRemota]);
 
   useEffect(() => () => void sesionRemota.desconectar(), [sesionRemota]);
