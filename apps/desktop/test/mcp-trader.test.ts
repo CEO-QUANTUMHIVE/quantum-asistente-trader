@@ -31,4 +31,35 @@ describe('cliente MCP Trader', () => {
     const cliente = new ClienteMcpTrader({ url: '' });
     await expect(cliente.llamarHerramienta('x', {})).rejects.toThrow(/QH_TRADER_MCP_URL/);
   });
+
+  it('explica que hacer cuando el servidor MCP no existe', async () => {
+    const cliente = new ClienteMcpTrader({
+      url: 'https://mcp.quantum.test/mcp',
+      fetchImpl: vi.fn(async () => new Response('{"error":"Ruta inexistente."}', { status: 404 })),
+    });
+
+    await expect(cliente.llamarHerramienta('x', {})).rejects.toThrow(/Opciones/);
+  });
+
+  it('explica que hacer cuando MT5 esta cerrado', async () => {
+    // Un MT5 cerrado no llega como 404 ni como 401: llega como "fetch failed"
+    // del sistema, que sin traducir no le dice nada a quien lo lee.
+    const cliente = new ClienteMcpTrader({
+      url: 'https://mcp.quantum.test/mcp',
+      fetchImpl: vi.fn(async () => {
+        throw new TypeError('fetch failed');
+      }),
+    });
+
+    await expect(cliente.llamarHerramienta('x', {})).rejects.toThrow(/Abrí MT5, iniciá sesión/);
+  });
+
+  it('sigue avisando cuando MetaTrader rechaza la clave', async () => {
+    const cliente = new ClienteMcpTrader({
+      url: 'https://mcp.quantum.test/mcp',
+      fetchImpl: vi.fn(async () => new Response('', { status: 401 })),
+    });
+
+    await expect(cliente.llamarHerramienta('x', {})).rejects.toThrow(/Generá una nueva en Opciones/);
+  });
 });

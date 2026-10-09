@@ -106,7 +106,12 @@ export class ClienteMcpTrader {
         if (respuesta.status === 401) {
           throw new Error('MetaTrader 5 rechazó la clave del MCP. Generá una nueva en Opciones → MCP y volvé a pegarla.');
         }
-        throw new Error(`MCP respondio ${respuesta.status}.`);
+        if (respuesta.status === 404) {
+          throw new Error(
+            'MetaTrader 5 no tiene activo el servidor MCP. Abrí MT5 y en Opciones → MCP tocá Generar.',
+          );
+        }
+        throw new Error(`MCP respondió ${respuesta.status}.`);
       }
       this.sesionId = respuesta.headers.get('mcp-session-id') ?? this.sesionId;
       if (notificacion || respuesta.status === 202) return null;
@@ -115,6 +120,13 @@ export class ClienteMcpTrader {
       return rpc.result;
     } catch (error) {
       if (control?.signal.aborted) throw new Error('MetaTrader 5 no respondió a tiempo.');
+      // MT5 cerrado o el MCP caído no llega como 404 ni como 401: llega como
+      // "fetch failed" del sistema, que no le dice nada a quien lo lee.
+      if (error instanceof TypeError) {
+        throw new Error(
+          'MetaTrader 5 no está abierto o el MCP no está activo. Abrí MT5, iniciá sesión y probá de nuevo.',
+        );
+      }
       throw error;
     } finally {
       if (reloj) clearTimeout(reloj);
