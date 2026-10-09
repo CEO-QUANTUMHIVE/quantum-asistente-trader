@@ -251,27 +251,27 @@ describe('el detalle de un día', () => {
  * Lo escrito, en cambio, no depende de MT5: vive en esta máquina y se
  * superpone sobre la foto con lo que haya más nuevo.
  */
-describe('la foto de la última lectura (diario con MT5 caído)', () => {
-  it('con MT5 caído devuelve el último diario, marcado y con la fecha a la vista', async () => {
-    await bitacora.resumen('2026-10-01', '2026-10-31'); // la lectura buena
+describe('el diario guardado (se lee y se actualiza sin depender del terminal)', () => {
+  it('con MT5 caído devuelve lo guardado, marcado y con la fecha a la vista', async () => {
+    await bitacora.resumen('2026-10-01', '2026-10-31'); // la sincronización buena
     fallar = true;
 
-    const foto = await bitacora.resumen('2026-10-01', '2026-10-31');
+    const guardado = await bitacora.resumen('2026-10-01', '2026-10-31');
 
-    expect(foto.desactualizado).toBe(true);
-    expect(foto.motivoLectura).toBe('MT5 no responde');
-    expect(foto.momentoLectura).toBeTruthy();
-    // Los números son los de la foto, no cero y no un calendario en blanco.
-    expect(foto.profit).toBe(25);
-    expect(foto.dias).toHaveLength(3);
-    expect(foto.erroresRecurrentes).toEqual([]);
+    expect(guardado.desactualizado).toBe(true);
+    expect(guardado.motivoLectura).toBe('MT5 no responde');
+    expect(guardado.momentoLectura).toBeTruthy();
+    // Los números son los del diario guardado, no cero y no un calendario en blanco.
+    expect(guardado.profit).toBe(25);
+    expect(guardado.dias).toHaveLength(3);
+    expect(guardado.erroresRecurrentes).toEqual([]);
   });
 
-  it('sin ninguna lectura guardada el error sale afuera: foto no hay', async () => {
+  it('sin nada guardado el error sale afuera: diario no hay', async () => {
     fallar = true;
     await expect(bitacora.resumen('2026-10-01', '2026-10-31')).rejects.toThrow('MT5 no responde');
-    // Y tampoco se guarda una foto de una lectura que nunca salió bien.
-    expect((await bitacora.leerTodo()).ultimaLectura).toBeUndefined();
+    // Tampoco se guarda un diario de una lectura que nunca salió bien.
+    expect((await bitacora.leerTodo()).espejos).toBeUndefined();
   });
 
   it('vuelve a ser lectura fresca en cuanto MT5 contesta', async () => {
@@ -282,11 +282,32 @@ describe('la foto de la última lectura (diario con MT5 caído)', () => {
     fallar = false;
     const fresco = await bitacora.resumen('2026-10-01', '2026-10-31');
     expect(fresco.desactualizado).toBeUndefined();
-    expect(fresco.momentoLectura).toBeUndefined();
     expect(fresco.motivoLectura).toBeUndefined();
+    // El sello siempre está: es lo que permite saber de cuándo es lo que se mira.
+    expect(fresco.momentoLectura).toBeTruthy();
   });
 
-  it('lo que se anota con MT5 caído aparece igual: lo escrito no es de la foto', async () => {
+  it('acumula entre lecturas: si MT5 recorta el historial, el diario no pierde días', async () => {
+    await bitacora.resumen('2026-10-01', '2026-10-31'); // vio los 5 cierres
+
+    // Así llega a pasar cuando el terminal devuelve menos historial que antes.
+    const recortado = new BitacoraTrader(carpeta, 'usuario de prueba', async () => ({
+      positions: [HISTORIAL.positions[4]!],
+    }));
+    const resumen = await recortado.resumen('2026-10-01', '2026-10-31');
+    expect(resumen.dias.map((d) => d.fecha)).toEqual(['2026-10-06', '2026-10-07', '2026-10-08']);
+    expect(resumen.profit).toBe(25);
+
+    // Y con el terminal caído, los tres siguen ahí.
+    const caido = new BitacoraTrader(carpeta, 'usuario de prueba', async () => {
+      throw new Error('MT5 no responde');
+    });
+    const guardado = await caido.resumen('2026-10-01', '2026-10-31');
+    expect(guardado.desactualizado).toBe(true);
+    expect(guardado.dias.map((d) => d.fecha)).toEqual(['2026-10-06', '2026-10-07', '2026-10-08']);
+  });
+
+  it('lo que se anota con MT5 caído aparece igual: lo escrito no es del terminal', async () => {
     await bitacora.resumen('2026-10-01', '2026-10-31');
     fallar = true;
     await bitacora.anotarDia('2026-10-08', {
@@ -294,27 +315,88 @@ describe('la foto de la última lectura (diario con MT5 caído)', () => {
       errores: ['Entré sin confirmación'],
     });
 
-    const foto = await bitacora.resumen('2026-10-01', '2026-10-31');
+    const guardado = await bitacora.resumen('2026-10-01', '2026-10-31');
 
-    expect(foto.desactualizado).toBe(true);
-    expect(foto.dias.find((d) => d.fecha === '2026-10-08')?.psicologia).toContain('MetaTrader cerrado');
+    expect(guardado.desactualizado).toBe(true);
+    expect(guardado.dias.find((d) => d.fecha === '2026-10-08')?.psicologia).toContain('MetaTrader cerrado');
     // Hasta los agregados se recalculan: el patrón tiene que verse aunque el
-    // profit venga de la foto.
-    expect(foto.erroresRecurrentes[0]).toMatchObject({ error: 'Entré sin confirmación', dias: 1 });
-    expect(foto.diasMalos.map((d) => d.fecha)).toEqual(['2026-10-08']);
+    // profit venga del diario guardado.
+    expect(guardado.erroresRecurrentes[0]).toMatchObject({ error: 'Entré sin confirmación', dias: 1 });
+    expect(guardado.diasMalos.map((d) => d.fecha)).toEqual(['2026-10-08']);
   });
 
-  it('anotar no borra la foto guardada', async () => {
+  it('anotar no borra el diario guardado', async () => {
     await bitacora.resumen('2026-10-01', '2026-10-31');
-    await bitacora.anotarDia('2026-10-08', { nota: 'esto no debería tirar la foto' });
+    await bitacora.anotarDia('2026-10-08', { nota: 'esto no debería tirar el diario' });
 
-    expect((await bitacora.leerTodo()).ultimaLectura?.resumen.profit).toBe(25);
+    const datos = await bitacora.leerTodo();
+    const espejo = datos.espejos![datos.cuentaActiva!]!;
+    expect(Object.values(espejo.operaciones)).toHaveLength(5);
   });
 
-  it('el detalle de un día sigue pidiendo MT5: la foto no inventa operaciones de a una', async () => {
+  it('el detalle de un día se sirve del diario guardado, con sus operaciones de a una', async () => {
     await bitacora.resumen('2026-10-01', '2026-10-31');
     fallar = true;
-    await expect(bitacora.detalleDia('2026-10-08')).rejects.toThrow('MT5 no responde');
+
+    const detalle = await bitacora.detalleDia('2026-10-07');
+
+    expect(detalle.desactualizado).toBe(true);
+    expect(detalle.profit).toBe(15);
+    expect(detalle.operacionesDetalle.map((o) => o.positionId)).toEqual(['3', '4']);
+    expect(detalle.momentoLectura).toBeTruthy();
+  });
+
+  it('un día que nunca se sincronizó, con MT5 caído, no se contesta de yapa', async () => {
+    await bitacora.resumen('2026-10-01', '2026-10-31'); // sólo cubre octubre
+    fallar = true;
+
+    await expect(bitacora.detalleDia('2026-09-15')).rejects.toThrow(/todavía no estaba en el diario/);
+  });
+
+  it('devuelve el saldo de la cuenta: es la base del % del calendario', async () => {
+    const conSaldo = new BitacoraTrader(
+      carpeta,
+      'usuario de prueba',
+      async () => HISTORIAL,
+      async () => ({ login: '12345', balance: 5000, currency: 'USD' }),
+    );
+
+    const fresco = await conSaldo.resumen('2026-10-01', '2026-10-31');
+    expect(fresco.balance).toBe(5000);
+    expect(fresco.moneda).toBe('USD');
+
+    // El saldo no depende de que el terminal conteste ahora: viene guardado.
+    fallar = true;
+    const guardado = await conSaldo.resumen('2026-10-01', '2026-10-31');
+    expect(guardado.balance).toBe(5000);
+  });
+
+  it('cada cuenta tiene su diario: no se mezclan los profits de dos cuentas', async () => {
+    let cuenta = 'demo-1';
+    let historialActivo: unknown = HISTORIAL;
+    const conCuentas = new BitacoraTrader(
+      carpeta,
+      'usuario de prueba',
+      async () => historialActivo,
+      async () => ({ login: cuenta, balance: 5000 }),
+    );
+
+    const demo = await conCuentas.resumen('2026-10-01', '2026-10-31');
+    expect(demo.dias).toHaveLength(3);
+
+    // Otra cuenta, con otro historial: tiene que arrancar su diario aparte.
+    cuenta = 'real-2';
+    historialActivo = { positions: [HISTORIAL.positions[4]!] };
+    const real = await conCuentas.resumen('2026-10-01', '2026-10-31');
+    expect(real.dias.map((d) => d.fecha)).toEqual(['2026-10-08']);
+    expect(real.profit).toBe(-40);
+
+    // Al volver a la primera, su diario sigue intacto y sin nada de la otra.
+    cuenta = 'demo-1';
+    historialActivo = HISTORIAL;
+    const deVuelta = await conCuentas.resumen('2026-10-01', '2026-10-31');
+    expect(deVuelta.dias).toHaveLength(3);
+    expect(deVuelta.profit).toBe(25);
   });
 });
 

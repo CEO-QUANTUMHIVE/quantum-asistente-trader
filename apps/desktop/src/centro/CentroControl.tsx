@@ -51,6 +51,13 @@ interface ResumenBitacora {
   dias: DiaBitacora[];
   erroresRecurrentes: ErrorRecurrente[];
   diasMalos: DiaMalo[];
+  /** Saldo contra el que se calcula el % de cada día. */
+  balance?: number;
+  moneda?: string;
+  /** true = MT5 no contestó ahora: estos números salen del diario guardado. */
+  desactualizado?: boolean;
+  momentoLectura?: string;
+  motivoLectura?: string;
 }
 
 interface OperacionBitacora {
@@ -75,6 +82,13 @@ interface DetalleDia {
   errores?: string[];
   planRespetado?: boolean;
   operacionesDetalle: OperacionBitacora[];
+  /** Saldo contra el que va el % de este día. */
+  balance?: number;
+  moneda?: string;
+  /** true = MT5 no contestó: esto salió del diario guardado. */
+  desactualizado?: boolean;
+  momentoLectura?: string;
+  motivoLectura?: string;
 }
 
 interface RespuestaBitacora {
@@ -398,6 +412,24 @@ const DIAS_SEMANA = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
 const dinero = (n: number) =>
   `${n > 0 ? '+' : ''}${n.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`;
 
+/**
+ * El % que un importe representa sobre el saldo de la cuenta.
+ *
+ * Sin saldo no hay % que mostrar, y no se inventa uno: un profit de 50 en una
+ * cuenta de 500 y en una de 50.000 son el mismo número en USD y no la misma
+ * operación. Un importe chico en una cuenta grande redondea a cero, y un
+ * "0,00%" falso es peor que decir que es menos que un centavo.
+ */
+const porcentaje = (n: number, balance?: number): string | null => {
+  if (typeof balance !== 'number' || !Number.isFinite(balance) || balance <= 0) return null;
+  const pct = (n / balance) * 100;
+  if (pct !== 0 && Math.abs(pct) < 0.005) return `${pct > 0 ? '+' : '-'}<0,01%`;
+  return `${pct > 0 ? '+' : ''}${pct.toLocaleString('es-AR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}%`;
+};
+
 function PestanaBitacora({
   resumen, error, mes, setMes, diaAbierto, detalle, onAbrirDia, memoria, recargarTrasAnotar,
 }: {
@@ -420,16 +452,17 @@ function PestanaBitacora({
         <h3>Bitácora</h3>
         <p className="centro-err">{error}</p>
         <p className="centro-vacio">
-          Los días ganadores y perdedores salen del historial del terminal, así que sin MT5
-          conectado no hay nada que mostrar. Esto no significa que no hubo operaciones.
+          El diario todavía no se sincronizó con MT5: esa primera carga necesita el terminal
+          abierto, y a partir de ahí se va guardando en tu equipo y se lee sin MT5.
+          Esto no significa que no hubo operaciones.
         </p>
       </div>
     );
   }
   if (!resumen) return <p className="centro-vacio">Cargando bitácora…</p>;
 
-  // MT5 no contestó esta vez y esto es la última foto guardada. Va con el
-  // sello a la vista: si no, sería un número de ayer disfrazado de hoy.
+  // MT5 no contestó esta vez y esto es el diario guardado en esta máquina.
+  // Va con el sello a la vista: si no, sería un número viejo disfrazado de hoy.
   const lecturaGuardada = resumen.desactualizado
     ? new Date(resumen.momentoLectura ?? '').toLocaleString('es-AR', {
         dateStyle: 'medium',
@@ -465,14 +498,16 @@ function PestanaBitacora({
     (d) => d.fecha >= primerDia && d.fecha <= ultimoDia,
   );
   const profitMes = diasDelPeriodo.reduce((suma, d) => suma + d.profit, 0);
+  const resumenPct = porcentaje(resumen.profit, resumen.balance);
+  const mesPct = porcentaje(profitMes, resumen.balance);
 
   return (
     <div className="centro-grid">
       {lecturaGuardada && (
         <p className="centro-aviso-lectura">
           ⚠️ MT5 no respondió ({resumen.motivoLectura ?? 'sin conexión con el terminal'}).
-          Estos números son la <strong>última lectura guardada, del {lecturaGuardada}</strong>,
-          no los de hoy. Abrí MetaTrader y tocá ↻ Actualizar para tener el diario al día.
+          Estos números salen de <strong>lo que el diario tiene guardado, sincronizado el {lecturaGuardada}</strong>.
+          Se actualiza solo la próxima vez que MT5 conecte.
         </p>
       )}
       <div className="centro-card centro-card-calendario">
@@ -489,6 +524,7 @@ function PestanaBitacora({
           {celdas.map((dia, i) => {
             if (dia === null) return <span key={i} className="centro-dia vacio" />;
             const info = mapa.get(clave(dia));
+            const pct = info ? porcentaje(info.profit, resumen.balance) : null;
             const signo = info ? (info.profit > 0 ? ' verde' : info.profit < 0 ? ' rojo' : ' gris') : '';
             const marcado = diaAbierto === clave(dia) ? ' elegido' : '';
             const conErrores = (info?.errores?.length ?? 0) > 0 ? ' tiene-errores' : '';
@@ -497,10 +533,17 @@ function PestanaBitacora({
                 key={i}
                 className={`centro-dia${signo}${marcado}${conErrores}`}
                 onClick={() => onAbrirDia(clave(dia))}
-                title={info ? `${dinero(info.profit)} en ${info.operaciones} operación(es)` : 'Sin operaciones cargadas'}
+                title={
+                  info
+                    ? `${dinero(info.profit)}${pct ? ` (${pct})` : ''} en ${info.operaciones} operación(es)`
+                    : 'Sin operaciones cargadas'
+                }
               >
                 <span className="centro-dia-num">{dia}</span>
                 {info && <span className="centro-dia-profit">{dinero(info.profit)}</span>}
+                {/* El % dice lo que el USD no: 50 no es lo mismo en una cuenta
+                    de 500 que en una de 50.000. Sin saldo no se muestra. */}
+                {info && pct && <span className="centro-dia-pct">{pct}</span>}
                 {(info?.errores?.length ?? 0) > 0 && (
                   <span className="centro-dia-errores" title={info!.errores!.join('\n')}>
                     {info!.errores!.length} ⚠
@@ -526,11 +569,24 @@ function PestanaBitacora({
       <div className="centro-card">
         <h3>Resumen</h3>
         <div className="centro-stats">
-          <div><span className={`centro-stat-num ${resumen.profit >= 0 ? 'ok' : 'err'}`}>{dinero(resumen.profit)}</span> profit</div>
+          <div>
+            <span className={`centro-stat-num ${resumen.profit >= 0 ? 'ok' : 'err'}`}>{dinero(resumen.profit)}</span>
+            {resumenPct && <span className="centro-pct"> {resumenPct}</span>} profit
+          </div>
           <div><span className="centro-stat-num">{resumen.operaciones}</span> operaciones</div>
           <div><span className="centro-stat-num ok">{resumen.ganadoras}</span> ganadoras</div>
           <div><span className="centro-stat-num err">{resumen.perdedoras}</span> perdedoras</div>
         </div>
+        {typeof resumen.balance === 'number' && resumen.balance > 0 && (
+          <div className="centro-estado-linea">
+            Base del %:{' '}
+            <strong>
+              {resumen.balance.toLocaleString('es-AR', { maximumFractionDigits: 2 })}
+              {resumen.moneda ? ` ${resumen.moneda}` : ''}
+            </strong>{' '}
+            <em className="centro-pct-nota">saldo de la cuenta</em>
+          </div>
+        )}
         <div className="centro-estado-linea">
           Racha: {resumen.rachaGanadora > 0
             ? <strong className="ok">{resumen.rachaGanadora} días en verde</strong>
@@ -540,7 +596,12 @@ function PestanaBitacora({
         </div>
         <div className="centro-estado-linea">Mejor día: {resumen.mejorDia ?? '—'}</div>
         <div className="centro-estado-linea">Peor día: {resumen.peorDia ?? '—'}</div>
-        <div className="centro-estado-linea">Profit de {MESES[numeroMes]}: <strong className={profitMes >= 0 ? 'ok' : 'err'}>{dinero(profitMes)}</strong></div>
+        <div className="centro-estado-linea">
+          Profit de {MESES[numeroMes]}:{' '}
+          <strong className={profitMes >= 0 ? 'ok' : 'err'}>
+            {dinero(profitMes)}{mesPct ? ` (${mesPct})` : ''}
+          </strong>
+        </div>
         <p className="centro-vacio">Hacé clic en un día para ver sus operaciones.</p>
       </div>
 
@@ -620,14 +681,17 @@ function PestanaBitacora({
               {diaCache && (
                 <>
                   {' '}— <span className={diaCache.profit >= 0 ? 'ok' : 'err'}>{dinero(diaCache.profit)}</span>
-                  {' '}en {diaCache.operaciones} operación(es) <em>(última lectura)</em>
+                  {porcentaje(diaCache.profit, resumen.balance)
+                    ? ` (${porcentaje(diaCache.profit, resumen.balance)})`
+                    : ''}
+                  {' '}en {diaCache.operaciones} operación(es) <em>(diario guardado)</em>
                 </>
               )}
             </h3>
             <p className="centro-err">{detalle.error}</p>
             <p className="centro-vacio">
               {diaCache
-                ? 'Las operaciones de a una se listan cuando MT5 conteste; estos números son los de la última lectura guardada.'
+                ? 'Estos números salen del diario guardado en tu equipo; las operaciones de a una se listan cuando MT5 conteste.'
                 : 'Las operaciones de este día se listan cuando MT5 conteste.'}
               {' '}Mientras tanto podés anotar igual: <strong>las anotaciones se guardan en tu equipo</strong> y no
               necesitan el terminal.
@@ -642,6 +706,9 @@ function PestanaBitacora({
               {diaAbierto} —{' '}
               <span className={detalle.datos.profit >= 0 ? 'ok' : 'err'}>
                 {dinero(detalle.datos.profit)}
+                {porcentaje(detalle.datos.profit, detalle.datos.balance)
+                  ? ` (${porcentaje(detalle.datos.profit, detalle.datos.balance)})`
+                  : ''}
               </span>
               {' '}en {detalle.datos.operaciones} operación(es)
             </h3>
@@ -672,7 +739,11 @@ function PestanaBitacora({
                 se cumplía y un día sin trades mostraba una tabla vacía, que se
                 lee igual que "hubo un error". Se compara la lista de a una. */}
             {detalle.datos.operacionesDetalle.length === 0 ? (
-              <p className="centro-vacio">MT5 no registra operaciones cerradas en esta fecha.</p>
+              <p className="centro-vacio">
+                {detalle.datos.desactualizado
+                  ? 'MT5 no contestó y, en lo que el diario tiene sincronizado, este día no registra operaciones cerradas.'
+                  : 'MT5 no registra operaciones cerradas en esta fecha.'}
+              </p>
             ) : (
               <table className="centro-tabla">
                 <thead>

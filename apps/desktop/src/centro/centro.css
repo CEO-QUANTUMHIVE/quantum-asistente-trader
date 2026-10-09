@@ -412,6 +412,29 @@ body {
 .centro-dia.verde .centro-dia-profit { color: var(--qh-green); }
 .centro-dia.rojo .centro-dia-profit { color: var(--qh-red); }
 
+/* El % del día sobre el saldo de la cuenta: va más chico que el USD para que
+   las dos cifras entren en la celda sin pelearse. */
+.centro-dia-pct {
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.centro-dia.verde .centro-dia-pct { color: var(--qh-green); }
+.centro-dia.rojo .centro-dia-pct { color: var(--qh-red); }
+
+.centro-pct {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.centro-pct-nota {
+  font-size: 12px;
+  font-style: normal;
+  opacity: 0.65;
+}
+
 .centro-dia-nota {
   font-size: 11px;
   opacity: 0.85;

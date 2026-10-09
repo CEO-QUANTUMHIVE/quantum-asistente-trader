@@ -1,27 +1,27 @@
 /**
  * Bitácora de trading — el diario con los días ganadores y perdedores.
  *
- * Diseño aprobado (enfoque 2): **los números viven en MT5, acá se guardan
- * sólo las anotaciones.** El historial de operaciones cerradas del terminal es
- * la verdad; la bitácora lo agrupa por día al vuelo y le superpone lo que MT5
- * no sabe — emoción, setup, por qué entré, reglas violadas — enlazado por
- * `position_id`.
+ * **El diario es del programa y vive en esta máquina.** Cada vez que MT5
+ * conecta, lo que devuelve el historial se va guardando acá, operación por
+ * operación; entre conexión y conexión el calendario se arma con lo guardado.
+ * La bitácora no depende del terminal para existir: sólo para actualizarse.
  *
- * Por qué no un espejo local: tendríamos dos fuentes que pueden divergir y
- * habría que reconciliarlas. El repo ya tiene esa trampa anotada ("el archivo
- * de una migración aplicada no es el estado de producción"). Sin duplicados no
- * hay reconciliación.
+ * MT5 sigue siendo la verdad de los números. Por eso la regla de merge:
+ * - lo que MT5 trae ahora manda sobre lo que había guardado (si corrigió un
+ *   profit, se guarda la corrección);
+ * - lo que MT5 ya no trae **no se borra**: el terminal recorta historial y un
+ *   día que desaparece de su lista no deja de haber pasado. Si se perdiera, el
+ *   diario diría que no operaste.
  *
- * Si MT5 no responde, el resultado dice "MT5 no conectado" — nunca "sin
- * operaciones". Un fallo tapado se ve igual que un sistema sano: es la regla
- * de oro de este repo.
+ * ¿Por qué no leerlo siempre del terminal y listo? Porque el reclamo es real:
+ * un diario que desaparece cuando apagás la plataforma no es un diario. La
+ * divergencia que esto abre se cubre con dos cosas: el merge de arriba (MT5
+ * manda en lo que trae) y el sello `momentoLectura` (qué tan viejo está lo que
+ * se muestra cuando el terminal no contesta).
  *
- * **Con MT5 cerrado el diario sigue ahí**: se devuelve la última foto que se
- * pudo leer, marcada con `desactualizado` y `momentoLectura`. Es una foto con
- * sello, no un espejo — se guarda sólo cuando la lectura salió bien y sólo se
- * devuelve cuando MT5 no contestó, para que nadie (ni el panel ni el
- * asistente) pueda terminar mostrando números viejos como si fueran de hoy.
- * La primera vez sin MT5 y sin foto, el error se propaga tal cual.
+ * Si MT5 no responde y no hay nada guardado todavía, el error se propaga tal
+ * cual — "MT5 no responde", nunca "sin operaciones". Un fallo tapado se ve
+ * igual que un sistema sano: es la regla de oro de este repo.
  */
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -132,19 +132,37 @@ export interface ResumenBitacora {
   /** Los días en rojo, del peor al menos. */
   diasMalos: DiaMalo[];
   /**
-   * Presente sólo cuando MT5 no respondió y estos números salen de la última
-   * lectura guardada. El panel y el asistente tienen que decirlo: un diario
-   * sirve con MT5 cerrado, pero los números viejos no son los de hoy.
+   * Saldo de la cuenta visto en la última sincronización. Es contra eso que el
+   * calendario muestra el %: un profit de 50 no es lo mismo en una cuenta de
+   * 500 que en una de 50.000, y el número sólo en USD no lo dice.
+   */
+  balance?: number;
+  /** Moneda de la cuenta (USD, EUR…) para etiquetar los números. */
+  moneda?: string;
+  /**
+   * Presente sólo cuando MT5 no contestó esta vez y estos números salen del
+   * diario guardado en esta máquina. El panel y el asistente tienen que
+   * decirlo: sirve leerlo sin MT5, pero lo guardado no se actualiza solo.
    */
   desactualizado?: boolean;
-  /** Cuándo se leyó por última vez de verdad. */
+  /** Cuándo se sincronizó por última vez con MT5. */
   momentoLectura?: string;
-  /** Por qué no se pudo leer ahora. */
+  /** Por qué no se pudo sincronizar ahora. */
   motivoLectura?: string;
 }
 
 export interface ResumenDia extends DiaBitacora {
   operacionesDetalle: OperacionBitacora[];
+  /** Saldo de la cuenta en la última sincronización, contra el que va el %. */
+  balance?: number;
+  /** Moneda de la cuenta (USD, EUR…). */
+  moneda?: string;
+  /** true = MT5 no contestó y esto salió del diario guardado en esta máquina. */
+  desactualizado?: boolean;
+  /** Cuándo se sincronizó por última vez con MT5. */
+  momentoLectura?: string;
+  /** Por qué no se pudo sincronizar ahora. */
+  motivoLectura?: string;
 }
 
 /** Lo que se guarda del día entero. `nota` es opcional: se puede anotar sólo un error. */
@@ -158,28 +176,42 @@ export interface AnotacionDia {
 }
 
 /**
- * El último resumen que se pudo leer de verdad, para que el diario sirva con
- * MT5 cerrado.
+ * El diario guardado de una cuenta: lo que el programa fue juntando de MT5.
  *
- * No es un espejo: es una foto con su sello. Se guarda sólo cuando la lectura
- * salió bien, se devuelve sólo cuando MT5 no respondió, y **nunca** llega sola:
- * siempre viene con `desactualizado` y `momentoLectura`, que es lo que impide
- * que el panel o el asistente le muestren números de ayer como si fueran de
- * hoy. Sin ese sello sería la trampa del espejo disfrazada.
+ * Está **por cuenta** para una razón concreta: si la persona cambia de cuenta
+ * (demo → otra), los profits de las dos se mezclarían en el mismo calendario y
+ * nadie se daría cuenta. Cada cuenta guarda lo suyo y sólo se lee la activa.
+ *
+ * `cubiertoDesde` / `cubiertoHasta` marcan qué tramo del calendario ya se
+ * sincronizó alguna vez. Sin eso, un día sin operaciones sería indistinguible
+ * de un día que nunca se pudo leer, y el panel diría "sin operaciones" por un
+ * simple hueco de datos.
  */
-interface LecturaCache {
-  desde: string;
-  hasta: string;
-  /** Cuándo se leyó de verdad, ISO. */
-  momento: string;
-  resumen: ResumenBitacora;
+interface Espejo {
+  cuenta: string;
+  /** Cuándo se sincronizó por última vez con MT5, ISO. */
+  sincronizadoEn: string;
+  /** Tramo del calendario que ya se leyó alguna vez, AAAA-MM-DD. */
+  cubiertoDesde: string;
+  cubiertoHasta: string;
+  /** Saldo de la cuenta visto la última vez que MT5 contestó: base del %. */
+  balance?: number;
+  /** Moneda de la cuenta. */
+  moneda?: string;
+  /** Operaciones cerradas por positionId: así MT5 puede corregirlas sin duplicar. */
+  operaciones: Record<string, OperacionBitacora>;
 }
 
 interface ArchivoAnotaciones {
   operaciones: Record<string, AnotacionOperacion>;
   dias: Record<string, AnotacionDia>;
-  ultimaLectura?: LecturaCache;
+  /** Un diario por cuenta; la activa es `cuentaActiva`. */
+  espejos?: Record<string, Espejo>;
+  cuentaActiva?: string;
 }
+
+/** Clave del diario cuando no se pudo identificar la cuenta del terminal. */
+const CUENTA_SIN_DATO = 'sin-dato';
 
 const MAXIMO_NOTA = 2_000;
 const MAXIMO_CAMPO = 80;
@@ -187,8 +219,9 @@ const MAXIMO_CAMPO = 80;
 const MAXIMO_ERRORES_DIA = 40;
 const LIMITE_OPERACIONES = 5_000;
 /**
- * Cada cuánto se refresca el sello de la foto si los números no cambiaron.
- * Sin esto, cada pintado del calendario reescribiría el archivo entero.
+ * Cada cuánto se refresca el sello de sincronización si no cambió nada guardado.
+ * Sin esto, cada pintado del calendario reescribiría el archivo entero (que ya
+ * trae todas las operaciones acumuladas).
  */
 const INTERVALO_REFRESCO_LECTURA = 10 * 60 * 1_000;
 
@@ -356,7 +389,9 @@ function rachas(dias: DiaBitacora[]): { ganadora: number; perdedora: number } {
   let ganadora = 0;
   let perdedora = 0;
   for (let i = dias.length - 1; i >= 0; i--) {
-    const profit = dias[i].profit;
+    const dia = dias[i];
+    if (!dia) continue;
+    const profit = dia.profit;
     if (profit > 0) {
       if (perdedora > 0) break;
       ganadora++;
@@ -370,18 +405,102 @@ function rachas(dias: DiaBitacora[]): { ganadora: number; perdedora: number } {
   return { ganadora, perdedora };
 }
 
+/**
+ * Saca de la respuesta de `get_trading_account_info` las tres cosas que le
+ * importan a la bitácora: qué cuenta es (para no mezclar diarios), cuánto vale
+ * (contra eso se calcula el % del calendario) y en qué moneda.
+ *
+ * El shape del MCP no está escrito en ningún lado y puede cambiar, así que se
+ * buscan los nombres habituales arriba de todo y en los envoltorios típicos.
+ * Si algo no se entiende se devuelve sólo lo que se entendió: nunca se inventa
+ * un valor para completar el cuadro.
+ */
+function extraerCuenta(bruto: unknown): { id?: string; balance?: number; moneda?: string } {
+  const raiz = (bruto ?? {}) as Record<string, unknown>;
+  const envoltorios = [raiz, raiz['account'], raiz['cuenta'], raiz['result'], raiz['data']]
+    .filter((envoltorio): envoltorio is Record<string, unknown> =>
+      !!envoltorio && typeof envoltorio === 'object',
+    );
+  let id: string | undefined;
+  let balance: number | undefined;
+  let moneda: string | undefined;
+
+  const clavesId = ['login', 'cuenta', 'account', 'account_login', 'login_number', 'numero_cuenta'];
+  const clavesBalance = ['balance', 'saldo', 'account_balance'];
+  const clavesMoneda = ['currency', 'moneda', 'account_currency', 'moneda_cuenta'];
+
+  for (const envoltorio of envoltorios) {
+    for (const clave of clavesId) {
+      if (id) break;
+      const valor = envoltorio[clave];
+      if (typeof valor === 'number' && Number.isFinite(valor)) id = String(valor);
+      else if (typeof valor === 'string' && valor.trim()) id = valor.trim();
+    }
+    for (const clave of clavesBalance) {
+      if (balance !== undefined) break;
+      const valor = envoltorio[clave];
+      if (typeof valor === 'number' && Number.isFinite(valor)) balance = valor;
+      else if (typeof valor === 'string' && Number.isFinite(Number(valor.trim())) && valor.trim()) {
+        balance = Number(valor.trim());
+      }
+    }
+    for (const clave of clavesMoneda) {
+      if (moneda) break;
+      const valor = envoltorio[clave];
+      if (typeof valor === 'string' && valor.trim()) moneda = valor.trim().toUpperCase().slice(0, 5);
+    }
+  }
+  return {
+    ...(id ? { id } : {}),
+    ...(balance !== undefined ? { balance } : {}),
+    ...(moneda ? { moneda } : {}),
+  };
+}
+
+/** Qué fecha se cubrió antes: para no perder tramo al sincronizar rangos distintos. */
+function antesDe(previa: string | undefined, fecha: string): string {
+  return !previa || fecha < previa ? fecha : previa;
+}
+
+/** Qué fecha se cubrió después. */
+function despuesDe(previa: string | undefined, fecha: string): string {
+  return !previa || fecha > previa ? fecha : previa;
+}
+
+/** Si un día cae dentro de lo que ya se sincronizó alguna vez con MT5. */
+function dentroDelTramo(desde: string, hasta: string, fecha: string): boolean {
+  return fecha >= desde && fecha <= hasta;
+}
+
+/**
+ * El diario no crece sin límite: el terminal llega a devolver 5000 operaciones
+ * y acumularlas para siempre deja un archivo que nadie puede abrir. Se quedan
+ * las más recientes por fecha de cierre.
+ */
+function recortarEspejo(
+  operaciones: Record<string, OperacionBitacora>,
+): Record<string, OperacionBitacora> {
+  const lista = Object.values(operaciones).sort((a, b) => a.cerradaEn.localeCompare(b.cerradaEn));
+  const quedan = lista.length > LIMITE_OPERACIONES ? lista.slice(-LIMITE_OPERACIONES) : lista;
+  return Object.fromEntries(quedan.map((op) => [op.positionId, op]));
+}
+
 export class BitacoraTrader {
   private readonly archivo: string;
 
   /**
-   * @param directorio carpeta donde vive el archivo de anotaciones.
+   * @param directorio carpeta donde vive el archivo de la bitácora.
    * @param usuario   dueño de la bitácora (define el nombre del archivo).
    * @param historial trae las operaciones cerradas de MT5 para el rango.
+   * @param cuenta    trae la cuenta del terminal, para no mezclar en un mismo
+   *                  calendario los profits de dos cuentas distintas. Si no se
+   *                  pasa o falla, se sigue con la última cuenta conocida.
    */
   constructor(
     directorio: string,
     usuario: string,
     private readonly historial: (desde: string, hasta: string) => Promise<unknown>,
+    private readonly cuenta?: () => Promise<unknown>,
   ) {
     this.archivo = join(directorio, `${nombreSeguro(usuario)}.json`);
   }
@@ -392,12 +511,13 @@ export class BitacoraTrader {
       return {
         operaciones: datos.operaciones ?? {},
         dias: datos.dias ?? {},
-        ...(datos.ultimaLectura ? { ultimaLectura: datos.ultimaLectura } : {}),
+        ...(datos.espejos ? { espejos: datos.espejos } : {}),
+        ...(datos.cuentaActiva ? { cuentaActiva: datos.cuentaActiva } : {}),
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { operaciones: {}, dias: {} };
-      // Un archivo de anotaciones corrupto no tiene por qué tirar abajo la
-      // bitácora: los números vienen de MT5 y siguen siendo legibles.
+      // Un archivo corrupto no tira abajo la bitácora: se empieza de cero y el
+      // próximo sincronizado vuelve a cargar el historial desde MT5.
       if (error instanceof SyntaxError) return { operaciones: {}, dias: {} };
       throw error;
     }
@@ -414,52 +534,140 @@ export class BitacoraTrader {
     return normalizarHistorial(await this.historial(`${desde}T00:00:00`, `${hasta}T23:59:59`));
   }
 
-  /** Resumen agregado por día para el calendario. */
-  async resumen(desde: string, hasta: string): Promise<ResumenBitacora> {
-    let operaciones: OperacionBitacora[];
-    let anotaciones: ArchivoAnotaciones;
-    try {
-      operaciones = await this.traer(desde, hasta);
-      anotaciones = await this.leerAnotaciones();
-    } catch (error) {
-      // MT5 no contestó. El diario no se borra: se devuelve la última foto,
-      // marcada con su sello. Y si no hay foto, el error se propaga tal cual —
-      // "MT5 no responde" y nunca "sin operaciones".
-      const datos = await this.leerAnotaciones();
-      const cache = datos.ultimaLectura;
-      if (!cache?.resumen?.dias) throw error;
+  /**
+   * Trae lo último de MT5 y lo va guardando en el diario.
+   *
+   * Es la única puerta de lectura: el resumen y el detalle pasan por acá, así
+   * el archivo se actualiza cada vez que el terminal contesta, y cuando no
+   * contesta se sirve lo ya guardado con el motivo a la vista. Si nunca se
+   * sincronizó, el error se propaga tal cual — "MT5 no responde" y nunca "sin
+   * operaciones".
+   */
+  private async sincronizar(
+    desde: string,
+    hasta: string,
+  ): Promise<{
+    operaciones: OperacionBitacora[];
+    espejo: Espejo;
+    datos: ArchivoAnotaciones;
+    fallo?: string;
+  }> {
+    const datos = await this.leerAnotaciones();
 
-      // Los números son de la foto, pero lo escrito es de la persona y vive en
-      // esta máquina: se superpone encima. Si anotó un error hace un rato con
-      // MT5 caído, el patrón tiene que salir igual; lo que no se inventa es el
-      // profit de un día que la foto no alcanzó a ver.
-      const dias = cache.resumen.dias.map((d) => fusionarAnotacion(d, datos.dias[d.fecha]));
+    let leidas: OperacionBitacora[];
+    try {
+      leidas = await this.traer(desde, hasta);
+    } catch (error) {
+      const guardado = datos.cuentaActiva ? datos.espejos?.[datos.cuentaActiva] : undefined;
+      if (!guardado) throw error;
       return {
-        ...cache.resumen,
-        desde: cache.desde,
-        hasta: cache.hasta,
-        dias,
-        erroresRecurrentes: erroresRecurrentes(dias),
-        diasMalos: diasMalos(dias),
-        desactualizado: true,
-        momentoLectura: cache.momento,
-        motivoLectura: mensajeDeError(error),
+        operaciones: Object.values(guardado.operaciones),
+        espejo: guardado,
+        datos,
+        fallo: mensajeDeError(error),
       };
     }
 
+    const cuenta = await this.leerCuenta(datos);
+    const previo = datos.espejos?.[cuenta.id];
+    const juntadas: Record<string, OperacionBitacora> = { ...(previo?.operaciones ?? {}) };
+    // MT5 es la verdad de los números: lo que trae ahora pisa lo que había.
+    // Lo que no trae no se borra: si el terminal recortó el historial, ese día
+    // pasó igual y sacarlo del diario sería mentir.
+    for (const op of leidas) juntadas[op.positionId] = op;
+
+    const espejo: Espejo = {
+      cuenta: cuenta.id,
+      sincronizadoEn: new Date().toISOString(),
+      cubiertoDesde: antesDe(previo?.cubiertoDesde, desde),
+      cubiertoHasta: despuesDe(previo?.cubiertoHasta, hasta),
+      ...(cuenta.balance !== undefined ? { balance: cuenta.balance } : {}),
+      ...(cuenta.moneda ? { moneda: cuenta.moneda } : {}),
+      operaciones: recortarEspejo(juntadas),
+    };
+
+    // Si no cambió nada y el sello es reciente, no se reescribe el archivo
+    // entero en cada pintado del calendario: se conserva el sello anterior.
+    const sinCambios =
+      !!previo &&
+      previo.cubiertoDesde === espejo.cubiertoDesde &&
+      previo.cubiertoHasta === espejo.cubiertoHasta &&
+      previo.balance === espejo.balance &&
+      previo.moneda === espejo.moneda &&
+      JSON.stringify(previo.operaciones) === JSON.stringify(espejo.operaciones) &&
+      Date.now() - Date.parse(previo.sincronizadoEn) < INTERVALO_REFRESCO_LECTURA;
+    if (sinCambios && previo) {
+      return { operaciones: Object.values(previo.operaciones), espejo: previo, datos };
+    }
+
+    try {
+      await this.escribirAnotaciones({
+        ...datos,
+        cuentaActiva: cuenta.id,
+        espejos: { ...(datos.espejos ?? {}), [cuenta.id]: espejo },
+      });
+    } catch {
+      // Si no se pudo guardar, la lectura salió igual: no vale romper el
+      // resumen que se está mostrando ahora; el próximo intento reintenta.
+    }
+    return { operaciones: Object.values(espejo.operaciones), espejo, datos };
+  }
+
+  /**
+   * Qué cuenta es y cuánto vale.
+   *
+   * La identidad sirve para no mezclar en un mismo calendario los profits de
+   * dos cuentas (demo y real, por ejemplo) — nadie se daría cuenta hasta que
+   * los números no cerraran. El saldo es contra el que después se calcula el %
+   * de cada día: un profit de 50 no es lo mismo en una cuenta de 500.
+   *
+   * Si el terminal no contesta o la respuesta no se entiende, se sigue con lo
+   * último guardado: lo que no se hace es inventar un valor.
+   */
+  private async leerCuenta(
+    datos: ArchivoAnotaciones,
+  ): Promise<{ id: string; balance?: number; moneda?: string }> {
+    const guardada = datos.cuentaActiva ? datos.espejos?.[datos.cuentaActiva] : undefined;
+    const conLegado = (leida: { id?: string; balance?: number; moneda?: string }) => ({
+      id: leida.id ?? datos.cuentaActiva ?? CUENTA_SIN_DATO,
+      ...(leida.balance !== undefined
+        ? { balance: leida.balance }
+        : guardada?.balance !== undefined
+          ? { balance: guardada.balance }
+          : {}),
+      ...(leida.moneda
+        ? { moneda: leida.moneda }
+        : guardada?.moneda
+          ? { moneda: guardada.moneda }
+          : {}),
+    });
+
+    if (!this.cuenta) return conLegado({});
+    try {
+      return conLegado(extraerCuenta(await this.cuenta()));
+    } catch {
+      return conLegado({});
+    }
+  }
+
+  /** Resumen agregado por día para el calendario. */
+  async resumen(desde: string, hasta: string): Promise<ResumenBitacora> {
+    const { operaciones, espejo, datos, fallo } = await this.sincronizar(desde, hasta);
+
     const dias = agruparPorDia(operaciones, desde, hasta).map((d) =>
-      fusionarAnotacion(d, anotaciones.dias[d.fecha]),
+      fusionarAnotacion(d, datos.dias[d.fecha]),
     );
+    const delRango = operaciones.filter((o) => o.fecha >= desde && o.fecha <= hasta);
 
     const profit = Math.round(dias.reduce((n, d) => n + d.profit, 0) * 100) / 100;
     const racha = rachas(dias);
     const conGanancia = dias.filter((d) => d.profit > 0);
     const conPerdida = dias.filter((d) => d.profit < 0);
 
-    const resumen: ResumenBitacora = {
+    return {
       desde,
       hasta,
-      operaciones: operaciones.filter((o) => o.fecha >= desde && o.fecha <= hasta).length,
+      operaciones: delRango.length,
       profit,
       ganadoras: dias.reduce((n, d) => n + d.ganadoras, 0),
       perdedoras: dias.reduce((n, d) => n + d.perdedoras, 0),
@@ -470,61 +678,32 @@ export class BitacoraTrader {
       dias,
       erroresRecurrentes: erroresRecurrentes(dias),
       diasMalos: diasMalos(dias),
+      ...(espejo.balance !== undefined ? { balance: espejo.balance } : {}),
+      ...(espejo.moneda ? { moneda: espejo.moneda } : {}),
+      // El sello va siempre: es lo que permite saber de cuándo es lo que se
+      // está mirando, venga del terminal o del diario guardado.
+      momentoLectura: espejo.sincronizadoEn,
+      ...(fallo ? { desactualizado: true, motivoLectura: fallo } : {}),
     };
-
-    await this.guardarLectura(anotaciones, resumen);
-    return resumen;
-  }
-
-  /**
-   * Guarda la foto para el próximo día sin MT5.
-   *
-   * Escribe sólo si algo cambió; si los números son idénticos a los ya
-   * guardados, sólo se refresca el sello pasados diez minutos. Sin eso,
-   * cada pintado del calendario reescribiría el archivo entero de anotaciones.
-   * El sello nunca va a ser más viejo que la lectura real: se pone al escribir.
-   */
-  private async guardarLectura(anotaciones: ArchivoAnotaciones, resumen: ResumenBitacora): Promise<void> {
-    const previa = anotaciones.ultimaLectura;
-    const mismaFoto =
-      previa &&
-      previa.desde === resumen.desde &&
-      previa.hasta === resumen.hasta &&
-      JSON.stringify(previa.resumen) === JSON.stringify(resumen);
-    if (previa && mismaFoto && Date.now() - Date.parse(previa.momento) < INTERVALO_REFRESCO_LECTURA) return;
-
-    const datos: ArchivoAnotaciones = {
-      ...anotaciones,
-      ultimaLectura: {
-        desde: resumen.desde,
-        hasta: resumen.hasta,
-        // Se llegó a leer de verdad, así que el sello es el de ahora: eso es lo
-        // que va a decir después "esta foto es del …".
-        momento: new Date().toISOString(),
-        resumen,
-      },
-    };
-    try {
-      await this.escribirAnotaciones(datos);
-    } catch {
-      // Si no se pudo guardar la foto, la lectura de hoy igual salió bien: que
-      // falle el próximo intento con MT5 cerrado no vale el precio de romper
-      // el resumen que se está mostrando ahora.
-    }
   }
 
   /** Un día concreto con sus operaciones y sus anotaciones ya fusionadas. */
   async detalleDia(fecha: string): Promise<ResumenDia> {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new Error('Fecha inválida: usá AAAA-MM-DD.');
-    const desde = fecha;
-    const hasta = fecha;
-    const [operaciones, anotaciones] = await Promise.all([
-      this.traer(desde, hasta),
-      this.leerAnotaciones(),
-    ]);
+    const { operaciones, espejo, datos, fallo } = await this.sincronizar(fecha, fecha);
+
+    // Con MT5 caído sólo se puede responder por un día que ya se sincronizó
+    // alguna vez. Fuera de ese tramo, "sin operaciones" sería inventado.
+    if (fallo && !dentroDelTramo(espejo.cubiertoDesde, espejo.cubiertoHasta, fecha)) {
+      throw new Error(
+        `MT5 no responde (${fallo}) y ${fecha} todavía no estaba en el diario. ` +
+          'Abrí MetaTrader 5 y volvé a abrir la bitácora: se actualiza sola.',
+      );
+    }
+
     const delDia = operaciones.filter((o) => o.fecha === fecha);
     const detalle: OperacionBitacora[] = delDia.map((o) => {
-      const anotacion = anotaciones.operaciones[o.positionId];
+      const anotacion = datos.operaciones[o.positionId];
       return anotacion ? { ...o, anotacion } : o;
     });
     const profit = Math.round(delDia.reduce((n, o) => n + o.profit, 0) * 100) / 100;
@@ -540,9 +719,13 @@ export class BitacoraTrader {
           breakeven: delDia.filter((o) => o.profit === 0).length,
           simbolos: [...new Set(delDia.map((o) => o.simbolo).filter(Boolean))].sort(),
         },
-        anotaciones.dias[fecha],
+        datos.dias[fecha],
       ),
       operacionesDetalle: detalle,
+      ...(espejo.balance !== undefined ? { balance: espejo.balance } : {}),
+      ...(espejo.moneda ? { moneda: espejo.moneda } : {}),
+      momentoLectura: espejo.sincronizadoEn,
+      ...(fallo ? { desactualizado: true, motivoLectura: fallo } : {}),
     };
   }
 

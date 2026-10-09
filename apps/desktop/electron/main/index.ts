@@ -655,9 +655,9 @@ app.whenReady().then(() => {
   // usuario de Windows, y si el SO no sabe cifrar no se guarda nada.
   claveMt5 = new ClaveMt5(join(app.getPath('userData'), 'clave-mcp-mt5.bin'), safeStorage);
   mt5Mcp = new Mt5Mcp(claveMt5);
-  // La bitácora no guarda un espejo del historial: lo lee del terminal cada vez
-  // que la consultan, así el calendario nunca puede divergir de MT5. Sólo
-  // persiste lo que MT5 no sabe (emoción, setup, notas del día).
+  // La bitácora guarda lo que MT5 le va devolviendo: cada consulta actualiza el
+  // diario local y, con el terminal caído, se sirve lo guardado con su sello.
+  // Así el calendario existe aunque MT5 esté cerrado, que es un diario.
   const bitacoraTrader = new BitacoraTrader(
     join(app.getPath('userData'), 'bitacora-trader'),
     usuario,
@@ -667,6 +667,15 @@ app.whenReady().then(() => {
         datetime_to: hasta,
         limit: 5000,
       }),
+    // De la misma llamada salen la identidad de la cuenta (para no mezclar en
+    // un calendario dos cuentas distintas) y el saldo, contra el que el panel
+    // muestra el % que representa cada día.
+    async () => {
+      const info = await mt5Mcp!.llamar('get_trading_account_info', {});
+      const base = info && typeof info === 'object' ? (info as Record<string, unknown>) : {};
+      const login = base['login'] ?? base['cuenta'] ?? conexionesTrader?.actual().mt5.cuentaActiva;
+      return { ...base, ...(login ? { login } : {}) };
+    },
   );
   servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader, mt5Mcp, bitacoraTrader);
   conexionesTrader = new ConexionesTrader({ navegador, mt5Local, mt5Mcp });

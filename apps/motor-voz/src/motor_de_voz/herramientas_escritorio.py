@@ -223,14 +223,17 @@ MAPA HONESTO DE MT5 (que hay y que no hay):
 - BITACORA (diario de trading): trader_bitacora con accion resumen devuelve el
   calendario por día (profit, operaciones, ganadoras, perdedoras, racha, mejor y
   peor día) y con accion dia el detalle de esa fecha, con cada operación cerrada,
-  su profit y su motivo de cierre (Stop loss, Take profit, manual). Los números
-  salen del historial de MT5 leído al momento: si falla, repetí el error y nunca
-  digas que no hubo operaciones. Si el resultado viene con desactualizado true,
-  el diario se lee igual pero son números de la última lectura guardada (sale en
-  momentoLectura y el porqué en motivoLectura): decilo con la fecha a la vista y
-  avisale que con MetaTrader abierto queda al día; jamás los presentes como si
-  fueran de hoy. Las anotaciones no dependen de MT5: se guardan en la máquina de
-  la persona. trader_bitacora_anotar guarda lo que MT5 no sabe
+  su profit y su motivo de cierre (Stop loss, Take profit, manual). El diario es
+  del programa y vive en la máquina de la persona: cada vez que MT5 conecta se
+  actualiza con lo que el terminal devuelve, y entre una conexión y la otra se
+  lee lo guardado —por eso responde aunque MT5 esté cerrado—. Si el resultado
+  viene con desactualizado true, MT5 no contestó ahora y esos números salen de
+  lo guardado (la fecha de la última sincronización sale en momentoLectura y el
+  porqué en motivoLectura): decilo con la fecha a la vista y avisale que se pone
+  al día la próxima vez que MT5 conecte; jamás los presentes como si fueran de
+  hoy. Si tampoco hay nada guardado, el error viene marcado: nunca digas que no
+  hubo operaciones. Las anotaciones no dependen de MT5: se guardan en la máquina
+  de la persona. trader_bitacora_anotar guarda lo que MT5 no sabe
   —por qué entraste, emoción, setup, reglas violadas— con positionId para una
   operación o con fecha para el día entero (con fecha también admite psicologia,
   errores y planRespetado; los errores se acumulan y no se pisan).
@@ -663,13 +666,13 @@ def para(
         "Con accion='resumen' devuelve el agregado por día (profit, operaciones, ganadoras, "
         "perdedoras, racha, mejor y peor día); con accion='dia' el detalle de esa fecha: cada "
         "operación cerrada con su profit, su motivo de cierre (Stop loss, Take profit, manual) "
-        "y sus anotaciones. Los números salen del historial real de MT5 leído al momento. Si "
-        "MT5 no conecta puede venir una foto de la última lectura exitosa, siempre marcada con "
-        "desactualizado=true más momentoLectura y motivoLectura: decila con la fecha a la vista "
-        "y avisá que con MetaTrader abierto queda al día, pero no la presentes como si fuera de "
-        "hoy. Si no hay foto, el error viene marcado: nunca respondas que no hubo operaciones "
-        "por tu cuenta, eso sería mentirle al usuario con un sistema caído. Las anotaciones no "
-        "necesitan MT5."
+        "y sus anotaciones. El diario vive en la máquina de la persona y se actualiza cada vez "
+        "que MT5 conecta, así que responde aunque MT5 esté cerrado. Si MT5 no contesta ahora, "
+        "la respuesta viene marcada con desactualizado=true más momentoLectura (última "
+        "sincronización) y motivoLectura: decí esa fecha y que se pone al día con MetaTrader "
+        "abierto, sin presentarlo como si fuera de hoy. Si no hay nada guardado, el error "
+        "viene marcado: nunca respondas que no hubo operaciones por tu cuenta, eso sería "
+        "mentirle al usuario con un sistema caído. Las anotaciones no necesitan MT5."
     )
     async def trader_bitacora(
         accion: Literal["resumen", "dia"] = "resumen",
