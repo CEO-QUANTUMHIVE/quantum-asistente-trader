@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Despliega el motor de voz a la VM de Oracle y cambia el agente a esa imagen.
 #
-# Correr desde Windows:  bash apps/motor-voz/desplegar-a-oracle.sh
-# (usa el ssh de la VM, que no esta en el PATH de Windows)
+# Correr desde Windows con el bash de Git:
+#   & "C:\Program Files\Git\bin\bash.exe" apps/motor-voz/desplegar-a-oracle.sh
+# Con `bash` tal cual no anda: el del PATH es WSL y no tiene distribucion
+# instalada, y tira un error que no dice nada de esto.
 #
 # Que hace:
 #   1. sube src/, Dockerfile y quantum-trader-prompt.md a /tmp/motor-voz-nuevo
@@ -20,22 +22,20 @@ set -euo pipefail
 
 VM=ubuntu@150.136.89.118
 CLAVE="${SSH_ORACLE:-$HOME/.ssh/quantumcore_oracle}"
-CONT=qh-trader-agent
 FECHA=$(date +%Y%m%d)
-VIEJO=qh-trader-agent-previo-$FECHA
-CONTEXTo=/tmp/motor-voz-nuevo
+CONTEXTO=/tmp/motor-voz-nuevo
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 
 r() { ssh -i "$CLAVE" -o BatchMode=yes "$VM" "$@"; }
 
 echo "=== 1/3: subiendo codigo ==="
-r "rm -rf $CONTEXTo && mkdir -p $CONTEXTo"
-scp -i "$CLAVE" -q -r "$AQUI/src" "$VM:$CONTEXTo/"
-scp -i "$CLAVE" -q "$AQUI/Dockerfile" "$AQUI/quantum-trader-prompt.md" "$VM:$CONTEXTo/"
-r "echo \"src: \$(find $CONTEXTo/src -type f | wc -l) archivos\""
+r "rm -rf $CONTEXTO && mkdir -p $CONTEXTO"
+scp -i "$CLAVE" -q -r "$AQUI/src" "$VM:$CONTEXTO/"
+scp -i "$CLAVE" -q "$AQUI/Dockerfile" "$AQUI/quantum-trader-prompt.md" "$VM:$CONTEXTO/"
+r "echo \"src: \$(find $CONTEXTO/src -type f | wc -l) archivos\""
 
 echo "=== 2/3: construyendo la imagen en la VM ==="
-r "cd $CONTEXTo && docker build -t qh-trader-motor:$FECHA . 2>&1 | tail -3"
+r "cd $CONTEXTO && docker build -t qh-trader-motor:$FECHA . 2>&1 | tail -3"
 
 echo "=== 3/3: cambiando el agente ==="
 # El script que hace el cambio vive en la VM: ahi estan las comillas de los
@@ -44,5 +44,9 @@ scp -i "$CLAVE" -q "$AQUI/cambiar-agente.sh" "$VM:/tmp/cambiar-agente.sh"
 r 'sed -i "s/\r$//" /tmp/cambiar-agente.sh && IMAGEN_NUEVA=qh-trader-motor:'"$FECHA"' bash /tmp/cambiar-agente.sh'
 
 echo
-echo "Para volver atras:"
-echo "  docker rm -f $CONT && docker rename $VIEJO $CONT && docker start $CONT"
+# El nombre exacto del respaldo lo imprime cambiar-agente.sh (es el que sabe
+# si hubo que agregarle un sufijo); reimprimirlo aca desde una variable que no
+# lo tiene apuntaba a un contenedor mas viejo y podia llevar a restaurar una
+# imagen de dias atras.
+echo "Para volver atras, usá el comando exacto que imprimió cambiar-agente.sh arriba."
+echo "Respaldos en la VM:  docker ps -a --filter name=qh-trader-agent-previo"

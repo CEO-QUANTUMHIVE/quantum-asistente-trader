@@ -2,11 +2,18 @@
 # Cambia el contenedor del agente a una imagen nueva, conservando su
 # configuracion. Corre DENTRO de la VM, subido por desplegar-a-oracle.sh.
 #
-# Se guardo en el repo porque el primer intento fallo aca: el rename del
-# contenedor viejo murio porque el nombre "qh-trader-agent-viejo" ya estaba
-# tomado por un contenedor de siete dias atras, y con set -e eso dejo el agente
-# PARADO en el camino. Por eso el respaldo lleva fecha y, si aun asi choque,
-# se agrega un sufijo en vez de abortar.
+# Dos accidentes que ya pasaron y por eso el orden de aca abajo:
+#
+#  1. El rename del contenedor viejo murio porque el nombre
+#     "qh-trader-agent-viejo" ya estaba tomado por un contenedor de siete dias
+#     atras, y con set -e eso dejo el agente PARADO en el camino. Por eso el
+#     respaldo lleva fecha y, si aun asi choque, se agrega un sufijo en vez de
+#     abortar.
+#  2. Empezar el contenedor nuevo sin parar primero el viejo: los dos corren en
+#     red host y pelean por el puerto 8081, el nuevo muere con "address already
+#     in use" y el viejo sigue sirviendo la imagen vieja. Se ve como si el
+#     despliegue hubiera salido bien y no lo fue. Por eso se PARA el actual
+#     antes de levantar el nuevo, y al final se exige que el worker se registre.
 #
 # Las variables no se imprimen: pasan por un archivo en la VM.
 set -euo pipefail
@@ -29,13 +36,17 @@ fi
 docker inspect "$CONT" --format '{{range .Config.Env}}{{println .}}{{end}}' > /tmp/agente.env
 echo "variables recuperadas: $(grep -c . /tmp/agente.env)"
 
+# Primero se para. El respaldo queda parado con nombre nuevo: si el arranque
+# del nuevo sale mal, `docker rename $VIEJO $CONT && docker start $CONT`
+# devuelve todo como estaba.
+docker stop "$CONT" >/dev/null
 docker rename "$CONT" "$VIEJO"
 echo "respaldo listo: $VIEJO ($(docker inspect "$VIEJO" --format '{{.Config.Image}}'))"
 
 docker run -d --name "$CONT" --network host --restart unless-stopped \
   --env-file /tmp/agente.env "$IMAGEN_NUEVA" python -m motor_de_voz.agente start >/dev/null
 
-sleep 6
+sleep 8
 
 echo "--- estado ---"
 docker ps -a --filter "name=$CONT" --format '{{.Names}} | {{.Status}} | {{.Image}}'
@@ -57,3 +68,22 @@ if [ -n "$faltan" ]; then
   exit 1
 fi
 echo "variables: ninguna perdida"
+
+# "Up" no alcanza para decir que el despliegue salio: un contenedor que no pudo
+# agarrar el puerto queda corriendo y reiniciando sin atender a nadie, y se ve
+# sano en el ps. Ya paso. Se exige que el worker se registre de verdad.
+if docker logs "$CONT" 2>&1 | grep -q "address already in use"; then
+  echo "EL AGENTE NO PUDO AGARRAR EL PUERTO 8081: hay otro contenedor encima."
+  echo "Volve atras con:  docker rm -f $CONT && docker rename $VIEJO $CONT && docker start $CONT"
+  exit 1
+fi
+if ! docker logs "$CONT" 2>&1 | grep -q "registered worker"; then
+  echo "EL AGENTE NO SE REGISTRO EN LIVEKIT: no hay nadie atendiendo."
+  echo "Volve atras con:  docker rm -f $CONT && docker rename $VIEJO $CONT && docker start $CONT"
+  exit 1
+fi
+echo "agente registrado y atendiendo"
+# El nombre exacto del respaldo lo sabe solo este script: por eso el de aca,
+# y no el del que lo llama. El suyo puede no llevar el sufijo que se agrego
+# cuando el nombre ya estaba tomado, y atrasar a una imagen mucho mas vieja.
+echo "Para volver atras:  docker rm -f $CONT && docker rename $VIEJO $CONT && docker start $CONT"
