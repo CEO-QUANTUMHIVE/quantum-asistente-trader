@@ -101,6 +101,19 @@ const api = {
    */
   centroBitacora: (consulta: { accion: 'resumen' | 'dia'; fecha?: string; dias?: number }) =>
     ipcRenderer.invoke(CANALES.centroBitacora, consulta) as Promise<Record<string, unknown>>,
+  /**
+   * Escribe en la bitácora desde el panel, por la misma puerta que usa el
+   * asistente: si fueran dos, lo que anota uno se pisa con lo del otro. La
+   * nota es opcional — se puede anotar sólo un error sin redactar nada.
+   */
+  centroBitacoraAnotar: (anotacion: {
+    fecha: string;
+    nota?: string;
+    psicologia?: string;
+    errores?: string[];
+    planRespetado?: boolean;
+  }) =>
+    ipcRenderer.invoke(CANALES.centroBitacoraAnotar, anotacion) as Promise<Record<string, unknown>>,
 } as const;
 
 export type ApiOrbe = typeof api;

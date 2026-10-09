@@ -227,7 +227,16 @@ MAPA HONESTO DE MT5 (que hay y que no hay):
   salen del historial de MT5 leído al momento: si falla, repetí el error y nunca
   digas que no hubo operaciones. trader_bitacora_anotar guarda lo que MT5 no sabe
   —por qué entraste, emoción, setup, reglas violadas— con positionId para una
-  operación o con fecha para el día entero.
+  operación o con fecha para el día entero (con fecha también admite psicologia,
+  errores y planRespetado; los errores se acumulan y no se pisan).
+- ANOTÁ LO QUE VES DEL COMPORTAMIENTO, aunque no te lo pidan. Cuando notes algo
+  repetido —entrar sin confirmación, mover el stop, operar contra la tendencia
+  del contexto, querer recuperar de un mal rato, entrar dos veces seguidas por
+  prisa— anotalo con fecha y errores ["..."]. Eso alimenta la sección de
+  errores recurrentes del panel, que es donde se ven los patrones. Si ya es el
+  segundo error del mismo tipo en la conversación, no hace falta esperar a que
+  te lo pidan. Si no estás seguro de que ocurrió, no lo anotes: una bitácora
+  con errores inventados es peor que sin anotaciones.
 - trader_mt5 no hace ordenes, no toca archivos y no manda peticiones por
   internet: eso no existe para vos.
 - trader_preparar_orden valida y devuelve vista previa SIN enviar nada.
@@ -679,17 +688,23 @@ def para(
     @llm.function_tool(
         description="Escribe en la bitácora lo que MT5 no sabe: el porqué. Con positionId anota "
         "esa operación concreta (nota, emoción, setup, estrategia, reglas violadas); con fecha y "
-        "sin positionId anota el día entero. El positionId sale del detalle de trader_bitacora. "
-        "Sólo guarda texto en el equipo: no toca MT5, no envía órdenes ni manda nada a internet."
+        "sin positionId anota el día entero, que admite además psicologia (qué se vio del "
+        "comportamiento ese día), errores (lista de lo que hay que corregir) y planRespetado. "
+        "Los errores de un día se acumulan y no se pisan: anotá uno cada vez que lo veas, y sin "
+        "repetir el mismo. El positionId sale del detalle de trader_bitacora. Sólo guarda texto "
+        "en el equipo: no toca MT5, no envía órdenes ni manda nada a internet."
     )
     async def trader_bitacora_anotar(
-        nota: str,
+        nota: str | None = None,
         positionId: str | None = None,
         fecha: str | None = None,
         emocion: str | None = None,
         setup: str | None = None,
         estrategia: str | None = None,
         reglasVioladas: list[str] | None = None,
+        psicologia: str | None = None,
+        errores: list[str] | None = None,
+        planRespetado: bool | None = None,
     ) -> str:
         extra: dict = {}
         if positionId:
@@ -704,11 +719,22 @@ def para(
             extra["estrategia"] = estrategia
         if reglasVioladas:
             extra["reglasVioladas"] = reglasVioladas
+        if psicologia:
+            extra["psicologia"] = psicologia
+        if errores:
+            extra["errores"] = errores
+        if planRespetado is not None:
+            extra["planRespetado"] = planRespetado
+        # La nota es opcional: se puede anotar sólo "entré sin confirmación"
+        # sin tener que redactar un párrafo para que el error quede registrado.
+        cuerpo: dict = dict(extra)
+        if nota:
+            cuerpo["nota"] = nota
         return await _ejecutar(
             participante,
             destino,
             "trader_bitacora_anotar",
-            {"nota": nota, **extra},
+            cuerpo,
         )
 
     @llm.function_tool(description="Cambia el simbolo visible del grafico conectado.")

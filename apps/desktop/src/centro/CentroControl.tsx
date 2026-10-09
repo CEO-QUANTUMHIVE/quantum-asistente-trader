@@ -17,6 +17,24 @@ interface DiaBitacora {
   ganadoras: number;
   perdedoras: number;
   nota?: string;
+  psicologia?: string;
+  errores?: string[];
+  planRespetado?: boolean;
+}
+
+interface ErrorRecurrente {
+  error: string;
+  dias: number;
+  fechas: string[];
+}
+
+interface DiaMalo {
+  fecha: string;
+  profit: number;
+  operaciones: number;
+  nota?: string;
+  psicologia?: string;
+  errores?: string[];
 }
 
 interface ResumenBitacora {
@@ -31,6 +49,8 @@ interface ResumenBitacora {
   mejorDia: string | null;
   peorDia: string | null;
   dias: DiaBitacora[];
+  erroresRecurrentes: ErrorRecurrente[];
+  diasMalos: DiaMalo[];
 }
 
 interface OperacionBitacora {
@@ -51,6 +71,9 @@ interface DetalleDia {
   ganadoras: number;
   perdedoras: number;
   nota?: string;
+  psicologia?: string;
+  errores?: string[];
+  planRespetado?: boolean;
   operacionesDetalle: OperacionBitacora[];
 }
 
@@ -134,6 +157,17 @@ export function CentroControl() {
 
   useEffect(() => { cargarDatos(); }, [cargarDatos]);
 
+  /**
+   * Después de anotar desde el panel hay que refrescar las dos cosas a la vez:
+   * el día abierto (ahí apareció el error nuevo) y el resumen (ahí se cuentan
+   * los errores recurrentes). Si sólo se refrescara una, el panel diría algo
+   * distinto de lo que está guardado.
+   */
+  const recargarTrasAnotar = useCallback(async () => {
+    await cargarDatos();
+    if (diaAbierto) await abrirDia(diaAbierto);
+  }, [cargarDatos, abrirDia, diaAbierto]);
+
   const pestanas: { id: Pestana; label: string }[] = [
     { id: 'resumen', label: 'Resumen' },
     { id: 'memoria', label: 'Memoria' },
@@ -179,6 +213,8 @@ export function CentroControl() {
             diaAbierto={diaAbierto}
             detalle={detalle}
             onAbrirDia={abrirDia}
+            memoria={memoria}
+            recargarTrasAnotar={recargarTrasAnotar}
           />
         )}
       </main>
@@ -363,7 +399,7 @@ const dinero = (n: number) =>
   `${n > 0 ? '+' : ''}${n.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`;
 
 function PestanaBitacora({
-  resumen, error, mes, setMes, diaAbierto, detalle, onAbrirDia,
+  resumen, error, mes, setMes, diaAbierto, detalle, onAbrirDia, memoria, recargarTrasAnotar,
 }: {
   resumen: ResumenBitacora | null;
   error: string | null;
@@ -372,6 +408,8 @@ function PestanaBitacora({
   diaAbierto: string | null;
   detalle: { cargando: boolean; error?: string; datos?: DetalleDia };
   onAbrirDia: (fecha: string) => void;
+  memoria: EntradaMemoria[];
+  recargarTrasAnotar: () => Promise<void>;
 }) {
   if (error) {
     // Sin inventar nada: si MT5 no contesta, el calendario no existe.
@@ -416,7 +454,7 @@ function PestanaBitacora({
 
   return (
     <div className="centro-grid">
-      <div className="centro-card">
+      <div className="centro-card centro-card-calendario">
         <div className="centro-mes">
           <button className="centro-mes-btn" onClick={() => mover(-1)}>‹</button>
           <h3>{MESES[numeroMes]} {anio}</h3>
@@ -432,16 +470,25 @@ function PestanaBitacora({
             const info = mapa.get(clave(dia));
             const signo = info ? (info.profit > 0 ? ' verde' : info.profit < 0 ? ' rojo' : ' gris') : '';
             const marcado = diaAbierto === clave(dia) ? ' elegido' : '';
+            const conErrores = (info?.errores?.length ?? 0) > 0 ? ' tiene-errores' : '';
             return (
               <button
                 key={i}
-                className={`centro-dia${signo}${marcado}`}
+                className={`centro-dia${signo}${marcado}${conErrores}`}
                 onClick={() => onAbrirDia(clave(dia))}
                 title={info ? `${dinero(info.profit)} en ${info.operaciones} operación(es)` : 'Sin operaciones cargadas'}
               >
                 <span className="centro-dia-num">{dia}</span>
                 {info && <span className="centro-dia-profit">{dinero(info.profit)}</span>}
-                {info?.nota && <span className="centro-dia-nota" title={info.nota}>✎</span>}
+                {(info?.errores?.length ?? 0) > 0 && (
+                  <span className="centro-dia-errores" title={info!.errores!.join('\n')}>
+                    {info!.errores!.length} ⚠
+                  </span>
+                )}
+                {info?.nota && !info?.psicologia && (
+                  <span className="centro-dia-nota" title={info.nota}>✎</span>
+                )}
+                {info?.psicologia && <span className="centro-dia-nota" title={info.psicologia}>🧠</span>}
               </button>
             );
           })}
@@ -476,6 +523,70 @@ function PestanaBitacora({
         <p className="centro-vacio">Hacé clic en un día para ver sus operaciones.</p>
       </div>
 
+      <div className="centro-card">
+        <h3>Errores a corregir</h3>
+        {resumen.erroresRecurrentes.length === 0 ? (
+          <p className="centro-vacio">
+            Sin errores anotados en este rango. El asistente los anota desde la conversación y
+            vos desde el detalle de cada día; no hace falta que coincidan.
+          </p>
+        ) : (
+          <ul className="centro-lista-errores">
+            {resumen.erroresRecurrentes.map((e) => (
+              <li key={e.error}>
+                <span className="centro-error-cont">{e.error}</span>
+                <span className="centro-error-dias">{e.dias} {e.dias === 1 ? 'día' : 'días'}</span>
+                <span className="centro-error-fechas">
+                  {e.fechas.slice(-5).map((f) => (
+                    <button key={f} className="centro-chip" onClick={() => onAbrirDia(f)} title={`Abrir ${f}`}>
+                      {f.slice(5)}
+                    </button>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="centro-card">
+        <h3>Días malos</h3>
+        {resumen.diasMalos.length === 0 ? (
+          <p className="centro-vacio">Ningún día en rojo en este rango.</p>
+        ) : (
+          <table className="centro-tabla">
+            <thead>
+              <tr><th>Día</th><th>Profit</th><th>Ops</th><th>Qué pasó</th></tr>
+            </thead>
+            <tbody>
+              {resumen.diasMalos.slice(0, 10).map((d) => (
+                <tr key={d.fecha} className="centro-fila-clicable" onClick={() => onAbrirDia(d.fecha)}>
+                  <td>{d.fecha}</td>
+                  <td className="err">{dinero(d.profit)}</td>
+                  <td>{d.operaciones}</td>
+                  <td className="centro-datos">
+                    {d.psicologia ?? d.nota ?? '—'}
+                    {(d.errores?.length ?? 0) > 0 && (
+                      <span className="centro-etiquetas">
+                        {d.errores!.map((x) => (
+                          <span key={x} className="centro-etiqueta centro-etiqueta-err">{x}</span>
+                        ))}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="centro-vacio">Clic en un día para abrir su detalle.</p>
+      </div>
+
+      <div className="centro-card">
+        <h3>Mi operativa</h3>
+        <PestanaOperativa memoria={memoria} />
+      </div>
+
       <div className="centro-card centro-card-wide">
         {!diaAbierto ? (
           <p className="centro-vacio">Ningún día seleccionado.</p>
@@ -495,6 +606,28 @@ function PestanaBitacora({
               {' '}en {detalle.datos.operaciones} operación(es)
             </h3>
             {detalle.datos.nota && <p className="centro-nota-dia">✎ {detalle.datos.nota}</p>}
+            {(detalle.datos.psicologia ||
+              (detalle.datos.errores?.length ?? 0) > 0 ||
+              detalle.datos.planRespetado !== undefined) && (
+              <div className="centro-psicologia">
+                <h4>Psicología del día</h4>
+                {detalle.datos.planRespetado !== undefined && (
+                  <p className={detalle.datos.planRespetado ? 'centro-plan ok' : 'centro-plan err'}>
+                    {detalle.datos.planRespetado ? '✅ Se respetó el plan' : '❌ No se respetó el plan'}
+                  </p>
+                )}
+                {detalle.datos.psicologia && (
+                  <p className="centro-psico-texto">🧠 {detalle.datos.psicologia}</p>
+                )}
+                {(detalle.datos.errores?.length ?? 0) > 0 && (
+                  <ul className="centro-errores-dia">
+                    {detalle.datos.errores!.map((e) => (
+                      <li key={e}>{e}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
             {detalle.datos.operaciones.length === 0 ? (
               <p className="centro-vacio">MT5 no registra operaciones cerradas en esta fecha.</p>
             ) : (
@@ -539,9 +672,124 @@ function PestanaBitacora({
                 </tbody>
               </table>
             )}
+            <EditorDia fecha={diaAbierto} guardado={recargarTrasAnotar} />
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Tus reglas y estrategias, para tenerlas a la vista en vez de tener que
+ * acordártelas. Sale de Memoria, así que si cambiás el plan se actualiza solo.
+ */
+function PestanaOperativa({ memoria }: { memoria: EntradaMemoria[] }) {
+  const operativa = memoria.filter((m) => m.categoria === 'regla' || m.categoria === 'estrategia');
+  if (operativa.length === 0) {
+    return (
+      <p className="centro-vacio">
+        Todavía no hay reglas ni estrategias cargadas en Memoria. Pedile al asistente que las
+        guarde cuando definas tu plan, y acá quedan a la vista mientras operás.
+      </p>
+    );
+  }
+  return (
+    <ul className="centro-operativa">
+      {operativa.map((m) => (
+        <li key={m.id}>
+          <span className={`centro-etiqueta ${m.categoria === 'regla' ? 'centro-etiqueta-err' : ''}`}>
+            {m.categoria === 'regla' ? 'regla' : 'estrategia'}
+          </span>
+          {m.contenido}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Escribir la psicología y los errores del día desde el panel.
+ *
+ * Lo que se escribe acá pasa por el mismo servicio que usa el asistente, y los
+ * errores se suman: si el asistente anotó uno y vos agregás otro, quedan los
+ * dos. Los campos empiezan vacíos a propósito — esto agrega, no reemplaza.
+ */
+function EditorDia({ fecha, guardado }: { fecha: string; guardado: () => Promise<void> }) {
+  const [psicologia, setPsicologia] = useState('');
+  const [errores, setErrores] = useState('');
+  const [plan, setPlan] = useState<'si' | 'no' | ''>('');
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const hayAlgo = Boolean(psicologia.trim() || errores.trim() || plan);
+
+  const guardar = async () => {
+    if (!hayAlgo) {
+      setError('Escribí algo primero: la psicología, un error o si se respetó el plan.');
+      return;
+    }
+    setGuardando(true);
+    setError(null);
+    try {
+      const listaErrores = errores
+        .split('\n')
+        .map((e) => e.trim())
+        .filter(Boolean);
+      const res = await window.qh.centroBitacoraAnotar({
+        fecha,
+        ...(psicologia.trim() ? { psicologia: psicologia.trim() } : {}),
+        ...(listaErrores.length ? { errores: listaErrores } : {}),
+        ...(plan === 'si' ? { planRespetado: true } : plan === 'no' ? { planRespetado: false } : {}),
+      });
+      if (res && typeof res === 'object' && 'error' in res) {
+        setError(String((res as RespuestaBitacora).error));
+      } else {
+        setPsicologia('');
+        setErrores('');
+        setPlan('');
+        await guardado();
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <div className="centro-editor-dia">
+      <h4>Anotar {fecha}</h4>
+      <label className="centro-campo">
+        <span>Psicología del día</span>
+        <textarea
+          value={psicologia}
+          onChange={(e) => setPsicologia(e.target.value)}
+          placeholder="Prisa, venganza tras un stop, sobreconfianza después de una racha…"
+          rows={2}
+        />
+      </label>
+      <label className="centro-campo">
+        <span>Errores a corregir — uno por renglón</span>
+        <textarea
+          value={errores}
+          onChange={(e) => setErrores(e.target.value)}
+          placeholder={'Entré sin confirmación de rechazo\nAgrandé el stop'}
+          rows={3}
+        />
+      </label>
+      <label className="centro-campo">
+        <span>¿Se respetó el plan?</span>
+        <select value={plan} onChange={(e) => setPlan(e.target.value as 'si' | 'no' | '')}>
+          <option value="">sin cargar</option>
+          <option value="si">Sí</option>
+          <option value="no">No</option>
+        </select>
+      </label>
+      <button className="centro-guardar" onClick={guardar} disabled={guardando}>
+        {guardando ? 'Guardando…' : 'Guardar anotación del día'}
+      </button>
+      {error && <p className="centro-err">{error}</p>}
     </div>
   );
 }

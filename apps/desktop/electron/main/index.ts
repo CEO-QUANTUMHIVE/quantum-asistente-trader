@@ -590,6 +590,28 @@ function registrarIpc(): void {
       return { error: error instanceof Error ? error.message : String(error) };
     }
   });
+
+  // Escritura desde el panel. Mismo servicio y misma validación que cuando
+  // anota el asistente: una sola puerta, para que lo que anota uno no pise lo
+  // del otro (los errores se acumulan).
+  ipcMain.handle(CANALES.centroBitacoraAnotar, async (_evento, anotacion: unknown) => {
+    if (!servicioTrader) return { error: 'El servicio Trader no esta disponible.' };
+    const a = (typeof anotacion === 'object' && anotacion !== null
+      ? anotacion
+      : {}) as Record<string, unknown>;
+    if (!a['fecha']) return { error: 'Falta la fecha del día (AAAA-MM-DD).' };
+    try {
+      return await servicioTrader.bitacoraAnotar({
+        fecha: String(a['fecha']),
+        ...(a['nota'] !== undefined ? { nota: String(a['nota']) } : {}),
+        ...(a['psicologia'] !== undefined ? { psicologia: String(a['psicologia']) } : {}),
+        ...(Array.isArray(a['errores']) ? { errores: a['errores'] } : {}),
+        ...(typeof a['planRespetado'] === 'boolean' ? { planRespetado: a['planRespetado'] } : {}),
+      });
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------

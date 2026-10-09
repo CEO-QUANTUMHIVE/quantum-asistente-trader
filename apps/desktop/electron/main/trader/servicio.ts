@@ -931,7 +931,22 @@ export class ServicioTrader {
     if (!fecha) {
       throw new ErrorValidacion('Falta la operación (positionId) o la fecha del día (AAAA-MM-DD).');
     }
-    return como(bitacora.anotarDia(fecha, nota), ErrorMt5);
+    // El día admite psicología, errores y si se respetó el plan. La nota queda
+    // opcional: se puede anotar sólo "entré sin confirmación" sin redactar nada.
+    const psicologia = String(args['psicologia'] ?? '').trim();
+    const errores = Array.isArray(args['errores'])
+      ? (args['errores'] as unknown[]).map((e) => String(e))
+      : undefined;
+    const planRespetado = typeof args['planRespetado'] === 'boolean' ? args['planRespetado'] : undefined;
+    return como(
+      bitacora.anotarDia(fecha, {
+        ...(nota.trim() ? { nota } : {}),
+        ...(psicologia ? { psicologia } : {}),
+        ...(errores ? { errores } : {}),
+        ...(planRespetado !== undefined ? { planRespetado } : {}),
+      }),
+      ErrorMt5,
+    );
   }
 
   async prepararOrden(args: Record<string, unknown>): Promise<OrdenPreparada & { modo: ModoTrading; vistaPrevia: unknown }> {

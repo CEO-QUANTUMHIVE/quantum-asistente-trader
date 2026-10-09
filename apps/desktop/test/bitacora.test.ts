@@ -170,7 +170,7 @@ describe('anotaciones', () => {
   });
 
   it('la nota del día aparece en el resumen del calendario', async () => {
-    await bitacora.anotarDia('2026-10-08', 'Día de mierda: operé contra la tendencia.');
+    await bitacora.anotarDia('2026-10-08', { nota: 'Día de mierda: operé contra la tendencia.' });
     const resumen = await bitacora.resumen('2026-10-01', '2026-10-31');
     expect(resumen.dias.find((d) => d.fecha === '2026-10-08')?.nota).toContain('contra la tendencia');
   });
@@ -185,12 +185,16 @@ describe('anotaciones', () => {
 
   it('no guarda contraseñas ni tokens en la bitácora', async () => {
     await expect(
-      bitacora.anotarDia('2026-10-08', 'mi api key es sk-123'),
+      bitacora.anotarDia('2026-10-08', { nota: 'mi api key es sk-123' }),
+    ).rejects.toThrow(/contraseñas|secretos/);
+    await expect(
+      bitacora.anotarDia('2026-10-08', { psicologia: 'mi token es abc123' }),
     ).rejects.toThrow(/contraseñas|secretos/);
   });
 
-  it('rechaza una nota vacía y una fecha mal escrita', async () => {
-    await expect(bitacora.anotarDia('2026-10-08', '   ')).rejects.toThrow(/vacía/);
+  it('rechaza anotar nada, y una fecha mal escrita', async () => {
+    await expect(bitacora.anotarDia('2026-10-08', {})).rejects.toThrow(/nada que anotar/);
+    await expect(bitacora.anotarDia('2026-10-08', { nota: '   ' })).rejects.toThrow(/nada que anotar/);
     await expect(bitacora.detalleDia('08-10-2026')).rejects.toThrow(/AAAA-MM-DD/);
   });
 });
@@ -203,7 +207,7 @@ describe('cuando algo falla, el fallo se ve', () => {
   });
 
   it('un archivo de anotaciones corrupto no tira abajo la lectura de los números', async () => {
-    await bitacora.anotarDia('2026-10-08', 'nota válida');
+    await bitacora.anotarDia('2026-10-08', { nota: 'nota válida' });
     writeFileSync(join(carpeta, 'usuario_de_prueba.json'), '{esto no es json', 'utf8');
     // Los números vienen de MT5: tienen que seguir siendo legibles igual.
     const resumen = await bitacora.resumen('2026-10-01', '2026-10-31');
@@ -239,10 +243,157 @@ describe('el detalle de un día', () => {
 describe('archivo por usuario', () => {
   it('cada usuario tiene su propio archivo de anotaciones', async () => {
     const otro = new BitacoraTrader(carpeta, 'otro usuario', async () => HISTORIAL);
-    await bitacora.anotarDia('2026-10-08', 'nota del primero');
-    await otro.anotarDia('2026-10-08', 'nota del segundo');
+    await bitacora.anotarDia('2026-10-08', { nota: 'nota del primero' });
+    await otro.anotarDia('2026-10-08', { nota: 'nota del segundo' });
 
     expect((await bitacora.leerTodo()).dias['2026-10-08']!.nota).toBe('nota del primero');
     expect((await otro.leerTodo()).dias['2026-10-08']!.nota).toBe('nota del segundo');
+  });
+});
+
+/**
+ * La psicología del día y los errores a corregir.
+ *
+ * El motivo de esto: marcaba entradas sin análisis y perdía, y el panel sólo
+ * mostraba números. Un día en rojo sin decir por qué no enseña nada — la
+ * pregunta "¿qué hiciste mal?" es la que importa, y tiene que estar al lado
+ * del profit.
+ *
+ * Dos formas de escribir: el asistente anota desde la conversación y la
+ * persona desde el panel (enfoque C). Por eso los errores se acumulan en vez
+ * de pisarse: si uno agrega y el otro pisa, se pierde lo primero.
+ */
+describe('psicología del día y errores a corregir', () => {
+  it('la psicología, los errores y el plan llegan al resumen del calendario', async () => {
+    await bitacora.anotarDia('2026-10-08', {
+      psicologia: 'Prisa por recuperar después del stop de la mañana.',
+      errores: ['Entré sin confirmación de rechazo', 'Agrandé el stop'],
+      planRespetado: false,
+    });
+
+    const dia = (await bitacora.resumen('2026-10-01', '2026-10-31')).dias.find(
+      (d) => d.fecha === '2026-10-08',
+    );
+
+    expect(dia?.psicologia).toContain('Prisa por recuperar');
+    expect(dia?.errores).toEqual(['Entré sin confirmación de rechazo', 'Agrandé el stop']);
+    expect(dia?.planRespetado).toBe(false);
+  });
+
+  it('el detalle del día trae lo mismo, para escribir encima desde el panel', async () => {
+    await bitacora.anotarDia('2026-10-08', {
+      psicologia: 'Sobreconfianza después de la racha.',
+      errores: ['Agrandé el stop'],
+    });
+    const dia = await bitacora.detalleDia('2026-10-08');
+
+    expect(dia.psicologia).toContain('Sobreconfianza');
+    expect(dia.errores).toEqual(['Agrandé el stop']);
+  });
+
+  it('se puede anotar sólo un error, sin tener que redactar nada más', async () => {
+    await bitacora.anotarDia('2026-10-08', { errores: ['Operé contra la tendencia del contexto'] });
+    const dia = await bitacora.detalleDia('2026-10-08');
+
+    expect(dia.errores).toEqual(['Operé contra la tendencia del contexto']);
+    expect(dia.nota).toBeUndefined();
+  });
+
+  it('los errores se acumulan: el asistente anota uno y la persona agrega otro', async () => {
+    await bitacora.anotarDia('2026-10-08', { errores: ['Entré sin confirmación'] });
+    await bitacora.anotarDia('2026-10-08', { errores: ['Agrandé el stop'] });
+    await bitacora.anotarDia('2026-10-08', { nota: 'y encima llegué tarde' });
+
+    const dia = await bitacora.detalleDia('2026-10-08');
+    expect(dia.errores).toEqual(['Entré sin confirmación', 'Agrandé el stop']);
+    // La nota no se pierde por venir sola en otra anotación.
+    expect(dia.nota).toContain('llegué tarde');
+  });
+
+  it('el mismo error escrito distinto entra una sola vez, con el texto del primero', async () => {
+    await bitacora.anotarDia('2026-10-08', { errores: ['  Entré SIN confirmación '] });
+    await bitacora.anotarDia('2026-10-08', { errores: ['entré sin confirmación'] });
+
+    // Cuenta una vez y conserva lo primero que se escribió, que es lo que la
+    // persona vio aparecer en el panel.
+    expect((await bitacora.detalleDia('2026-10-08')).errores).toEqual(['Entré SIN confirmación']);
+  });
+
+  it('editar un error con otra anotación no borra lo ya anotado', async () => {
+    await bitacora.anotarDia('2026-10-08', {
+      nota: 'mal día',
+      psicologia: 'Prisa',
+      errores: ['Agrandé el stop'],
+    });
+    await bitacora.anotarDia('2026-10-08', { planRespetado: false });
+
+    const dia = await bitacora.detalleDia('2026-10-08');
+    expect(dia.nota).toBe('mal día');
+    expect(dia.psicologia).toBe('Prisa');
+    expect(dia.errores).toEqual(['Agrandé el stop']);
+    expect(dia.planRespetado).toBe(false);
+  });
+});
+
+describe('errores recurrentes y días malos', () => {
+  /** Anota un error en cada uno de los días que se pasen. */
+  async function anotar(fechas: string[], error: string) {
+    for (const fecha of fechas) await bitacora.anotarDia(fecha, { errores: [error] });
+  }
+
+  it('cuenta en cuántos días apareció cada error, del más repetido al menos', async () => {
+    // El mismo error en tres días, otro en uno: no es lo mismo.
+    await anotar(['2026-10-06', '2026-10-07', '2026-10-08'], 'Entré sin confirmación');
+    await anotar(['2026-10-07'], 'Agrandé el stop');
+
+    const resumen = await bitacora.resumen('2026-10-01', '2026-10-31');
+
+    expect(resumen.erroresRecurrentes[0]).toMatchObject({
+      error: 'Entré sin confirmación',
+      dias: 3,
+      fechas: ['2026-10-06', '2026-10-07', '2026-10-08'],
+    });
+    expect(resumen.erroresRecurrentes[1]).toMatchObject({ error: 'Agrandé el stop', dias: 1 });
+  });
+
+  it('en un mismo día el error escrito dos veces cuenta una sola vez', async () => {
+    await bitacora.anotarDia('2026-10-07', { errores: ['Operé contra la tendencia', 'operé contra la TENDENCIA'] });
+
+    const resumen = await bitacora.resumen('2026-10-01', '2026-10-31');
+    expect(resumen.erroresRecurrentes).toHaveLength(1);
+    expect(resumen.erroresRecurrentes[0]!.dias).toBe(1);
+  });
+
+  it('sin errores anotados, la lista queda vacía y no inventa ninguno', async () => {
+    const resumen = await bitacora.resumen('2026-10-01', '2026-10-31');
+    expect(resumen.erroresRecurrentes).toEqual([]);
+  });
+
+  it('los días malos salen del peor al menos, con lo que se anotó de cada uno', async () => {
+    // 06/10: +50 (no entra), 07/10: +15 (no entra), 08/10: -40 (el peor).
+    await bitacora.anotarDia('2026-10-08', {
+      psicologia: 'Quise recuperar de un tirón.',
+      errores: ['Entré sin confirmación'],
+    });
+
+    const resumen = await bitacora.resumen('2026-10-01', '2026-10-31');
+
+    expect(resumen.diasMalos).toHaveLength(1);
+    expect(resumen.diasMalos[0]).toMatchObject({ fecha: '2026-10-08', profit: -40 });
+    expect(resumen.diasMalos[0]!.psicologia).toContain('recuperar');
+    expect(resumen.diasMalos[0]!.errores).toEqual(['Entré sin confirmación']);
+  });
+
+  it('un día con nota pero en verde no es un día malo', async () => {
+    await bitacora.anotarDia('2026-10-06', { nota: 'tuve stop pero cerré en verde' });
+    await bitacora.anotarDia('2026-10-08', { nota: 'todo mal' });
+
+    const resumen = await bitacora.resumen('2026-10-01', '2026-10-31');
+
+    // 06/10 cierra en +50: anotado o no, no es un día malo. Lo que define el
+    // signo es el profit de MT5, no la nota.
+    expect(resumen.diasMalos.map((d) => d.fecha)).toEqual(['2026-10-08']);
+    expect(resumen.diasMalos[0]!.nota).toBe('todo mal');
+    expect(resumen.diasMalos[0]!.profit).toBe(-40);
   });
 });

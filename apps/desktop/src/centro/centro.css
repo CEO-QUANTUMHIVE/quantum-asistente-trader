@@ -92,6 +92,18 @@ body {
   grid-column: 1 / -1;
 }
 
+/* El calendario ocupa dos columnas: es lo primero que se mira, y con una
+   columna sola las celdas quedaban demasiado chicas para leer el profit. */
+.centro-card-calendario {
+  grid-column: span 2;
+}
+
+@media (max-width: 760px) {
+  .centro-card-calendario {
+    grid-column: 1 / -1;
+  }
+}
+
 .centro-card h3 {
   font-size: 14px;
   font-weight: 600;
@@ -308,12 +320,12 @@ body {
 .centro-calendario {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 5px;
+  gap: 7px;
 }
 
 .centro-cal-dow {
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--qh-text-muted, #666);
   padding-bottom: 4px;
   text-transform: uppercase;
@@ -322,14 +334,14 @@ body {
 .centro-dia {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 6px;
-  min-height: 52px;
-  padding: 4px 2px;
+  border-radius: 7px;
+  min-height: 74px;
+  padding: 6px 3px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 3px;
   cursor: pointer;
   color: var(--qh-text);
   font-family: var(--qh-font);
@@ -368,7 +380,8 @@ body {
 }
 
 .centro-dia-num {
-  font-size: 12px;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--qh-text-muted, #888);
 }
 
@@ -378,7 +391,7 @@ body {
 }
 
 .centro-dia-profit {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -386,8 +399,14 @@ body {
 .centro-dia.rojo .centro-dia-profit { color: var(--qh-red); }
 
 .centro-dia-nota {
-  font-size: 10px;
-  opacity: 0.75;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+/* Día con errores anotados: se ve de lejos, que ahí hay algo que corregir. */
+.centro-dia.tiene-errores {
+  border-style: dashed;
+  border-color: var(--qh-red);
 }
 
 .centro-nota-dia {
@@ -401,4 +420,181 @@ body {
 .centro-etiqueta-err {
   background: rgba(224, 82, 82, 0.18);
   color: var(--qh-red);
+}
+
+/* --- contador de errores en la celda del día ---------------------------- */
+.centro-dia-errores {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--qh-red);
+}
+
+/* --- psicología del día ------------------------------------------------- */
+.centro-psicologia {
+  background: rgba(224, 82, 82, 0.07);
+  border-left: 2px solid var(--qh-red);
+  padding: 10px 12px;
+  margin: 0 0 14px;
+}
+
+.centro-psicologia h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--qh-gold);
+}
+
+.centro-plan {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.centro-psico-texto {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.centro-errores-dia {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--qh-red);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* --- errores recurrentes ------------------------------------------------ */
+.centro-lista-errores {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.centro-lista-errores li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.centro-error-cont {
+  font-size: 13px;
+}
+
+.centro-error-dias {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--qh-red);
+}
+
+.centro-error-fechas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.centro-chip {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  color: var(--qh-text);
+  font-size: 11px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.centro-chip:hover {
+  border-color: var(--qh-gold);
+}
+
+/* --- días malos --------------------------------------------------------- */
+.centro-fila-clicable {
+  cursor: pointer;
+}
+
+.centro-fila-clicable:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* --- mi operativa ------------------------------------------------------- */
+.centro-operativa {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.centro-operativa li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+/* --- editor del día ----------------------------------------------------- */
+.centro-editor-dia {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.centro-editor-dia h4 {
+  margin: 0;
+  font-size: 13px;
+  color: var(--qh-gold);
+}
+
+.centro-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--qh-text-muted, #999);
+}
+
+.centro-campo textarea,
+.centro-campo select {
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  color: var(--qh-text);
+  font-family: var(--qh-font);
+  font-size: 13px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+.centro-campo textarea:focus,
+.centro-campo select:focus {
+  outline: none;
+  border-color: var(--qh-gold);
+}
+
+.centro-guardar {
+  align-self: flex-start;
+  background: rgba(212, 175, 55, 0.15);
+  border: 1px solid var(--qh-gold);
+  border-radius: 6px;
+  color: var(--qh-gold);
+  font-family: var(--qh-font);
+  font-size: 13px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+.centro-guardar:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

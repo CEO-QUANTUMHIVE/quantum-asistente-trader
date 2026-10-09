@@ -295,7 +295,7 @@ export const HERRAMIENTAS_LIVE = [
       {
         name: 'trader_bitacora_anotar',
         description:
-          'Escribe en la bitácora lo que MT5 no sabe: el porqué. Con positionId anota esa operación concreta (nota, emoción, setup, estrategia, reglas violadas); con fecha y sin positionId anota el día entero. El positionId sale del detalle de trader_bitacora (accion=dia). Sólo guarda texto en el equipo: no toca MT5, no envía órdenes y no manda nada a internet.',
+          'Escribe en la bitácora lo que MT5 no sabe: el porqué. Con positionId anota esa operación concreta (nota, emoción, setup, estrategia, reglas violadas); con fecha y sin positionId anota el día entero, que admite además psicología (qué se vio del comportamiento), errores (lista de lo que hay que corregir) y planRespetado. Los errores de un día se acumulan y no se pisan, así que anotá uno cada vez que lo veas. El positionId sale del detalle de trader_bitacora (accion=dia). Sólo guarda texto en el equipo: no toca MT5, no envía órdenes y no manda nada a internet.',
         parameters: {
           type: 'OBJECT',
           properties: {
@@ -310,8 +310,22 @@ export const HERRAMIENTAS_LIVE = [
               items: { type: 'STRING' },
               description: 'Reglas de tu plan de trading que se rompieron acá.',
             },
+            psicologia: {
+              type: 'STRING',
+              description:
+                'Sólo con fecha (día entero): qué se vio del comportamiento ese día — prisa, venganza tras una pérdida, sobreconfianza después de una racha, operar fuera del plan.',
+            },
+            errores: {
+              type: 'ARRAY',
+              items: { type: 'STRING' },
+              description:
+                'Sólo con fecha: errores concretos a corregir, uno por item, en orden. Van a la sección de errores recurrentes del panel.',
+            },
+            planRespetado: {
+              type: 'BOOLEAN',
+              description: 'Sólo con fecha: si ese día se respetó el plan de trading.',
+            },
           },
-          required: ['nota'],
           additionalProperties: false,
         },
       },

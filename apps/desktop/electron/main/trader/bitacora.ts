@@ -79,6 +79,31 @@ export interface DiaBitacora {
   simbolos: string[];
   /** Nota libre del día, si hay. */
   nota?: string;
+  /** Qué se vio del comportamiento ese día: prisa, venganza, sobreconfianza. */
+  psicologia?: string;
+  /** Errores concretos a corregir, en orden. */
+  errores?: string[];
+  /** Si se respetó el plan del día. */
+  planRespetado?: boolean;
+}
+
+/** Errores que el mismo texto aparece en más de un día: no son anécdotas. */
+export interface ErrorRecurrente {
+  error: string;
+  /** En cuántos días del rango apareció. */
+  dias: number;
+  /** Los días concretos, para ir a verlos. */
+  fechas: string[];
+}
+
+/** Un día en rojo con lo que se anotó: la lista de "acá salí del plan". */
+export interface DiaMalo {
+  fecha: string;
+  profit: number;
+  operaciones: number;
+  nota?: string;
+  psicologia?: string;
+  errores?: string[];
 }
 
 export interface ResumenBitacora {
@@ -94,19 +119,35 @@ export interface ResumenBitacora {
   mejorDia: string | null;
   peorDia: string | null;
   dias: DiaBitacora[];
+  /** Del error que más se repite al menos, con en cuántos días apareció. */
+  erroresRecurrentes: ErrorRecurrente[];
+  /** Los días en rojo, del peor al menos. */
+  diasMalos: DiaMalo[];
 }
 
 export interface ResumenDia extends DiaBitacora {
   operacionesDetalle: OperacionBitacora[];
 }
 
+/** Lo que se guarda del día entero. `nota` es opcional: se puede anotar sólo un error. */
+export interface AnotacionDia {
+  nota?: string;
+  psicologia?: string;
+  errores?: string[];
+  planRespetado?: boolean;
+  creadaEn: string;
+  editadaEn?: string;
+}
+
 interface ArchivoAnotaciones {
   operaciones: Record<string, AnotacionOperacion>;
-  dias: Record<string, { nota: string; creadaEn: string; editadaEn?: string }>;
+  dias: Record<string, AnotacionDia>;
 }
 
 const MAXIMO_NOTA = 2_000;
 const MAXIMO_CAMPO = 80;
+/** Cuántos errores de un día se guardan. Un día con 40 errores ya no es un día. */
+const MAXIMO_ERRORES_DIA = 40;
 const LIMITE_OPERACIONES = 5_000;
 
 function validarNota(valor: unknown, campo: string): string {
@@ -210,6 +251,65 @@ function agruparPorDia(operaciones: OperacionBitacora[], desde: string, hasta: s
     .sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
+/** Sobre el día armado con los números de MT5, pega lo que se anotó del día. */
+function fusionarAnotacion(dia: DiaBitacora, anotacion: AnotacionDia | undefined): DiaBitacora {
+  if (!anotacion) return dia;
+  return {
+    ...dia,
+    ...(anotacion.nota ? { nota: anotacion.nota } : {}),
+    ...(anotacion.psicologia ? { psicologia: anotacion.psicologia } : {}),
+    ...(anotacion.errores?.length ? { errores: anotacion.errores } : {}),
+    ...(anotacion.planRespetado !== undefined ? { planRespetado: anotacion.planRespetado } : {}),
+  };
+}
+
+/** El mismo error escrito distinto es el mismo error: sin esto no se puede contar. */
+function claveError(error: string): string {
+  return error.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * Errores que aparecen en más de un día.
+ *
+ * El valor está en el conteo: si "entré sin confirmación" está en cuatro días
+ * no es una anécdotа de un mal rato, es el patrón que hay que cortar.
+ */
+export function erroresRecurrentes(dias: DiaBitacora[]): ErrorRecurrente[] {
+  const porError = new Map<string, ErrorRecurrente>();
+  for (const dia of dias) {
+    // En un mismo día puede estar escrito dos veces y contar una sola vez.
+    const yaVistos = new Set<string>();
+    for (const bruto of dia.errores ?? []) {
+      const clave = claveError(bruto);
+      if (!clave || yaVistos.has(clave)) continue;
+      yaVistos.add(clave);
+      const previo = porError.get(clave);
+      if (previo) {
+        previo.dias++;
+        previo.fechas.push(dia.fecha);
+      } else {
+        porError.set(clave, { error: bruto.trim(), dias: 1, fechas: [dia.fecha] });
+      }
+    }
+  }
+  return [...porError.values()].sort((a, b) => b.dias - a.dias || a.error.localeCompare(b.error));
+}
+
+/** Los días en rojo, del peor al menos, con lo que se anotó de cada uno. */
+export function diasMalos(dias: DiaBitacora[]): DiaMalo[] {
+  return dias
+    .filter((dia) => dia.profit < 0)
+    .map((dia) => ({
+      fecha: dia.fecha,
+      profit: dia.profit,
+      operaciones: dia.operaciones,
+      ...(dia.nota ? { nota: dia.nota } : {}),
+      ...(dia.psicologia ? { psicologia: dia.psicologia } : {}),
+      ...(dia.errores?.length ? { errores: dia.errores } : {}),
+    }))
+    .sort((a, b) => a.profit - b.profit);
+}
+
 function rachas(dias: DiaBitacora[]): { ganadora: number; perdedora: number } {
   let ganadora = 0;
   let perdedora = 0;
@@ -275,10 +375,9 @@ export class BitacoraTrader {
   async resumen(desde: string, hasta: string): Promise<ResumenBitacora> {
     const operaciones = await this.traer(desde, hasta);
     const anotaciones = await this.leerAnotaciones();
-    const dias = agruparPorDia(operaciones, desde, hasta).map((d) => {
-      const nota = anotaciones.dias[d.fecha]?.nota;
-      return nota ? { ...d, nota } : d;
-    });
+    const dias = agruparPorDia(operaciones, desde, hasta).map((d) =>
+      fusionarAnotacion(d, anotaciones.dias[d.fecha]),
+    );
 
     const profit = Math.round(dias.reduce((n, d) => n + d.profit, 0) * 100) / 100;
     const racha = rachas(dias);
@@ -297,6 +396,8 @@ export class BitacoraTrader {
       mejorDia: conGanancia.length ? conGanancia.reduce((a, b) => (b.profit > a.profit ? b : a)).fecha : null,
       peorDia: conPerdida.length ? conPerdida.reduce((a, b) => (b.profit < a.profit ? b : a)).fecha : null,
       dias,
+      erroresRecurrentes: erroresRecurrentes(dias),
+      diasMalos: diasMalos(dias),
     };
   }
 
@@ -315,18 +416,21 @@ export class BitacoraTrader {
       return anotacion ? { ...o, anotacion } : o;
     });
     const profit = Math.round(delDia.reduce((n, o) => n + o.profit, 0) * 100) / 100;
-    const nota = anotaciones.dias[fecha]?.nota;
 
     return {
-      fecha,
-      profit,
-      operaciones: delDia.length,
-      ganadoras: delDia.filter((o) => o.profit > 0).length,
-      perdedoras: delDia.filter((o) => o.profit < 0).length,
-      breakeven: delDia.filter((o) => o.profit === 0).length,
-      simbolos: [...new Set(delDia.map((o) => o.simbolo).filter(Boolean))].sort(),
+      ...fusionarAnotacion(
+        {
+          fecha,
+          profit,
+          operaciones: delDia.length,
+          ganadoras: delDia.filter((o) => o.profit > 0).length,
+          perdedoras: delDia.filter((o) => o.profit < 0).length,
+          breakeven: delDia.filter((o) => o.profit === 0).length,
+          simbolos: [...new Set(delDia.map((o) => o.simbolo).filter(Boolean))].sort(),
+        },
+        anotaciones.dias[fecha],
+      ),
       operacionesDetalle: detalle,
-      ...(nota ? { nota } : {}),
     };
   }
 
@@ -360,19 +464,53 @@ export class BitacoraTrader {
     return anotacion;
   }
 
-  /** Anota el día entero: el resumen del día, la lección, el ánimo. */
+  /**
+   * Anota el día entero: la nota, la psicología, los errores y el plan.
+   *
+   * Los **errores se acumulan** y no se pisan: el asistente anota uno desde la
+   * conversación y la persona agrega otros desde el panel, y lo primero no se
+   * pierde (ambos escriben por la misma puerta, enfoque C). La psicología y el
+   * plan sí se reemplazan, porque son una lectura del día y no una lista.
+   */
   async anotarDia(
     fecha: string,
-    nota: string,
-  ): Promise<{ fecha: string; nota: string; creadaEn: string; editadaEn?: string }> {
+    campos: { nota?: string; psicologia?: string; errores?: string[]; planRespetado?: boolean },
+  ): Promise<AnotacionDia & { fecha: string }> {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new Error('Fecha inválida: usá AAAA-MM-DD.');
     const datos = await this.leerAnotaciones();
     const previa = datos.dias[fecha];
     const ahora = new Date().toISOString();
-    const entrada = {
-      nota: validarNota(nota, 'nota'),
+
+    const nota = campos.nota?.trim() ? validarNota(campos.nota, 'nota') : undefined;
+    const psicologia = campos.psicologia?.trim()
+      ? validarNota(campos.psicologia, 'psicología')
+      : undefined;
+    const erroresNuevos = (campos.errores ?? [])
+      .map((e) => campoCorto(e) ?? '')
+      .filter(Boolean);
+    const planRespetado = typeof campos.planRespetado === 'boolean' ? campos.planRespetado : undefined;
+
+    if (!nota && !psicologia && !erroresNuevos.length && planRespetado === undefined) {
+      throw new Error('No hay nada que anotar: mandá una nota, la psicología, errores o si se respetó el plan.');
+    }
+
+    // Acumula sin repetir: el mismo error escrito distinto entra una sola vez.
+    const errores = [...(previa?.errores ?? [])];
+    for (const error of erroresNuevos) {
+      if (!errores.some((e) => claveError(e) === claveError(error))) errores.push(error);
+    }
+
+    const notaFinal = nota ?? previa?.nota;
+    const psicologiaFinal = psicologia ?? previa?.psicologia;
+    const planFinal = planRespetado ?? previa?.planRespetado;
+
+    const entrada: AnotacionDia = {
       creadaEn: previa?.creadaEn ?? ahora,
       ...(previa ? { editadaEn: ahora } : {}),
+      ...(notaFinal ? { nota: notaFinal } : {}),
+      ...(psicologiaFinal ? { psicologia: psicologiaFinal } : {}),
+      ...(errores.length ? { errores: errores.slice(-MAXIMO_ERRORES_DIA) } : {}),
+      ...(planFinal !== undefined ? { planRespetado: planFinal } : {}),
     };
     datos.dias[fecha] = entrada;
     await this.escribirAnotaciones(datos);
