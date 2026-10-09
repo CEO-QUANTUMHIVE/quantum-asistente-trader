@@ -155,6 +155,20 @@ body {
   font-style: italic;
 }
 
+/* Aviso de que los números de la bitácora son la última foto guardada, no los
+   de hoy. Ocupa todo el ancho del calendario para que no se pasee ignorado. */
+.centro-aviso-lectura {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 193, 7, 0.35);
+  background: rgba(255, 193, 7, 0.08);
+  color: var(--qh-text, #ddd);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .centro-tabla {
   width: 100%;
   border-collapse: collapse;

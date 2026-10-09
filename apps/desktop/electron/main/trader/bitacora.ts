@@ -15,9 +15,17 @@
  * Si MT5 no responde, el resultado dice "MT5 no conectado" — nunca "sin
  * operaciones". Un fallo tapado se ve igual que un sistema sano: es la regla
  * de oro de este repo.
+ *
+ * **Con MT5 cerrado el diario sigue ahí**: se devuelve la última foto que se
+ * pudo leer, marcada con `desactualizado` y `momentoLectura`. Es una foto con
+ * sello, no un espejo — se guarda sólo cuando la lectura salió bien y sólo se
+ * devuelve cuando MT5 no contestó, para que nadie (ni el panel ni el
+ * asistente) pueda terminar mostrando números viejos como si fueran de hoy.
+ * La primera vez sin MT5 y sin foto, el error se propaga tal cual.
  */
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { mensajeDeError } from '../errores-rpc.js';
 import { nombreSeguro } from './memoria.js';
 
 /** Fila cruda tal cual la devuelve `get_trading_history_positions`. */
@@ -123,6 +131,16 @@ export interface ResumenBitacora {
   erroresRecurrentes: ErrorRecurrente[];
   /** Los días en rojo, del peor al menos. */
   diasMalos: DiaMalo[];
+  /**
+   * Presente sólo cuando MT5 no respondió y estos números salen de la última
+   * lectura guardada. El panel y el asistente tienen que decirlo: un diario
+   * sirve con MT5 cerrado, pero los números viejos no son los de hoy.
+   */
+  desactualizado?: boolean;
+  /** Cuándo se leyó por última vez de verdad. */
+  momentoLectura?: string;
+  /** Por qué no se pudo leer ahora. */
+  motivoLectura?: string;
 }
 
 export interface ResumenDia extends DiaBitacora {
@@ -139,9 +157,28 @@ export interface AnotacionDia {
   editadaEn?: string;
 }
 
+/**
+ * El último resumen que se pudo leer de verdad, para que el diario sirva con
+ * MT5 cerrado.
+ *
+ * No es un espejo: es una foto con su sello. Se guarda sólo cuando la lectura
+ * salió bien, se devuelve sólo cuando MT5 no respondió, y **nunca** llega sola:
+ * siempre viene con `desactualizado` y `momentoLectura`, que es lo que impide
+ * que el panel o el asistente le muestren números de ayer como si fueran de
+ * hoy. Sin ese sello sería la trampa del espejo disfrazada.
+ */
+interface LecturaCache {
+  desde: string;
+  hasta: string;
+  /** Cuándo se leyó de verdad, ISO. */
+  momento: string;
+  resumen: ResumenBitacora;
+}
+
 interface ArchivoAnotaciones {
   operaciones: Record<string, AnotacionOperacion>;
   dias: Record<string, AnotacionDia>;
+  ultimaLectura?: LecturaCache;
 }
 
 const MAXIMO_NOTA = 2_000;
@@ -149,6 +186,11 @@ const MAXIMO_CAMPO = 80;
 /** Cuántos errores de un día se guardan. Un día con 40 errores ya no es un día. */
 const MAXIMO_ERRORES_DIA = 40;
 const LIMITE_OPERACIONES = 5_000;
+/**
+ * Cada cuánto se refresca el sello de la foto si los números no cambiaron.
+ * Sin esto, cada pintado del calendario reescribiría el archivo entero.
+ */
+const INTERVALO_REFRESCO_LECTURA = 10 * 60 * 1_000;
 
 function validarNota(valor: unknown, campo: string): string {
   const limpio = String(valor ?? '').trim();
@@ -350,6 +392,7 @@ export class BitacoraTrader {
       return {
         operaciones: datos.operaciones ?? {},
         dias: datos.dias ?? {},
+        ...(datos.ultimaLectura ? { ultimaLectura: datos.ultimaLectura } : {}),
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { operaciones: {}, dias: {} };
@@ -373,8 +416,37 @@ export class BitacoraTrader {
 
   /** Resumen agregado por día para el calendario. */
   async resumen(desde: string, hasta: string): Promise<ResumenBitacora> {
-    const operaciones = await this.traer(desde, hasta);
-    const anotaciones = await this.leerAnotaciones();
+    let operaciones: OperacionBitacora[];
+    let anotaciones: ArchivoAnotaciones;
+    try {
+      operaciones = await this.traer(desde, hasta);
+      anotaciones = await this.leerAnotaciones();
+    } catch (error) {
+      // MT5 no contestó. El diario no se borra: se devuelve la última foto,
+      // marcada con su sello. Y si no hay foto, el error se propaga tal cual —
+      // "MT5 no responde" y nunca "sin operaciones".
+      const datos = await this.leerAnotaciones();
+      const cache = datos.ultimaLectura;
+      if (!cache?.resumen?.dias) throw error;
+
+      // Los números son de la foto, pero lo escrito es de la persona y vive en
+      // esta máquina: se superpone encima. Si anotó un error hace un rato con
+      // MT5 caído, el patrón tiene que salir igual; lo que no se inventa es el
+      // profit de un día que la foto no alcanzó a ver.
+      const dias = cache.resumen.dias.map((d) => fusionarAnotacion(d, datos.dias[d.fecha]));
+      return {
+        ...cache.resumen,
+        desde: cache.desde,
+        hasta: cache.hasta,
+        dias,
+        erroresRecurrentes: erroresRecurrentes(dias),
+        diasMalos: diasMalos(dias),
+        desactualizado: true,
+        momentoLectura: cache.momento,
+        motivoLectura: mensajeDeError(error),
+      };
+    }
+
     const dias = agruparPorDia(operaciones, desde, hasta).map((d) =>
       fusionarAnotacion(d, anotaciones.dias[d.fecha]),
     );
@@ -384,7 +456,7 @@ export class BitacoraTrader {
     const conGanancia = dias.filter((d) => d.profit > 0);
     const conPerdida = dias.filter((d) => d.profit < 0);
 
-    return {
+    const resumen: ResumenBitacora = {
       desde,
       hasta,
       operaciones: operaciones.filter((o) => o.fecha >= desde && o.fecha <= hasta).length,
@@ -399,6 +471,46 @@ export class BitacoraTrader {
       erroresRecurrentes: erroresRecurrentes(dias),
       diasMalos: diasMalos(dias),
     };
+
+    await this.guardarLectura(anotaciones, resumen);
+    return resumen;
+  }
+
+  /**
+   * Guarda la foto para el próximo día sin MT5.
+   *
+   * Escribe sólo si algo cambió; si los números son idénticos a los ya
+   * guardados, sólo se refresca el sello pasados diez minutos. Sin eso,
+   * cada pintado del calendario reescribiría el archivo entero de anotaciones.
+   * El sello nunca va a ser más viejo que la lectura real: se pone al escribir.
+   */
+  private async guardarLectura(anotaciones: ArchivoAnotaciones, resumen: ResumenBitacora): Promise<void> {
+    const previa = anotaciones.ultimaLectura;
+    const mismaFoto =
+      previa &&
+      previa.desde === resumen.desde &&
+      previa.hasta === resumen.hasta &&
+      JSON.stringify(previa.resumen) === JSON.stringify(resumen);
+    if (previa && mismaFoto && Date.now() - Date.parse(previa.momento) < INTERVALO_REFRESCO_LECTURA) return;
+
+    const datos: ArchivoAnotaciones = {
+      ...anotaciones,
+      ultimaLectura: {
+        desde: resumen.desde,
+        hasta: resumen.hasta,
+        // Se llegó a leer de verdad, así que el sello es el de ahora: eso es lo
+        // que va a decir después "esta foto es del …".
+        momento: new Date().toISOString(),
+        resumen,
+      },
+    };
+    try {
+      await this.escribirAnotaciones(datos);
+    } catch {
+      // Si no se pudo guardar la foto, la lectura de hoy igual salió bien: que
+      // falle el próximo intento con MT5 cerrado no vale el precio de romper
+      // el resumen que se está mostrando ahora.
+    }
   }
 
   /** Un día concreto con sus operaciones y sus anotaciones ya fusionadas. */

@@ -240,6 +240,84 @@ describe('el detalle de un día', () => {
   });
 });
 
+/**
+ * Un diario tiene que servir aunque MT5 esté cerrado.
+ *
+ * Lo que se blindacá acá es el truco fácil de caer: mostrar la última foto
+ * como si fuera de hoy. Por eso la foto sólo se devuelve con su sello
+ * (`desactualizado`, `momentoLectura`, `motivoLectura`), sólo se guarda cuando
+ * la lectura salió bien, y nunca tapa el error cuando no hay foto que mostrar.
+ *
+ * Lo escrito, en cambio, no depende de MT5: vive en esta máquina y se
+ * superpone sobre la foto con lo que haya más nuevo.
+ */
+describe('la foto de la última lectura (diario con MT5 caído)', () => {
+  it('con MT5 caído devuelve el último diario, marcado y con la fecha a la vista', async () => {
+    await bitacora.resumen('2026-10-01', '2026-10-31'); // la lectura buena
+    fallar = true;
+
+    const foto = await bitacora.resumen('2026-10-01', '2026-10-31');
+
+    expect(foto.desactualizado).toBe(true);
+    expect(foto.motivoLectura).toBe('MT5 no responde');
+    expect(foto.momentoLectura).toBeTruthy();
+    // Los números son los de la foto, no cero y no un calendario en blanco.
+    expect(foto.profit).toBe(25);
+    expect(foto.dias).toHaveLength(3);
+    expect(foto.erroresRecurrentes).toEqual([]);
+  });
+
+  it('sin ninguna lectura guardada el error sale afuera: foto no hay', async () => {
+    fallar = true;
+    await expect(bitacora.resumen('2026-10-01', '2026-10-31')).rejects.toThrow('MT5 no responde');
+    // Y tampoco se guarda una foto de una lectura que nunca salió bien.
+    expect((await bitacora.leerTodo()).ultimaLectura).toBeUndefined();
+  });
+
+  it('vuelve a ser lectura fresca en cuanto MT5 contesta', async () => {
+    await bitacora.resumen('2026-10-01', '2026-10-31');
+    fallar = true;
+    expect((await bitacora.resumen('2026-10-01', '2026-10-31')).desactualizado).toBe(true);
+
+    fallar = false;
+    const fresco = await bitacora.resumen('2026-10-01', '2026-10-31');
+    expect(fresco.desactualizado).toBeUndefined();
+    expect(fresco.momentoLectura).toBeUndefined();
+    expect(fresco.motivoLectura).toBeUndefined();
+  });
+
+  it('lo que se anota con MT5 caído aparece igual: lo escrito no es de la foto', async () => {
+    await bitacora.resumen('2026-10-01', '2026-10-31');
+    fallar = true;
+    await bitacora.anotarDia('2026-10-08', {
+      psicologia: 'Anotado con MetaTrader cerrado.',
+      errores: ['Entré sin confirmación'],
+    });
+
+    const foto = await bitacora.resumen('2026-10-01', '2026-10-31');
+
+    expect(foto.desactualizado).toBe(true);
+    expect(foto.dias.find((d) => d.fecha === '2026-10-08')?.psicologia).toContain('MetaTrader cerrado');
+    // Hasta los agregados se recalculan: el patrón tiene que verse aunque el
+    // profit venga de la foto.
+    expect(foto.erroresRecurrentes[0]).toMatchObject({ error: 'Entré sin confirmación', dias: 1 });
+    expect(foto.diasMalos.map((d) => d.fecha)).toEqual(['2026-10-08']);
+  });
+
+  it('anotar no borra la foto guardada', async () => {
+    await bitacora.resumen('2026-10-01', '2026-10-31');
+    await bitacora.anotarDia('2026-10-08', { nota: 'esto no debería tirar la foto' });
+
+    expect((await bitacora.leerTodo()).ultimaLectura?.resumen.profit).toBe(25);
+  });
+
+  it('el detalle de un día sigue pidiendo MT5: la foto no inventa operaciones de a una', async () => {
+    await bitacora.resumen('2026-10-01', '2026-10-31');
+    fallar = true;
+    await expect(bitacora.detalleDia('2026-10-08')).rejects.toThrow('MT5 no responde');
+  });
+});
+
 describe('archivo por usuario', () => {
   it('cada usuario tiene su propio archivo de anotaciones', async () => {
     const otro = new BitacoraTrader(carpeta, 'otro usuario', async () => HISTORIAL);

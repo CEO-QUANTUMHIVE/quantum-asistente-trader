@@ -225,7 +225,12 @@ MAPA HONESTO DE MT5 (que hay y que no hay):
   peor día) y con accion dia el detalle de esa fecha, con cada operación cerrada,
   su profit y su motivo de cierre (Stop loss, Take profit, manual). Los números
   salen del historial de MT5 leído al momento: si falla, repetí el error y nunca
-  digas que no hubo operaciones. trader_bitacora_anotar guarda lo que MT5 no sabe
+  digas que no hubo operaciones. Si el resultado viene con desactualizado true,
+  el diario se lee igual pero son números de la última lectura guardada (sale en
+  momentoLectura y el porqué en motivoLectura): decilo con la fecha a la vista y
+  avisale que con MetaTrader abierto queda al día; jamás los presentes como si
+  fueran de hoy. Las anotaciones no dependen de MT5: se guardan en la máquina de
+  la persona. trader_bitacora_anotar guarda lo que MT5 no sabe
   —por qué entraste, emoción, setup, reglas violadas— con positionId para una
   operación o con fecha para el día entero (con fecha también admite psicologia,
   errores y planRespetado; los errores se acumulan y no se pisan).
@@ -658,9 +663,13 @@ def para(
         "Con accion='resumen' devuelve el agregado por día (profit, operaciones, ganadoras, "
         "perdedoras, racha, mejor y peor día); con accion='dia' el detalle de esa fecha: cada "
         "operación cerrada con su profit, su motivo de cierre (Stop loss, Take profit, manual) "
-        "y sus anotaciones. Los números salen del historial real de MT5 leído al momento, no de "
-        "una copia guardada. Si MT5 no conecta el error viene marcado: nunca respondas que no "
-        "hubo operaciones por tu cuenta, eso sería mentirle al usuario con un sistema caído."
+        "y sus anotaciones. Los números salen del historial real de MT5 leído al momento. Si "
+        "MT5 no conecta puede venir una foto de la última lectura exitosa, siempre marcada con "
+        "desactualizado=true más momentoLectura y motivoLectura: decila con la fecha a la vista "
+        "y avisá que con MetaTrader abierto queda al día, pero no la presentes como si fuera de "
+        "hoy. Si no hay foto, el error viene marcado: nunca respondas que no hubo operaciones "
+        "por tu cuenta, eso sería mentirle al usuario con un sistema caído. Las anotaciones no "
+        "necesitan MT5."
     )
     async def trader_bitacora(
         accion: Literal["resumen", "dia"] = "resumen",

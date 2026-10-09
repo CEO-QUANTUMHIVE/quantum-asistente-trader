@@ -412,7 +412,9 @@ function PestanaBitacora({
   recargarTrasAnotar: () => Promise<void>;
 }) {
   if (error) {
-    // Sin inventar nada: si MT5 no contesta, el calendario no existe.
+    // Sin inventar nada: si MT5 no contestó y nunca hubo una lectura guardada,
+    // no hay nada que mostrar. Tampoco un calendario en blanco, que se leería
+    // igual que "no operaste".
     return (
       <div className="centro-card">
         <h3>Bitácora</h3>
@@ -426,7 +428,19 @@ function PestanaBitacora({
   }
   if (!resumen) return <p className="centro-vacio">Cargando bitácora…</p>;
 
+  // MT5 no contestó esta vez y esto es la última foto guardada. Va con el
+  // sello a la vista: si no, sería un número de ayer disfrazado de hoy.
+  const lecturaGuardada = resumen.desactualizado
+    ? new Date(resumen.momentoLectura ?? '').toLocaleString('es-AR', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      })
+    : null;
+
   const mapa = new Map(resumen.dias.map((d) => [d.fecha, d] as const));
+  // El día abierto tal como quedó en la última lectura, para seguir pudiendo
+  // anotar sobre él aunque MT5 no conteste.
+  const diaCache = diaAbierto ? mapa.get(diaAbierto) : undefined;
   const { anio, mes: numeroMes } = mes;
   const hueco = (new Date(anio, numeroMes, 1).getDay() + 6) % 7;
   const diasDelMes = new Date(anio, numeroMes + 1, 0).getDate();
@@ -454,6 +468,13 @@ function PestanaBitacora({
 
   return (
     <div className="centro-grid">
+      {lecturaGuardada && (
+        <p className="centro-aviso-lectura">
+          ⚠️ MT5 no respondió ({resumen.motivoLectura ?? 'sin conexión con el terminal'}).
+          Estos números son la <strong>última lectura guardada, del {lecturaGuardada}</strong>,
+          no los de hoy. Abrí MetaTrader y tocá ↻ Actualizar para tener el diario al día.
+        </p>
+      )}
       <div className="centro-card centro-card-calendario">
         <div className="centro-mes">
           <button className="centro-mes-btn" onClick={() => mover(-1)}>‹</button>
@@ -593,7 +614,26 @@ function PestanaBitacora({
         ) : detalle.cargando ? (
           <p className="centro-vacio">Cargando {diaAbierto}…</p>
         ) : detalle.error ? (
-          <p className="centro-err">{detalle.error}</p>
+          <>
+            <h3>
+              {diaAbierto}
+              {diaCache && (
+                <>
+                  {' '}— <span className={diaCache.profit >= 0 ? 'ok' : 'err'}>{dinero(diaCache.profit)}</span>
+                  {' '}en {diaCache.operaciones} operación(es) <em>(última lectura)</em>
+                </>
+              )}
+            </h3>
+            <p className="centro-err">{detalle.error}</p>
+            <p className="centro-vacio">
+              {diaCache
+                ? 'Las operaciones de a una se listan cuando MT5 conteste; estos números son los de la última lectura guardada.'
+                : 'Las operaciones de este día se listan cuando MT5 conteste.'}
+              {' '}Mientras tanto podés anotar igual: <strong>las anotaciones se guardan en tu equipo</strong> y no
+              necesitan el terminal.
+            </p>
+            <EditorDia fecha={diaAbierto} guardado={recargarTrasAnotar} />
+          </>
         ) : !detalle.datos ? (
           <p className="centro-vacio">Sin detalle para {diaAbierto}.</p>
         ) : (
@@ -628,7 +668,10 @@ function PestanaBitacora({
                 )}
               </div>
             )}
-            {detalle.datos.operaciones.length === 0 ? (
+            {/* `operaciones` es el CONTEO, no la lista: con `.length` esto nunca
+                se cumplía y un día sin trades mostraba una tabla vacía, que se
+                lee igual que "hubo un error". Se compara la lista de a una. */}
+            {detalle.datos.operacionesDetalle.length === 0 ? (
               <p className="centro-vacio">MT5 no registra operaciones cerradas en esta fecha.</p>
             ) : (
               <table className="centro-tabla">
