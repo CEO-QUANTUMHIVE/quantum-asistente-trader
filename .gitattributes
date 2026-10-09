@@ -1,0 +1,5 @@
+# Los guiones se corren en Linux (la VM de Oracle). Si Git les pone finales
+# CRLF al checkoutear en Windows, allá fallan con "$'\r': command not found" en
+# la linea 1 — un error que ya costó horas, porque el guión "existe y es
+# correcto" pero no corre. Dejamos LF siempre.
+*.sh text eol=lf

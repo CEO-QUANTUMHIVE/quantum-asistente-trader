@@ -3,6 +3,13 @@
 #   quantum-trader-worker.service y quantum-trader-api.service -> healthcheck
 #   contra /api/salud.
 #
+# *** OBsoleto: la VM de GCP ya no existe. ***
+# El motor de voz corre ahora en la VM de Oracle (150.136.89.118) como dos
+# containers de la imagen qh-trader-motor, no como servicios systemd. Este
+# script falla con "This API method requires billing to be enabled", que es lo
+# que pasa cuando el proyecto de Google quedo sin facturacion: no es que el
+# codigo este mal, es que hay que entrar por desplegar-a-oracle.sh.
+#
 # No toca el .env del servidor (eso es configurar-servidor-trader.py, aparte,
 # y a proposito: las credenciales nunca pasan por este script ni por git).
 #
