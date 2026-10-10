@@ -335,8 +335,12 @@ function PestanaMulti({ estado, onRecargar }: {
     );
   }
 
-  const cuentasPlanas = estado.instancias.flatMap((instancia) =>
-    instancia.cuentas.map((cuenta) => ({ instancia, cuenta })));
+  const cuentasPlanas = estado.instancias.flatMap((instancia) => {
+    // Un id en la celda de "Máquina" no dice nada: si la máquina no mandó
+    // nombre (cliente viejo), se muestra su id antes que una celda vacía.
+    const conNombre = { ...instancia, nombre: instancia.nombre || instancia.instanciaId };
+    return conNombre.cuentas.map((cuenta) => ({ instancia: conNombre, cuenta }));
+  });
   const online = estado.instancias.filter((i) => i.online);
 
   const claveDe = (instanciaId: string, login: string) => `${instanciaId}:${login}`;
