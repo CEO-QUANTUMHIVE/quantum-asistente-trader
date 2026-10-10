@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 from http.server import ThreadingHTTPServer
 from threading import Thread
@@ -192,3 +193,37 @@ def test_cerrar_exige_la_confirmacion_del_usuario(tmp_path):
 
     with pytest.raises(PermissionError, match="confirmaci"):
         adaptador.cerrar({"positionId": 55, "cantidad": 0.1})
+
+
+def test_lista_las_autorizaciones_que_hay(tmp_path):
+    adaptador = _adaptador(demo=False, carpeta=tmp_path)
+    adaptador.autorizar({"login": "1001", "servidor": "Quantum-Real"})
+
+    listado = adaptador.autorizaciones()
+
+    assert listado["cuentas"][0]["login"] == "1001"
+    assert listado["cuentas"][0]["servidor"] == "Quantum-Real"
+    assert listado["cuentas"][0]["autorizadaEn"]
+
+
+def test_sin_autorizaciones_devuelve_lista_vacia(tmp_path):
+    assert _adaptador(demo=True, carpeta=tmp_path).autorizaciones() == {"cuentas": []}
+
+
+def test_las_autorizaciones_tambien_piden_el_token_local(tmp_path):
+    servidor = ThreadingHTTPServer(
+        ("127.0.0.1", 0),
+        crear_manejador(_adaptador(demo=True, carpeta=tmp_path), "secreto"),
+    )
+    hilo = Thread(target=servidor.serve_forever, daemon=True)
+    hilo.start()
+    url = f"http://127.0.0.1:{servidor.server_port}/autorizaciones"
+    try:
+        with pytest.raises(HTTPError) as error:
+            urlopen(url, timeout=2)
+        assert error.value.code == 401
+        respuesta = urlopen(Request(url, headers={"Authorization": "Bearer secreto"}), timeout=2)
+        assert json.loads(respuesta.read()) == {"cuentas": []}
+    finally:
+        servidor.shutdown()
+        servidor.server_close()

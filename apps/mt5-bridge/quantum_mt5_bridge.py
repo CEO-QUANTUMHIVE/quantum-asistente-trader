@@ -130,6 +130,19 @@ class AdaptadorMt5:
             raise RuntimeError(f"MT5 no pudo mover la posición: {self.mt5.last_error()}")
         return {"pedido": pedido, "resultado": serializar(resultado)}
 
+    def autorizaciones(self) -> dict[str, Any]:
+        """Las cuentas con dinero real que ya quedaron autorizadas en este equipo.
+
+        El panel lee esto en vez de llevar su propia copia: si no, puede decir
+        "autorizada" una cuenta que el puente no va a dejar operar.
+        """
+        return {
+            "cuentas": [
+                {"login": login, **datos}
+                for login, datos in sorted(self._leer_autorizaciones().items())
+            ]
+        }
+
     def autorizar(self, datos: dict[str, Any]) -> dict[str, Any]:
         estado = self.estado()
         login = str(datos.get("login") or estado["cuentaActiva"]).strip()
@@ -249,10 +262,13 @@ def crear_manejador(adaptador: AdaptadorMt5, token: str):
             if self.headers.get("Authorization") != f"Bearer {token}":
                 self._responder(401, {"error": "Canal local no autorizado."})
                 return
-            if self.path != "/health":
+            if self.path not in {"/health", "/autorizaciones"}:
                 self._responder(404, {"error": "Ruta inexistente."})
                 return
-            self._ejecutar(adaptador.estado)
+            if self.path == "/autorizaciones":
+                self._ejecutar(adaptador.autorizaciones)
+            else:
+                self._ejecutar(adaptador.estado)
 
         def do_POST(self) -> None:  # noqa: N802
             if self.headers.get("Authorization") != f"Bearer {token}":
