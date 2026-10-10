@@ -16,6 +16,14 @@ interface SocketFingible {
   on(evento: string, cb: (...argumentos: never[]) => void): void;
   close(): void;
   send(datos: string): void;
+  /**
+   * 0 conectando, 1 abierto, 2 cerrando, 3 cerrado.
+   *
+   * Opcional porque los fakes de las pruebas no lo traen: sin él, "en línea"
+   * sólo quería decir "ya llamé al constructor", que es una mentira durante
+   * los primeros milisegundos.
+   */
+  readonly readyState?: number;
 }
 
 type ConstructorSocket = new (
@@ -89,8 +97,17 @@ export class HubReplicacion extends EventEmitter {
     this.cuenta = opciones.cuentas ?? [];
   }
 
+  /**
+   * Abierto de verdad, no "ya se pidió el socket".
+   *
+   * Abrir tarda, y `ws` lanza si se le manda algo mientras tanto en vez de
+   * encolarlo. Contar `socket !== null` como en línea hacía que `refrescar()`,
+   * que corre apenas se conecta, intentara publicar el registro con el socket
+   * todavía CONNECTING: se perdía el registro y quedaba un rechazo sin dueño.
+   * El registro se manda igual en el `open`, que es donde corresponde.
+   */
   get online(): boolean {
-    return this.socket !== null;
+    return this.socket !== null && this.socket.readyState !== 0;
   }
 
   cambiarCuentas(cuentas: CuentaInstancia[]): void {
@@ -145,9 +162,14 @@ export class HubReplicacion extends EventEmitter {
   }
 
   publicar(mensaje: MensajeReplicacion): void {
-    if (!this.online || !this.socket) return;
+    const socket = this.socket;
+    if (!socket) return;
+    // Sólo con el socket abierto. `ws` lanza sobre uno que todavía conecta o
+    // que ya está cerrando; el registro llega de todos modos en el `open`, y
+    // una orden no puede mandarse antes de estar conectado.
+    if (socket.readyState !== undefined && socket.readyState !== 1) return;
     try {
-      this.socket.send(JSON.stringify({ ...mensaje, v: 1 }));
+      socket.send(JSON.stringify({ ...mensaje, v: 1 }));
     } catch (error) {
       this.emitir('error', error);
     }

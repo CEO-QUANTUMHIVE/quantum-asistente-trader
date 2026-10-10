@@ -152,4 +152,47 @@ describe('cliente del hub de replicación', () => {
     expect(SocketFalso.ultimo?.cerrado).toBe(true);
     expect(instancia.online).toBe(false);
   });
+
+  it('no manda nada mientras el socket todavía está conectando', () => {
+    // Es el error real que apareció al correr la app: `ws` lanza en vez de
+    // encolar si se le manda algo con readyState 0, y `refrescar()` corre
+    // apenas se llama `conectar()`, así que el registro salía volando con un
+    // rechazo sin dueño y la máquina nunca aparecía en línea.
+    class SocketConectando extends SocketFalso {
+      readyState = 0;
+
+      send(datos: string): void {
+        if (this.readyState !== 1) {
+          throw new Error(`WebSocket is not open: readyState ${this.readyState} (CONNECTING)`);
+        }
+        super.send(datos);
+      }
+    }
+
+    const instancia = new HubReplicacion({
+      url: 'https://voz.quantum.test/',
+      claveProducto: 'clave-secreta',
+      usuario: 'sergio',
+      nombre: 'VPS-1',
+      instanciaId: 'inst-1',
+      cuentas: [{ login: '1001', servidor: 'Broker', demo: true, nombre: '1001' }],
+      WebSocketImpl: SocketConectando as never,
+      retrasar: async () => {},
+    });
+    instancia.conectar();
+
+    expect(instancia.online).toBe(false);
+    expect(() => instancia.cambiarCuentas([])).not.toThrow();
+    expect(SocketFalso.ultimo?.enviados).toEqual([]);
+
+    // El parche no puede comerse el registro: al abrir, sale igual.
+    const socket = SocketFalso.ultimo as SocketConectando | null;
+    if (socket) socket.readyState = 1;
+    socket?.disparar('open');
+
+    expect(instancia.online).toBe(true);
+    expect(SocketFalso.ultimo?.mensajes()).toEqual([
+      expect.objectContaining({ tipo: 'registro', instanciaId: 'inst-1', nombre: 'VPS-1' }),
+    ]);
+  });
 });
