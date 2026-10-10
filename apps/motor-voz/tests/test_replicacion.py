@@ -107,6 +107,50 @@ def test_el_registro_guarda_las_cuentas_que_anuncia():
     assert hub.estados("org-a")["instancias"][0]["cuentas"] == [{"login": "1001"}]
 
 
+def test_el_registro_guarda_el_nombre_de_la_maquina():
+    # El nombre viaja en el registro, que es la única vez que la instancia se
+    # presenta. Si se tirara, el panel tendría que mostrar el id de la máquina
+    # en la columna "Máquina", que no le dice nada a nadie.
+    hub = _hub_con("vps-1")
+    registro = json.dumps(
+        {
+            "v": 1,
+            "tipo": "registro",
+            "instanciaId": "vps-1",
+            "nombre": "VPS del hermano",
+            "cuentas": [],
+        }
+    ).encode("utf-8")
+
+    hub.recibir("org-a", "vps-1", registro)
+
+    assert hub.estados("org-a")["instancias"][0]["nombre"] == "VPS del hermano"
+
+
+def test_una_maquina_sin_nombre_no_deja_la_celda_en_blanco():
+    # Un registro de una versión anterior no trae nombre. Se devuelve vacío y
+    # es el panel el que cae en el id: acá sólo se comprueba que no inventa.
+    hub = _hub_con("vps-1")
+    registro = json.dumps({"v": 1, "tipo": "registro", "instanciaId": "vps-1"}).encode("utf-8")
+
+    hub.recibir("org-a", "vps-1", registro)
+
+    assert hub.estados("org-a")["instancias"][0]["nombre"] == ""
+
+
+def test_al_desconectar_se_va_el_nombre_junto_con_las_cuentas():
+    hub = _hub_con("vps-1")
+    hub.recibir(
+        "org-a",
+        "vps-1",
+        json.dumps({"v": 1, "tipo": "registro", "instanciaId": "vps-1", "nombre": "VPS"}).encode("utf-8"),
+    )
+
+    hub.desconectar("org-a", "vps-1")
+
+    assert hub.estados("org-a")["instancias"] == []
+
+
 def test_bytes_sin_sentido_se_descartan():
     hub = _hub_con("vps-1")
 

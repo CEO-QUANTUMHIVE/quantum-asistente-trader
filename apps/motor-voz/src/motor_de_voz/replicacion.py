@@ -82,6 +82,10 @@ class Hub:
     def __init__(self, grupos: AlmacenGrupos | None = None) -> None:
         self._conexiones: dict[str, dict[str, Envio]] = defaultdict(dict)
         self._cuentas: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        # Cómo se llama cada máquina en el panel. Viaja en el registro, que es
+        # la única vez que la instancia se presenta: si se tirara, el panel
+        # tendría que mostrar un id en vez de un nombre.
+        self._nombres: dict[tuple[str, str], str] = {}
         self._grupos = grupos or AlmacenGruposEnMemoria()
 
     def conectar(self, organizacion: str, instancia: str, enviar: Envio) -> None:
@@ -90,6 +94,7 @@ class Hub:
     def desconectar(self, organizacion: str, instancia: str) -> None:
         self._conexiones.get(organizacion, {}).pop(instancia, None)
         self._cuentas.pop((organizacion, instancia), None)
+        self._nombres.pop((organizacion, instancia), None)
 
     def recibir(
         self, organizacion: str, origen: str, datos: bytes
@@ -105,6 +110,7 @@ class Hub:
         if mensaje.get("tipo") == "registro":
             cuentas = mensaje.get("cuentas")
             self._cuentas[(organizacion, origen)] = list(cuentas) if isinstance(cuentas, list) else []
+            self._nombres[(organizacion, origen)] = str(mensaje.get("nombre") or "")[:80]
 
         destino = self._destinos_de(organizacion, mensaje)
         conectadas = self._conexiones.get(organizacion, {})
@@ -153,6 +159,10 @@ class Hub:
             "instancias": [
                 {
                     "instanciaId": instancia,
+                    # El nombre viene del registro. Si la máquina no mandó el
+                    # suyo (una versión vieja, por ejemplo), el panel mostraría
+                    # vacío: se cae en el id, que al menos identifica.
+                    "nombre": self._nombres.get((organizacion, instancia), ""),
                     "online": True,
                     "cuentas": self._cuentas.get((organizacion, instancia), []),
                 }
