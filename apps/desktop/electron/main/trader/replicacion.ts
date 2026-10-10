@@ -99,7 +99,7 @@ export class HubReplicacion extends EventEmitter {
   }
 
   conectar(): void {
-    if (this.socket || this.cerrar) return;
+    if (this.socket || this.cerrando) return;
     const Constructor = (this.opciones.WebSocketImpl ?? WebSocket) as unknown as ConstructorSocket;
     const url = this.opciones.url.replace(/\/$/, '') + '/api/replicacion';
     let socket: SocketFingible;
@@ -125,7 +125,7 @@ export class HubReplicacion extends EventEmitter {
     socket.on('close', (() => {
       this.socket = null;
       this.emitir('estados', { online: false });
-      if (!this.cerrar) void this.reintentar();
+      if (!this.cerrando) void this.reintentar();
     }) as never);
 
     socket.on('error', ((error: unknown) => {
@@ -134,7 +134,7 @@ export class HubReplicacion extends EventEmitter {
   }
 
   desconectar(): void {
-    this.cerrar = true;
+    this.cerrando = true;
     const socket = this.socket;
     this.socket = null;
     try {
@@ -189,7 +189,7 @@ export class HubReplicacion extends EventEmitter {
 
   private async reintentar(): Promise<void> {
     await this.espera(ESPERA_REINTENTO_MS);
-    if (this.cerrar || this.socket) return;
+    if (this.cerrando || this.socket) return;
     this.conectar();
   }
 }
