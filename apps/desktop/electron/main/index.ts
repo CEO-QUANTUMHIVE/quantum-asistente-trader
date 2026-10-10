@@ -13,8 +13,18 @@
 
 import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, Tray } from 'electron';
 import { randomUUID } from 'node:crypto';
+import os from 'node:os';
 import { join } from 'node:path';
-import { CANALES, NOMBRE_VOZ, VOCES_DISPONIBLES, type EstadoOrbe, type VozDisponible } from '../canales.js';
+import {
+  CANALES,
+  NOMBRE_VOZ,
+  VOCES_DISPONIBLES,
+  type EstadoOrbe,
+  type EstadoReplicacion,
+  type OrdenReplicacion,
+  type ReglaTamano,
+  type VozDisponible,
+} from '../canales.js';
 import { ScreenCapturer, listSources } from './capture.js';
 import { ejecutarHerramientas } from './herramientas.js';
 import type { LlamadaHerramienta } from './herramientas-definicion.js';
@@ -39,6 +49,7 @@ import { ConexionesTrader } from './trader/conexiones.js';
 import { TradingViewDesktop } from './trader/tradingview-desktop.js';
 import { generarDiagnosticoTradingView } from './trader/diagnostico-tradingview.js';
 import { Mt5Local } from './trader/mt5-local.js';
+import { PanelReplicacion } from './trader/panel-replicacion.js';
 import { blindarSalidas } from './consola.js';
 
 // Lo primero y sin condición: si stdout/stderr están rotos (no hay consola
@@ -93,6 +104,22 @@ let claveMt5: ClaveMt5 | null = null;
 let mt5Mcp: Mt5Mcp | null = null;
 let memoriaTrader: MemoriaTrader | null = null;
 let eventosTrader: EventosTrader | null = null;
+let panelReplicacion: PanelReplicacion | null = null;
+
+/**
+ * Lo que se muestra cuando no hay pasillo: motor sin configurar y nadie
+ * conectado. No es un error, es el estado honesto de una app recién instalada.
+ */
+const SIN_PANEL: EstadoReplicacion = {
+  motorConfigurado: false,
+  conectado: false,
+  instanciaId: '',
+  nombre: '',
+  instancias: [],
+  grupos: [],
+  reglas: {},
+  autorizadasLive: [],
+};
 const tradingViewDesktop = new TradingViewDesktop();
 let sesion: SesionLive | null = null;
 let sesionPrevia: SesionLive | null = null;
@@ -331,6 +358,86 @@ function registrarIpc(): void {
   ipcMain.handle(CANALES.conectarTradingViewDesktop, () => conexionesTrader?.conectarTradingViewDesktop());
   ipcMain.handle(CANALES.conectarMt5, () => conexionesTrader?.conectarMt5());
   ipcMain.handle(CANALES.estadoClaveMt5, () => ({ guardada: claveMt5?.estaGuardada() ?? false }));
+
+  // --- multi-cuentas ------------------------------------------------------
+  // Cada canal contesta algo concreto y nunca lanza al renderer: un panel que
+  // revienta no se puede usar para decidir plata.
+  ipcMain.handle(CANALES.replicacionEstado, async () => {
+    if (!panelReplicacion) return SIN_PANEL;
+    try {
+      return await panelReplicacion.estado();
+    } catch (error) {
+      return {
+        ...SIN_PANEL,
+        motivo: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
+  ipcMain.handle(CANALES.replicacionGuardarGrupo, async (_evento, grupo: unknown) => {
+    if (!panelReplicacion || !grupo || typeof grupo !== 'object') return null;
+    try {
+      return await panelReplicacion.guardarGrupo(grupo as { nombre: string });
+    } catch {
+      return null;
+    }
+  });
+  ipcMain.handle(CANALES.replicacionBorrarGrupo, async (_evento, grupoId: unknown) => {
+    if (!panelReplicacion || typeof grupoId !== 'string') return false;
+    try {
+      await panelReplicacion.borrarGrupo(grupoId);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  ipcMain.handle(CANALES.replicacionGuardarRegla, (_evento, datos: unknown) => {
+    if (!panelReplicacion || !datos || typeof datos !== 'object') return false;
+    const { clave, regla } = datos as { clave?: unknown; regla?: unknown };
+    if (typeof clave !== 'string' || !clave) return false;
+    if (regla !== null && (!regla || typeof regla !== 'object')) return false;
+    panelReplicacion.guardarRegla(clave, (regla ?? null) as ReglaTamano | null);
+    return true;
+  });
+  ipcMain.handle(CANALES.replicacionAutorizarLive, async (_evento, login: unknown) => {
+    if (!panelReplicacion || typeof login !== 'string' || !login) {
+      return { autorizada: false, motivo: 'No se indicó qué cuenta autorizar.' };
+    }
+    return await panelReplicacion.autorizarLive(login);
+  });
+  ipcMain.handle(CANALES.replicacionEjecutar, async (_evento, orden: unknown) => {
+    if (!panelReplicacion || !orden || typeof orden !== 'object') return [];
+    const datos = orden as Partial<OrdenReplicacion>;
+    if (typeof datos.grupoId !== 'string' || typeof datos.accion !== 'string') return [];
+    try {
+      const resultados = await panelReplicacion.ejecutar({
+        ...datos,
+        v: 1,
+        tipo: 'orden',
+        id: panelReplicacion.siguienteId(),
+        grupoId: datos.grupoId,
+        origen: panelReplicacion.instancia(),
+        accion: datos.accion as OrdenReplicacion['accion'],
+      });
+      // El número que quedó en pantalla se completa también con lo que pasó
+      // después del tiempo de espera, por si alguna máquina contestó tarde.
+      for (const resultado of resultados) {
+        // El aviso va a la ventana del Centro de Control, que es donde vive el
+        // panel: mandarlo al orbe sería gritarle a quien no está mirando.
+        if (centroControl && !centroControl.isDestroyed()) {
+          centroControl.webContents.send(CANALES.replicacionResultado, resultado);
+        }
+      }
+      return resultados;
+    } catch (error) {
+      return [
+        {
+          instanciaId: panelReplicacion.instancia(),
+          ok: false,
+          detalle: error instanceof Error ? error.message : String(error),
+        },
+      ];
+    }
+  });
   ipcMain.handle(CANALES.guardarClaveMt5, async (_evento, clave: unknown) => {
     if (typeof clave !== 'string' || !clave.trim()) {
       return { guardada: false, motivo: 'Pegá la clave completa del MCP.' };
@@ -686,6 +793,28 @@ app.whenReady().then(() => {
   servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader, mt5Mcp, bitacoraTrader);
   conexionesTrader = new ConexionesTrader({ navegador, mt5Local, mt5Mcp });
 
+  // El pasillo multi-cuentas sólo existe si hay motor y clave compilados.
+  // Sin eso la sección lo dice y no manda nada a ningún lado: nunca finge
+  // que hay un grupo conectado cuando no lo hay.
+  let cfgPanel: { motorUrl: string; claveProducto: string; usuario: string } | null = null;
+  try {
+    cfgPanel = cargarConfiguracion();
+  } catch {
+    cfgPanel = null;
+  }
+  const instanciaId = os.hostname().trim() || 'equipo';
+  panelReplicacion = new PanelReplicacion({
+    motorUrl: cfgPanel?.motorUrl ?? '',
+    claveProducto: cfgPanel?.claveProducto ?? '',
+    usuario: cfgPanel?.usuario ?? usuario,
+    nombre: instanciaId,
+    instanciaId,
+    puenteUrl: mt5Local.url,
+    puenteClave: mt5Local.clave,
+    rutaReglas: join(app.getPath('userData'), 'reglas-replicacion.json'),
+  });
+  panelReplicacion.arrancar();
+
   registrarIpc();
   orbe = crearOrbe();
 
@@ -805,5 +934,6 @@ app.on('will-quit', () => {
   bandeja?.destroy();
   navegador.cerrar();
   tradingViewDesktop.cerrar();
+  panelReplicacion?.detener();
   mt5Local?.cerrar();
 });

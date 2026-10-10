@@ -1,6 +1,64 @@
 import { useCallback, useEffect, useState } from 'react';
 
-type Pestana = 'resumen' | 'memoria' | 'operaciones' | 'reglas' | 'conocimiento' | 'eventos' | 'bitacora';
+type Pestana =
+  | 'resumen'
+  | 'memoria'
+  | 'operaciones'
+  | 'reglas'
+  | 'conocimiento'
+  | 'eventos'
+  | 'bitacora'
+  | 'multi';
+
+/**
+ * Lo que el pasillo multi-cuentas cuenta sobre este equipo y los demás.
+ *
+ * Estos tipos viven acá y no se importan de `electron/`: el panel es una
+ * ventana más, y arrastrar el archivo de canales arrastraría todo lo que hay
+ * del otro lado del puente.
+ */
+type ReglaTamano =
+  | { modo: 'riesgo_pct'; valor: number }
+  | { modo: 'lote_fijo'; valor: number }
+  | { modo: 'divisor'; valor: number };
+
+type CuentaReplicacion = {
+  login: string;
+  servidor: string;
+  demo: boolean;
+  nombre: string;
+};
+
+type InstanciaReplicacion = {
+  instanciaId: string;
+  nombre: string;
+  online: boolean;
+  cuentas: CuentaReplicacion[];
+};
+
+type GrupoReplicacion = {
+  grupoId: string;
+  nombre: string;
+  miembros: Array<{ instanciaId: string; login: string }>;
+};
+
+type EstadoReplicacion = {
+  motorConfigurado: boolean;
+  conectado: boolean;
+  instanciaId: string;
+  nombre: string;
+  instancias: InstanciaReplicacion[];
+  grupos: GrupoReplicacion[];
+  reglas: Record<string, ReglaTamano>;
+  autorizadasLive: string[];
+  motivo?: string;
+};
+
+type ResultadoReplicacion = {
+  instanciaId: string;
+  ok: boolean;
+  detalle: string;
+};
 
 interface EntradaMemoria {
   id: string;
@@ -118,6 +176,7 @@ export function CentroControl() {
   const [memoria, setMemoria] = useState<EntradaMemoria[]>([]);
   const [eventos, setEventos] = useState<EventoTrader[]>([]);
   const [conexiones, setConexiones] = useState<EstadoConexiones | null>(null);
+  const [replicacion, setReplicacion] = useState<EstadoReplicacion | null>(null);
   const [bitacora, setBitacora] = useState<ResumenBitacora | null>(null);
   const [errorBitacora, setErrorBitacora] = useState<string | null>(null);
   const [mes, setMes] = useState<{ anio: number; mes: number }>(() => {
@@ -131,15 +190,17 @@ export function CentroControl() {
 
   const cargarDatos = useCallback(async () => {
     try {
-      const [mem, ev, est, bit] = await Promise.all([
+      const [mem, ev, est, bit, rep] = await Promise.all([
         window.qh.centroMemoria(100),
         window.qh.centroEventos(),
         window.qh.centroEstado(),
         window.qh.centroBitacora({ accion: 'resumen', dias: 365 }),
+        window.qh.replicacionEstado().catch(() => null),
       ]);
       setMemoria(mem.entradas);
       setEventos(ev.eventos);
       setConexiones(est.conexiones as EstadoConexiones | null);
+      setReplicacion(rep as EstadoReplicacion | null);
       if (bit && typeof bit === 'object' && 'error' in bit) {
         // MT5 caído o sin parear: se muestra y ya. Un mes en blanco se leería
         // igual que "no operaste", que es justamente lo que hay que evitar.
@@ -190,6 +251,7 @@ export function CentroControl() {
     { id: 'conocimiento', label: 'Conocimiento' },
     { id: 'eventos', label: 'Eventos' },
     { id: 'bitacora', label: 'Bitácora' },
+    { id: 'multi', label: 'Multi-cuentas' },
   ];
 
   return (
@@ -231,8 +293,372 @@ export function CentroControl() {
             recargarTrasAnotar={recargarTrasAnotar}
           />
         )}
+        {pestana === 'multi' && (
+          <PestanaMulti estado={replicacion} onRecargar={() => void cargarDatos()} />
+        )}
       </main>
     </div>
+  );
+}
+
+function PestanaMulti({ estado, onRecargar }: {
+  estado: EstadoReplicacion | null;
+  onRecargar: () => void;
+}) {
+  const [grupoSel, setGrupoSel] = useState('');
+  const [accion, setAccion] = useState<'abrir' | 'cerrar' | 'mover_sl'>('abrir');
+  const [simbolo, setSimbolo] = useState('EURUSD');
+  const [lado, setLado] = useState<'compra' | 'venta'>('compra');
+  const [lote, setLote] = useState('0.10');
+  const [sl, setSl] = useState('');
+  const [tp, setTp] = useState('');
+  const [posicion, setPosicion] = useState('');
+  const [corriendo, setCorriendo] = useState(false);
+  const [resultados, setResultados] = useState<ResultadoReplicacion[]>([]);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [nombreGrupo, setNombreGrupo] = useState('');
+  const [elegidas, setElegidas] = useState<string[]>([]);
+
+  if (!estado) return <div className="centro-vacio">Cargando el pasillo…</div>;
+
+  if (!estado.motorConfigurado) {
+    return (
+      <div className="centro-card">
+        <h3>Multi-cuentas</h3>
+        <p className="centro-vacio">
+          Esta instalación no tiene el pasillo configurado, así que no hay otras
+          máquinas con las que hablar. La sección existe pero no manda nada a
+          ningún lado: no hay ningún grupo conectado.
+        </p>
+        {estado.motivo && <p className="centro-err">{estado.motivo}</p>}
+      </div>
+    );
+  }
+
+  const cuentasPlanas = estado.instancias.flatMap((instancia) =>
+    instancia.cuentas.map((cuenta) => ({ instancia, cuenta })));
+  const online = estado.instancias.filter((i) => i.online);
+
+  const claveDe = (instanciaId: string, login: string) => `${instanciaId}:${login}`;
+
+  const alternarElegida = (clave: string) =>
+    setElegidas((prev) => (prev.includes(clave) ? prev.filter((c) => c !== clave) : [...prev, clave]));
+
+  const crearGrupo = async () => {
+    const nombre = nombreGrupo.trim();
+    if (!nombre) { setAviso('Poné un nombre al grupo.'); return; }
+    if (elegidas.length < 2) { setAviso('Un grupo necesita al menos dos cuentas.'); return; }
+    const miembros = elegidas.map((clave) => {
+      const [instanciaId, login] = clave.split(':');
+      return { instanciaId: instanciaId ?? '', login: login ?? '' };
+    });
+    const guardado = await window.qh.replicacionGuardarGrupo({ nombre, miembros });
+    if (!guardado) { setAviso('El motor no guardó el grupo. Mirá que esté conectado.'); return; }
+    setNombreGrupo('');
+    setElegidas([]);
+    setAviso(null);
+    onRecargar();
+  };
+
+  const ejecutar = async () => {
+    const grupo = estado.grupos.find((g) => g.grupoId === grupoSel);
+    if (!grupo) { setAviso('Elegí un grupo.'); return; }
+    setAviso(null);
+    setCorriendo(true);
+    setResultados([]);
+    const numero = (t: string) => (t.trim() ? Number(t) : undefined);
+    try {
+      const res = await window.qh.replicacionEjecutar({
+        v: 1,
+        tipo: 'orden',
+        id: `panel-${Date.now()}`,
+        grupoId: grupo.grupoId,
+        origen: estado.instanciaId,
+        accion,
+        simbolo: simbolo.trim().toUpperCase(),
+        lado,
+        tipoOrden: 'mercado',
+        loteReferencia: numero(lote),
+        sl: numero(sl) ?? null,
+        tp: numero(tp) ?? null,
+        positionId: posicion.trim() || undefined,
+        movimiento: { sl: numero(sl) ?? null, tp: numero(tp) ?? null },
+      });
+      setResultados(res);
+    } catch (error) {
+      setAviso(error instanceof Error ? error.message : String(error));
+    } finally {
+      setCorriendo(false);
+    }
+  };
+
+  const necesitaPosicion = accion !== 'abrir';
+
+  return (
+    <div className="centro-multi">
+      {!estado.conectado && (
+        <div className="centro-card">
+          <p className="centro-aviso-lectura">
+            No estoy conectado al pasillo. Las demás máquinas no van a ver este
+            equipo hasta que la conexión vuelva.
+            {estado.motivo ? ` (${estado.motivo})` : ''}
+          </p>
+        </div>
+      )}
+
+      <div className="centro-card">
+        <h3>Máquinas conectadas</h3>
+        {cuentasPlanas.length === 0 ? (
+          <p className="centro-vacio">Ninguna cuenta a la vista todavía.</p>
+        ) : (
+          <table className="centro-tabla">
+            <thead>
+              <tr>
+                <th>Máquina</th>
+                <th>Cuenta</th>
+                <th>Estado</th>
+                <th>Regla de tamaño</th>
+                <th>Dinero real</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cuentasPlanas.map(({ instancia, cuenta }) => {
+                const clave = claveDe(instancia.instanciaId, cuenta.login);
+                const propia = instancia.instanciaId === estado.instanciaId;
+                const autorizada = estado.autorizadasLive.includes(cuenta.login);
+                return (
+                  <tr key={clave}>
+                    <td>
+                      <span className={`centro-dot ${instancia.online ? 'centro-ok' : 'centro-err'}`} />
+                      {instancia.nombre}
+                    </td>
+                    <td>
+                      {cuenta.login}
+                      <span className="centro-badge">{cuenta.servidor || '—'}</span>
+                      {cuenta.demo && <span className="centro-badge">demo</span>}
+                    </td>
+                    <td>{instancia.online ? 'en línea' : 'desconectada'}</td>
+                    <td>
+                      {propia ? (
+                        <EditorRegla
+                          regla={estado.reglas[clave]}
+                          onGuardar={(regla) => {
+                            void window.qh.replicacionGuardarRegla(clave, regla).then(onRecargar);
+                          }}
+                        />
+                      ) : (
+                        <ReglaResumen regla={estado.reglas[clave]} />
+                      )}
+                    </td>
+                    <td>
+                      {cuenta.demo ? (
+                        '—'
+                      ) : autorizada ? (
+                        <span className="centro-ok">autorizada</span>
+                      ) : (
+                        <button
+                          className="centro-refresh"
+                          onClick={() => void window.qh.replicacionAutorizarLive(cuenta.login).then((r) => {
+                            setAviso(r.autorizada ? null : (r.motivo ?? 'No se pudo autorizar.'));
+                            onRecargar();
+                          })}
+                        >
+                          Autorizar
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        <p className="centro-fecha">
+          Sólo se puede autorizar una cuenta de este equipo: la de otra máquina
+          la autoriza quien está sentado ahí.
+        </p>
+      </div>
+
+      <div className="centro-grid">
+        <div className="centro-card">
+          <h3>Grupos</h3>
+          {estado.grupos.length === 0 ? (
+            <p className="centro-vacio">Todavía no hay grupos armados.</p>
+          ) : (
+            <ul className="centro-lista">
+              {estado.grupos.map((g) => (
+                <li key={g.grupoId} className="centro-entrada">
+                  <div className="centro-entrada-header">
+                    <strong>{g.nombre}</strong>
+                    <button
+                      className="centro-refresh"
+                      onClick={() => void window.qh.replicacionBorrarGrupo(g.grupoId).then(onRecargar)}
+                    >
+                      Borrar
+                    </button>
+                  </div>
+                  <span className="centro-entrada-texto">
+                    {g.miembros.length} cuenta{g.miembros.length === 1 ? '' : 's'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="centro-card">
+          <h3>Grupo nuevo</h3>
+          {online.length === 0 && (
+            <p className="centro-vacio">Ninguna máquina en línea para armar el grupo.</p>
+          )}
+          <input
+            className="centro-filtro"
+            placeholder="Nombre del grupo"
+            value={nombreGrupo}
+            onChange={(e) => setNombreGrupo(e.target.value)}
+          />
+          <ul className="centro-lista">
+            {cuentasPlanas
+              .filter(({ instancia }) => instancia.online)
+              .map(({ instancia, cuenta }) => {
+                const clave = claveDe(instancia.instanciaId, cuenta.login);
+                return (
+                  <li key={clave} className="centro-entrada">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={elegidas.includes(clave)}
+                        onChange={() => alternarElegida(clave)}
+                      />{' '}
+                      {instancia.nombre} — {cuenta.login}
+                      {cuenta.demo ? ' (demo)' : ''}
+                    </label>
+                  </li>
+                );
+              })}
+          </ul>
+          <button className="centro-refresh" onClick={() => void crearGrupo()}>Crear grupo</button>
+        </div>
+      </div>
+
+      <div className="centro-card">
+        <h3>Ejecutar en el grupo</h3>
+        <div className="centro-filtros">
+          <select
+            className="centro-filtro"
+            value={grupoSel}
+            onChange={(e) => setGrupoSel(e.target.value)}
+          >
+            <option value="">Elegí un grupo…</option>
+            {estado.grupos.map((g) => (
+              <option key={g.grupoId} value={g.grupoId}>
+                {g.nombre} ({g.miembros.length})
+              </option>
+            ))}
+          </select>
+          <select
+            className="centro-filtro"
+            value={accion}
+            onChange={(e) => setAccion(e.target.value as 'abrir' | 'cerrar' | 'mover_sl')}
+          >
+            <option value="abrir">Abrir</option>
+            <option value="cerrar">Cerrar</option>
+            <option value="mover_sl">Mover SL / TP</option>
+          </select>
+        </div>
+
+        <div className="centro-filtros">
+          <input className="centro-filtro" value={simbolo} onChange={(e) => setSimbolo(e.target.value)} placeholder="Símbolo" />
+          <select className="centro-filtro" value={lado} onChange={(e) => setLado(e.target.value as 'compra' | 'venta')}>
+            <option value="compra">Compra</option>
+            <option value="venta">Venta</option>
+          </select>
+          <input className="centro-filtro" value={lote} onChange={(e) => setLote(e.target.value)} placeholder="Lote de referencia" />
+          <input className="centro-filtro" value={sl} onChange={(e) => setSl(e.target.value)} placeholder="SL" />
+          <input className="centro-filtro" value={tp} onChange={(e) => setTp(e.target.value)} placeholder="TP" />
+          <input
+            className="centro-filtro"
+            value={posicion}
+            onChange={(e) => setPosicion(e.target.value)}
+            placeholder={necesitaPosicion ? 'Nº de posición (obligatorio)' : 'Nº de posición'}
+          />
+        </div>
+
+        <button className="centro-refresh" disabled={corriendo} onClick={() => void ejecutar()}>
+          {corriendo ? 'Ejecutando…' : 'Ejecutar en el grupo'}
+        </button>
+
+        {aviso && <p className="centro-err">{aviso}</p>}
+
+        {resultados.length > 0 && (
+          <p className="centro-estado-linea">
+            <span className={`centro-dot ${resultados.every((r) => r.ok) ? 'centro-ok' : 'centro-warn'}`} />
+            {resultados.filter((r) => r.ok).length}/{resultados.length} contestaron bien
+          </p>
+        )}
+        <ul className="centro-lista">
+          {resultados.map((r) => (
+            <li key={r.instanciaId} className="centro-entrada">
+              <span className="centro-entrada-texto">
+                <span className={r.ok ? 'centro-ok' : 'centro-err'}>{r.ok ? '✓' : '✗'}</span>{' '}
+                {r.instanciaId}: {r.detalle || (r.ok ? 'hecho' : 'falló')}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function ReglaResumen({ regla }: { regla?: ReglaTamano }) {
+  if (!regla) return <span className="centro-err">sin regla</span>;
+  const texto =
+    regla.modo === 'riesgo_pct'
+      ? `${regla.valor}% del riesgo`
+      : regla.modo === 'lote_fijo'
+        ? `lote fijo ${regla.valor}`
+        : `dividir entre ${regla.valor}`;
+  return <span>{texto}</span>;
+}
+
+function EditorRegla({ regla, onGuardar }: {
+  regla?: ReglaTamano;
+  onGuardar: (regla: ReglaTamano | null) => void;
+}) {
+  const [modo, setModo] = useState<ReglaTamano['modo']>(regla?.modo ?? 'riesgo_pct');
+  const [valor, setValor] = useState(regla ? String(regla.valor) : '');
+  const numero = Number(valor.replace(',', '.'));
+  const valido = Number.isFinite(numero) && numero > 0;
+
+  return (
+    <span className="centro-multi-regla">
+      <select
+        className="centro-filtro"
+        value={modo}
+        onChange={(e) => setModo(e.target.value as ReglaTamano['modo'])}
+      >
+        <option value="riesgo_pct">% de riesgo</option>
+        <option value="lote_fijo">Lote fijo</option>
+        <option value="divisor">Dividir el lote</option>
+      </select>
+      <input
+        className="centro-filtro"
+        value={valor}
+        onChange={(e) => setValor(e.target.value)}
+        placeholder="valor"
+      />
+      <button
+        className="centro-refresh"
+        disabled={!valido}
+        onClick={() => onGuardar({ modo, valor: numero })}
+      >
+        Guardar
+      </button>
+      {regla && (
+        <button className="centro-refresh" onClick={() => onGuardar(null)}>Quitar</button>
+      )}
+    </span>
   );
 }
 

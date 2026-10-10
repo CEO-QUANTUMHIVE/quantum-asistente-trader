@@ -50,6 +50,15 @@ export const CANALES = {
   centroBitacoraAnotar: 'centro:bitacora-anotar',
   centroConocimiento: 'centro:conocimiento',
   centroEstrategia: 'centro:estrategia',
+  // Panel multi-cuentas: el pasillo entre instancias y el grupo que recibe.
+  replicacionEstado: 'replicacion:estado',
+  replicacionGuardarGrupo: 'replicacion:guardar-grupo',
+  replicacionBorrarGrupo: 'replicacion:borrar-grupo',
+  replicacionGuardarRegla: 'replicacion:guardar-regla',
+  replicacionAutorizarLive: 'replicacion:autorizar-live',
+  replicacionEjecutar: 'replicacion:ejecutar',
+  // main → renderer: cómo contestó cada máquina después del botón.
+  replicacionResultado: 'replicacion:resultado',
 } as const;
 
 export type Canal = (typeof CANALES)[keyof typeof CANALES];
@@ -140,6 +149,85 @@ export interface EstadoConexionesTrader {
   tradingViewWeb: ConexionTrader;
   tradingViewDesktop: ConexionTrader;
   mt5: ConexionTrader & { cuentas: string[]; cuentaActiva?: string };
+}
+
+/**
+ * Cómo se reparte la plata en una cuenta que recibe la copia.
+ *
+ * Vive acá y no en el seguidor porque la elige la persona desde el panel, que
+ * es el renderer: si el tipo viviera del lado del proceso principal, el
+ * renderer no podría escribirlo sin arrastrar `ws` con él.
+ */
+export type ReglaTamano =
+  | { modo: 'riesgo_pct'; valor: number }
+  | { modo: 'lote_fijo'; valor: number }
+  | { modo: 'divisor'; valor: number };
+
+export interface CuentaReplicacion {
+  login: string;
+  servidor: string;
+  demo: boolean;
+  nombre: string;
+}
+
+export interface InstanciaReplicacion {
+  instanciaId: string;
+  nombre: string;
+  online: boolean;
+  cuentas: CuentaReplicacion[];
+}
+
+export interface GrupoReplicacion {
+  grupoId: string;
+  nombre: string;
+  miembros: Array<{ instanciaId: string; login: string }>;
+}
+
+export interface EstadoReplicacion {
+  /** Sin motor compilado no hay pasillo: la sección lo dice y no manda nada. */
+  motorConfigurado: boolean;
+  conectado: boolean;
+  instanciaId: string;
+  nombre: string;
+  instancias: InstanciaReplicacion[];
+  grupos: GrupoReplicacion[];
+  /** La regla de cada cuenta, por `instanciaId:login`. */
+  reglas: Record<string, ReglaTamano>;
+  /** Las cuentas de este equipo con dinero real que ya quedaron autorizadas. */
+  autorizadasLive: string[];
+  /** Si algo salió mal al armar el estado, se dice acá y no se calla. */
+  motivo?: string;
+}
+
+export interface ResultadoReplicacion {
+  instanciaId: string;
+  ok: boolean;
+  detalle: string;
+}
+
+/**
+ * Lo que se manda al grupo cuando se aprieta el botón.
+ *
+ * La decisión es de una sola persona y de un solo lugar: esto sólo dice qué
+ * hizo, no por qué. El tamaño de cada cuenta lo calcula cada máquina con su
+ * propia regla, así que ni siquiera viaja el lote de la cuenta que decide.
+ */
+export interface OrdenReplicacion {
+  v: 1;
+  tipo: 'orden';
+  id: string;
+  grupoId: string;
+  origen: string;
+  accion: 'abrir' | 'cerrar' | 'mover_sl';
+  simbolo?: string;
+  lado?: 'compra' | 'venta';
+  tipoOrden?: 'mercado' | 'limite' | 'stop';
+  precio?: number;
+  loteReferencia?: number;
+  sl?: number | null;
+  tp?: number | null;
+  positionId?: string;
+  movimiento?: { sl?: number | null; tp?: number | null };
 }
 
 /** Formato del audio, para que el orbe no tenga que adivinarlo. */

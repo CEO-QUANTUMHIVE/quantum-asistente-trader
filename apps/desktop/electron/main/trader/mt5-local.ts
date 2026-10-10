@@ -70,6 +70,17 @@ export class Mt5Local {
     return `http://127.0.0.1:${this.puerto}`;
   }
 
+  /**
+   * La clave con la que este terminal le habla al acompañante local.
+   *
+   * La necesita el panel multi-cuentas, que pregunta por las cuentas y por
+   * las autorizaciones sin pasar por acá. Sólo de lectura desde fuera: el
+   * setter no existe.
+   */
+  get clave(): string {
+    return this.token;
+  }
+
   async iniciar(rutaTerminal?: string): Promise<EstadoMt5> {
     const actual = await this.estadoSeguro();
     if (actual) return actual;

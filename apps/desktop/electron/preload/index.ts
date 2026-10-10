@@ -12,6 +12,11 @@ import {
   VOCES_DISPONIBLES,
   type EstadoConexionesTrader,
   type EstadoOrbe,
+  type EstadoReplicacion,
+  type GrupoReplicacion,
+  type OrdenReplicacion,
+  type ReglaTamano,
+  type ResultadoReplicacion,
   type VozDisponible,
 } from '../canales.js';
 
@@ -73,6 +78,20 @@ const api = {
     ipcRenderer.invoke(CANALES.guardarClaveMt5, clave),
   estadoClaveMt5: (): Promise<{ guardada: boolean }> => ipcRenderer.invoke(CANALES.estadoClaveMt5),
 
+  // --- multi-cuentas -------------------------------------------------------
+  replicacionEstado: (): Promise<EstadoReplicacion> => ipcRenderer.invoke(CANALES.replicacionEstado),
+  replicacionGuardarGrupo: (
+    grupo: Partial<GrupoReplicacion> & { nombre: string },
+  ): Promise<GrupoReplicacion> => ipcRenderer.invoke(CANALES.replicacionGuardarGrupo, grupo),
+  replicacionBorrarGrupo: (grupoId: string): Promise<boolean> =>
+    ipcRenderer.invoke(CANALES.replicacionBorrarGrupo, grupoId),
+  replicacionGuardarRegla: (clave: string, regla: ReglaTamano | null): Promise<boolean> =>
+    ipcRenderer.invoke(CANALES.replicacionGuardarRegla, { clave, regla }),
+  replicacionAutorizarLive: (login: string): Promise<{ autorizada: boolean; motivo?: string }> =>
+    ipcRenderer.invoke(CANALES.replicacionAutorizarLive, login),
+  replicacionEjecutar: (orden: OrdenReplicacion): Promise<ResultadoReplicacion[]> =>
+    ipcRenderer.invoke(CANALES.replicacionEjecutar, orden),
+
   // --- eventos -----------------------------------------------------------
   alEstado: (f: (e: EstadoOrbe) => void): Baja => escuchar(CANALES.estado, f),
   alTexto: (f: (fragmento: string) => void): Baja => escuchar(CANALES.textoModelo, f),
@@ -84,6 +103,9 @@ const api = {
   alDesconexionInactividad: (f: (detalle: string) => void): Baja =>
     escuchar(CANALES.desconexionInactividad, f),
   alError: (f: (detalle: string) => void): Baja => escuchar(CANALES.error, f),
+  /** Cómo contestó cada máquina después de apretar el botón del grupo. */
+  alReplicacionResultado: (f: (resultado: ResultadoReplicacion) => void): Baja =>
+    escuchar(CANALES.replicacionResultado, f),
 
   // --- centro de control -------------------------------------------------
   abrirCentroControl: (): Promise<void> => ipcRenderer.invoke(CANALES.abrirCentroControl),

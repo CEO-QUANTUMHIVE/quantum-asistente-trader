@@ -15,15 +15,13 @@
  *   las cuentas, que es lo que sirve cuando una es el doble que otra.
  */
 
+import type { ReglaTamano } from '../../canales.js';
 import type { MensajeReplicacion } from './replicacion.js';
+
+export type { ReglaTamano };
 
 export type Orden = Extract<MensajeReplicacion, { tipo: 'orden' }>;
 export type Resultado = Extract<MensajeReplicacion, { tipo: 'resultado' }>;
-
-export type ReglaTamano =
-  | { modo: 'riesgo_pct'; valor: number }
-  | { modo: 'lote_fijo'; valor: number }
-  | { modo: 'divisor'; valor: number };
 
 export type DatosSimbolo = {
   /** Cuánto vale un lote completo por punto: es lo que convierte distancia en plata. */
@@ -81,7 +79,9 @@ export type DependenciasSeguidor = {
   puente: string;
   clave: string;
   instanciaId: string;
-  /** La regla de tamaño de cada cuenta, por número de cuenta. */
+  /** De quién es la cuenta abierta en este terminal: ahí se mira la regla. */
+  claveCuenta: string;
+  /** La regla de tamaño de cada cuenta, por `instanciaId:login`. */
   reglas: Record<string, ReglaTamano>;
   /** Lo que este terminal informa sobre un símbolo. */
   datosSimbolo?: (simbolo: string) => Promise<DatosSimbolo>;
@@ -107,7 +107,16 @@ export class Seguidor {
    * Una cuenta sin regla cargada no debería estar en ningún grupo.
    */
   puedeEjecutar(): boolean {
-    return Object.keys(this.dependencias.reglas).length > 0;
+    return Boolean(this.dependencias.reglas[this.dependencias.claveCuenta]);
+  }
+
+  /**
+   * La cuenta abierta puede cambiar de un día para el otro. La de-duplicación
+   * de órdenes se queda en pie: sólo cambia de dónde sale la regla.
+   */
+  actualizar(claveCuenta: string, reglas: Record<string, ReglaTamano>): void {
+    this.dependencias.claveCuenta = claveCuenta;
+    this.dependencias.reglas = reglas;
   }
 
   async ejecutar(orden: Orden): Promise<Resultado> {
@@ -175,10 +184,9 @@ export class Seguidor {
       throw new Error('La orden vino sin símbolo ni lado.');
     }
     // Cada terminal tiene una sola cuenta abierta: la regla que importa es la
-    // de esa. El cable exacto se hace en el panel, donde la cuenta se conoce.
-    //
-    // Una cuenta sin regla no opera: quedarse quieta es lo único aceptable.
-    const regla = this.dependencias.reglas[this.dependencias.instanciaId];
+    // de esa. Una cuenta sin regla no opera: quedarse quieta es lo único
+    // aceptable.
+    const regla = this.dependencias.reglas[this.dependencias.claveCuenta];
     if (!regla) throw new Error('Esta cuenta no tiene regla de tamaño cargada.');
     const lote = await this.tamanoPara(orden, regla);
     if (lote <= 0) throw new Error('Esta cuenta no tiene regla de tamaño cargada.');

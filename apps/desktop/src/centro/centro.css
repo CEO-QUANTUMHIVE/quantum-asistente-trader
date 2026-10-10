@@ -635,3 +635,45 @@ body {
   opacity: 0.5;
   cursor: default;
 }
+
+
+/* --- multi-cuentas ------------------------------------------------------ */
+
+.centro-refresh:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.centro-refresh:disabled:hover {
+  background: rgba(212, 175, 55, 0.1);
+}
+
+.centro-multi {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* La regla de tamaño vive en su celda, no en un modal: se ve de un vistazo
+   qué hace cada cuenta con la plata que le llega. */
+.centro-multi-regla {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.centro-multi-regla .centro-filtro {
+  width: auto;
+  min-width: 90px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+
+.centro-multi .centro-tabla td {
+  vertical-align: middle;
+}
+
+.centro-multi .centro-filtros .centro-filtro {
+  min-width: 110px;
+}

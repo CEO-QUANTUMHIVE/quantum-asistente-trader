@@ -13,6 +13,7 @@ function seguidor(opciones: Record<string, unknown> = {}, fetchImpl = fetchFalso
       puente: 'http://puente-de-prueba.invalid',
       clave: 'clave-de-prueba',
       instanciaId: 'vps-2',
+      claveCuenta: 'vps-2',
       reglas: { 'vps-2': { modo: 'riesgo_pct', valor: 1 } },
       datosSimbolo: async () => ORO,
       saldoCuenta: async () => 1_000,
