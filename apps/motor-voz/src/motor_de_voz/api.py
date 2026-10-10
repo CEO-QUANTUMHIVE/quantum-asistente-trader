@@ -22,19 +22,22 @@ Asi conviven en un mismo motor cosas que no tienen nada que ver entre si.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import os
 import secrets
 import time
 from collections import defaultdict, deque
 from datetime import timedelta
 
-from aiohttp import web
+from aiohttp import WSMsgType, web
 from livekit import api
 from livekit.protocol.agent_dispatch import RoomAgentDispatch
 from livekit.protocol.room import RoomConfiguration
 
 from motor_de_voz.config import Config, cargar
+from motor_de_voz.replicacion import AlmacenGruposEnArchivo, Envio, Hub
 
 logger = logging.getLogger("motor-de-voz.api")
 
@@ -157,6 +160,103 @@ async def emitir_token(peticion: web.Request) -> web.Response:
     )
 
 
+def _organizacion(peticion: web.Request) -> str | None:
+    """La organización es el agente que nombra la clave, igual que para el token."""
+    config: Config = peticion.app["config"]
+    clave = peticion.headers.get("X-Clave-Producto", "").strip()
+    return config.productos.get(clave) if clave else None
+
+
+def _instancia_de(texto: str) -> str:
+    try:
+        datos = json.loads(texto)
+    except json.JSONDecodeError:
+        return ""
+    if not isinstance(datos, dict):
+        return ""
+    return str(datos.get("instanciaId") or "").strip()[:64]
+
+
+def _sin_quejarse(tarea: "asyncio.Task[None]") -> None:
+    # Una instancia que se desconectó mientras le mandábamos no le interesa a
+    # nadie, pero sin esto queda impresa como una excepción sin atender.
+    if not tarea.cancelled():
+        tarea.exception()
+
+
+def _enviar_por(ws: web.WebSocketResponse) -> Envio:
+    def enviar(paquete: bytes) -> None:
+        tarea = asyncio.get_running_loop().create_task(ws.send_bytes(paquete))
+        tarea.add_done_callback(_sin_quejarse)
+
+    return enviar
+
+
+async def replicacion(peticion: web.Request) -> web.StreamResponse:
+    """El pasillo: cada escritorio sale hacia acá y el motor reenvía.
+
+    Saliendo, no entrando: así ninguna máquina tiene que abrir un puerto ni
+    tocar un firewall para que las demás le lleguen. El motor no entiende lo
+    que pasa por acá — reenvía bytes dentro de una organización y no guarda
+    ninguno.
+    """
+    organizacion = _organizacion(peticion)
+    if not organizacion:
+        return web.Response(status=401, text="Clave de producto invalida.")
+
+    ws = web.WebSocketResponse(heartbeat=30)
+    await ws.prepare(peticion)
+    hub: Hub = peticion.app["hub"]
+    instancia = ""
+
+    try:
+        async for mensaje in ws:
+            if mensaje.type != WSMsgType.TEXT:
+                continue
+            if not instancia:
+                # La primera cosa que manda una instancia es quién es. Sin
+                # eso no hay con quién contestarle, así que se ignora.
+                instancia = _instancia_de(mensaje.data)
+                if not instancia:
+                    continue
+                hub.conectar(organizacion, instancia, _enviar_por(ws))
+            hub.reenviar(organizacion, instancia, mensaje.data.encode("utf-8"))
+    finally:
+        if instancia:
+            hub.desconectar(organizacion, instancia)
+    return ws
+
+
+async def grupos(peticion: web.Request) -> web.Response:
+    organizacion = _organizacion(peticion)
+    if not organizacion:
+        return _cors(web.json_response({"error": "Clave de producto invalida."}, status=401))
+    return _cors(web.json_response(peticion.app["hub"].estados(organizacion)))
+
+
+async def guardar_grupo(peticion: web.Request) -> web.Response:
+    organizacion = _organizacion(peticion)
+    if not organizacion:
+        return _cors(web.json_response({"error": "Clave de producto invalida."}, status=401))
+    try:
+        cuerpo = await peticion.json()
+    except json.JSONDecodeError:
+        cuerpo = None
+    if not isinstance(cuerpo, dict):
+        return _cors(web.json_response({"error": "El grupo debe ser un objeto."}, status=400))
+    return _cors(web.json_response(peticion.app["hub"].guardar_grupo(organizacion, cuerpo)))
+
+
+async def borrar_grupo(peticion: web.Request) -> web.Response:
+    organizacion = _organizacion(peticion)
+    if not organizacion:
+        return _cors(web.json_response({"error": "Clave de producto invalida."}, status=401))
+    grupo_id = str(peticion.match_info.get("grupoId") or "")
+    if not peticion.app["hub"].borrar_grupo(organizacion, grupo_id):
+        return _cors(web.json_response({"error": f"No existe el grupo {grupo_id}."}, status=404))
+    return _cors(web.json_response({"ok": True}))
+
+
 def crear_app(config: Config | None = None) -> web.Application:
     cfg = config or cargar()
     app = web.Application()
@@ -165,10 +265,17 @@ def crear_app(config: Config | None = None) -> web.Application:
         cfg.max_sesiones_por_ip_hora,
         cfg.max_sesiones_por_dia,
     )
+    # Donde quedan los grupos de instancias. Con esto un reinicio del motor no
+    # borra lo que el usuario armó a mano desde el panel.
+    app["hub"] = Hub(AlmacenGruposEnArchivo(os.environ.get("QH_REPLICACION_DATOS", ".")))
     app.add_routes(
         [
             web.get("/api/salud", salud),
             web.post("/api/token", emitir_token),
+            web.get("/api/replicacion", replicacion),
+            web.get("/api/replicacion/grupos", grupos),
+            web.post("/api/replicacion/grupos", guardar_grupo),
+            web.delete("/api/replicacion/grupos/{grupoId}", borrar_grupo),
             web.options("/api/{resto:.*}", preflight),
         ]
     )
