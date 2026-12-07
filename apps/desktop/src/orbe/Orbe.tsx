@@ -106,6 +106,15 @@ export function Orbe(): JSX.Element {
   const [probandaClave, setProbandaClave] = useState(false);
   const [avisoClave, setAvisoClave] = useState<string | null>(null);
 
+  // Auto-updater
+  const [actualizacion, setActualizacion] = useState<{
+    disponible: boolean;
+    version?: string;
+    descargando: boolean;
+    progreso?: number;
+    lista: boolean;
+  }>({ disponible: false, descargando: false, lista: false });
+
   const registro = useRef<HTMLDivElement>(null);
   const [sesionRemotaEstado, setSesionRemotaEstado] = useState<EstadoSesionRemota>('cerrada');
   const [hablandoRemoto, setHablandoRemoto] = useState(false);
@@ -210,6 +219,22 @@ export function Orbe(): JSX.Element {
       }),
       qh.alError((detalle) => {
         setAviso(detalle);
+      }),
+      // Auto-updater
+      qh.alActualizacionDisponible((info) => {
+        setActualizacion((a) => ({ ...a, disponible: true, version: info.version, descargando: true }));
+      }),
+      qh.alActualizacionNoDisponible(() => {
+        setActualizacion((a) => ({ ...a, disponible: false, descargando: false, lista: false }));
+      }),
+      qh.alActualizacionError((err) => {
+        setAviso(`Error buscando actualización: ${err.mensaje}`);
+      }),
+      qh.alActualizacionProgreso((p) => {
+        setActualizacion((a) => ({ ...a, descargando: true, progreso: p.porcentaje }));
+      }),
+      qh.alActualizacionLista((info) => {
+        setActualizacion((a) => ({ ...a, descargando: false, lista: true, version: info.version }));
       }),
     ];
 
@@ -433,6 +458,26 @@ export function Orbe(): JSX.Element {
     [qh],
   );
 
+  const verificarActualizacion = useCallback(async () => {
+    if (qh === null) return;
+    setActualizacion((a) => ({ ...a, descargando: true }));
+    try {
+      const resultado = await qh.actualizacionVerificar();
+      if (resultado.error) {
+        setAviso(`Error: ${resultado.error}`);
+        setActualizacion((a) => ({ ...a, descargando: false }));
+      }
+    } catch (error) {
+      setAviso(`Error: ${error instanceof Error ? error.message : String(error)}`);
+      setActualizacion((a) => ({ ...a, descargando: false }));
+    }
+  }, [qh]);
+
+  const instalarActualizacion = useCallback(async () => {
+    if (qh === null) return;
+    await qh.actualizacionInstalar();
+  }, [qh]);
+
   /**
    * El pareo con el MCP de MetaTrader 5: se hace UNA vez.
    *
@@ -595,6 +640,38 @@ export function Orbe(): JSX.Element {
               Está viendo tu pantalla en cada mensaje.
             </p>
           ) : null}
+
+          {actualizacion.disponible ? (
+            <div className="orbe__actualizacion qh-no-drag">
+              {actualizacion.descargando ? (
+                <>
+                  <span>Descargando v{actualizacion.version}… {actualizacion.progreso ?? 0}%</span>
+                  <div className="orbe__progreso">
+                    <div className="orbe__progreso-barra" style={{ width: `${actualizacion.progreso ?? 0}%` }} />
+                  </div>
+                </>
+              ) : actualizacion.lista ? (
+                <>
+                  <span>Lista v{actualizacion.version}. Reiniciá para instalar.</span>
+                  <button onClick={instalarActualizacion}>Instalar y reiniciar</button>
+                </>
+              ) : (
+                <>
+                  <span>Disponible v{actualizacion.version}</span>
+                  <button onClick={verificarActualizacion}>Descargar</button>
+                </>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="orbe__accion-ancha qh-no-drag"
+              onClick={verificarActualizacion}
+              disabled={actualizacion.descargando}
+            >
+              Verificar actualizaciones
+            </button>
+          )}
 
           {aviso ? (
             <div className="orbe__aviso qh-no-drag" onClick={() => setAviso(null)}>

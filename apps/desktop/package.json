@@ -1,6 +1,6 @@
 {
   "name": "@quantumhive/trader-desktop",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "Aplicacion de escritorio Quantum Asistente Trader",
   "author": {
@@ -18,6 +18,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "livekit-client": "2.21.0",
     "ws": "^8.18.0"
   },
@@ -78,6 +79,11 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Quantum Asistente Trader",
       "deleteAppDataOnUninstall": false
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "CEO-QUANTUMHIVE",
+      "repo": "quantum-trader-descargas"
     }
   }
 }

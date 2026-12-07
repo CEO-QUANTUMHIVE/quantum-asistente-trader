@@ -41,6 +41,13 @@ export const CANALES = {
   desconexionInactividad: 'orbe:desconexion-inactividad',
   error: 'orbe:error',
 
+  // Auto-updater
+  actualizacionDisponible: 'actualizacion:disponible',
+  actualizacionNoDisponible: 'actualizacion:no-disponible',
+  actualizacionError: 'actualizacion:error',
+  actualizacionProgreso: 'actualizacion:progreso',
+  actualizacionLista: 'actualizacion:lista',
+
   // centro de control ↔ main
   centroMemoria: 'centro:memoria',
   centroEventos: 'centro:eventos',

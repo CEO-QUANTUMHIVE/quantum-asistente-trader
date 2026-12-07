@@ -11,7 +11,8 @@
  * cuando el copiloto pueda ejecutar algo con consecuencias.
  */
 
-import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, Tray } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, Tray } from 'electron';
+import { autoUpdater } from 'electron-updater';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import { join } from 'node:path';
@@ -71,6 +72,51 @@ class SesionTextoCompat {
 }
 
 app.setName('Quantum Asistente Trader');
+
+/**
+ * Auto-updater: descarga en background y avisa cuando está lista para instalar.
+ * El feed apunta al repo quantum-trader-descargas que ya publica los releases.
+ */
+autoUpdater.setFeedURL({
+  provider: 'github',
+  owner: 'CEO-QUANTUMHIVE',
+  repo: 'quantum-trader-descargas',
+});
+autoUpdater.autoDownload = true;
+autoUpdater.autoInstallOnAppQuit = false; // Pedimos confirmación antes de reinstalar
+
+autoUpdater.on('checking-for-update', () => {
+  process.stdout.write('[auto-updater] Buscando actualización...\n');
+});
+autoUpdater.on('update-available', (info) => {
+  process.stdout.write(`[auto-updater] Disponible: ${info.version}\n`);
+  avisar(CANALES.actualizacionDisponible, { version: info.version });
+});
+autoUpdater.on('update-not-available', () => {
+  process.stdout.write('[auto-updater] Ya estás en la última versión\n');
+  avisar(CANALES.actualizacionNoDisponible);
+});
+autoUpdater.on('error', (err) => {
+  process.stdout.write(`[auto-updater] Error: ${err}\n`);
+  avisar(CANALES.actualizacionError, { mensaje: String(err) });
+});
+autoUpdater.on('download-progress', (progreso) => {
+  avisar(CANALES.actualizacionProgreso, { porcentaje: progreso.percent, bytesPerSecond: progreso.bytesPerSecond });
+});
+autoUpdater.on('update-downloaded', (info) => {
+  process.stdout.write(`[auto-updater] Descargada: ${info.version}\n`);
+  avisar(CANALES.actualizacionLista, { version: info.version });
+});
+
+// Verificar al arrancar (tras 10s para no competir con el boot)
+setTimeout(() => {
+  autoUpdater.checkForUpdatesAndNotify().catch((e) => process.stdout.write(`[auto-updater] check falló: ${e}\n`));
+}, 10_000);
+
+// Re-verificar cada 4 horas
+setInterval(() => {
+  autoUpdater.checkForUpdates().catch((e) => process.stdout.write(`[auto-updater] check periódico falló: ${e}\n`));
+}, 4 * 60 * 60 * 1000);
 
 const ATAJO_FRENO = 'Control+Shift+F12';
 
@@ -649,6 +695,21 @@ function registrarIpc(): void {
     if (activar === false) soltarFreno();
     else frenar();
     return estado;
+  });
+
+  // Auto-updater: verificación manual y reinstalar
+  ipcMain.handle('actualizacion:verificar', async () => {
+    try {
+      const resultado = await autoUpdater.checkForUpdates();
+      return { disponible: !!resultado?.updateInfo };
+    } catch (e) {
+      return { error: String(e) };
+    }
+  });
+
+  ipcMain.handle('actualizacion:instalar', () => {
+    autoUpdater.quitAndInstall(false, true);
+    return { ok: true };
   });
 
   // El micrófono se pide desde el renderer; sin esto Electron lo niega en

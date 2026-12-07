@@ -20,6 +20,10 @@ import {
   type VozDisponible,
 } from '../canales.js';
 
+type ActualizacionInfo = { version: string };
+type ActualizacionProgreso = { porcentaje: number; bytesPerSecond: number };
+type ActualizacionError = { mensaje: string };
+
 type Baja = () => void;
 
 function escuchar<T>(canal: string, manejar: (carga: T) => void): Baja {
@@ -106,6 +110,22 @@ const api = {
   /** Cómo contestó cada máquina después de apretar el botón del grupo. */
   alReplicacionResultado: (f: (resultado: ResultadoReplicacion) => void): Baja =>
     escuchar(CANALES.replicacionResultado, f),
+
+  // --- auto-updater ------------------------------------------------------
+  actualizacionVerificar: (): Promise<{ disponible?: boolean; error?: string }> =>
+    ipcRenderer.invoke('actualizacion:verificar'),
+  actualizacionInstalar: (): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('actualizacion:instalar'),
+  alActualizacionDisponible: (f: (info: ActualizacionInfo) => void): Baja =>
+    escuchar(CANALES.actualizacionDisponible, f),
+  alActualizacionNoDisponible: (f: () => void): Baja =>
+    escuchar(CANALES.actualizacionNoDisponible, f),
+  alActualizacionError: (f: (err: ActualizacionError) => void): Baja =>
+    escuchar(CANALES.actualizacionError, f),
+  alActualizacionProgreso: (f: (p: ActualizacionProgreso) => void): Baja =>
+    escuchar(CANALES.actualizacionProgreso, f),
+  alActualizacionLista: (f: (info: ActualizacionInfo) => void): Baja =>
+    escuchar(CANALES.actualizacionLista, f),
 
   // --- centro de control -------------------------------------------------
   abrirCentroControl: (): Promise<void> => ipcRenderer.invoke(CANALES.abrirCentroControl),

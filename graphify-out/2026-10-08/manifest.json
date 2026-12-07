@@ -880,8 +880,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/electron/canales.ts": {
-    "mtime": 1791468281.9412882,
-    "ast_hash": "dd0423016cd6dc83ad4099ad0a26f910",
+    "mtime": 1791489538.204712,
+    "ast_hash": "f4e3858752547438eb161967182acb36",
     "semantic_hash": ""
   },
   "apps/desktop/electron/configuracion-remota.d.ts": {
@@ -900,13 +900,13 @@
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/herramientas-definicion.ts": {
-    "mtime": 1791469400.4875128,
-    "ast_hash": "1c7e68c0192ae8e732c8e30b5057bbfe",
+    "mtime": 1791488853.5265882,
+    "ast_hash": "54743a4ee5d983af913ff06fc4fb158f",
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/herramientas.ts": {
-    "mtime": 1791468804.216602,
-    "ast_hash": "ca9335aeca2f056551fa49b369a7c027",
+    "mtime": 1791488853.5275886,
+    "ast_hash": "d4afc578f4c9fcc6316f388b6d841850",
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/image-hash.ts": {
@@ -920,8 +920,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/index.ts": {
-    "mtime": 1791468452.803042,
-    "ast_hash": "8d73c8efbcef53f17f8ce86e7aa9245e",
+    "mtime": 1791489557.6118958,
+    "ast_hash": "d3108de1c9f2e9573ef22c664c761e3e",
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/live/configuracion.test.ts": {
@@ -980,8 +980,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/trader/capacidades/dibujos.ts": {
-    "mtime": 1788019696.4041214,
-    "ast_hash": "eedff4aa938f1fc35780ccf6f0e8cc66",
+    "mtime": 1791488096.085123,
+    "ast_hash": "347b5390b0d2d7c15d39d48ba7874f29",
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/trader/capacidades/indicadores.ts": {
@@ -1085,8 +1085,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/trader/servicio.ts": {
-    "mtime": 1791469787.9453428,
-    "ast_hash": "1f58935298f3cf8453cbac9b5cfeb11c",
+    "mtime": 1791488928.261408,
+    "ast_hash": "8987238414a693772b79b726ceb667e8",
     "semantic_hash": ""
   },
   "apps/desktop/electron/main/trader/tradingview-copia-local.ts": {
@@ -1115,13 +1115,13 @@
     "semantic_hash": ""
   },
   "apps/desktop/electron/preload/index.ts": {
-    "mtime": 1791468476.2281878,
-    "ast_hash": "a637ae0823bfa923709ea75daae5edb3",
+    "mtime": 1791489538.2027118,
+    "ast_hash": "c40a5816ea9b23a56b85e86ce7a64d16",
     "semantic_hash": ""
   },
   "apps/desktop/package.json": {
-    "mtime": 1787874673.7560742,
-    "ast_hash": "48492284dbdadb6b663ad890a519ba6d",
+    "mtime": 1791474412.684425,
+    "ast_hash": "03c0fd1d3080344f54fa23fece7db170",
     "semantic_hash": ""
   },
   "apps/desktop/scripts/build.mjs": {
@@ -1155,8 +1155,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/src/centro/CentroControl.tsx": {
-    "mtime": 1787196030.2277226,
-    "ast_hash": "d289c45fe1e677dd8bab5963f0b57ae8",
+    "mtime": 1791489751.7056873,
+    "ast_hash": "15325be118e1ad5122070197229a2e4c",
     "semantic_hash": ""
   },
   "apps/desktop/src/centro/main.tsx": {
@@ -1210,8 +1210,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/test/herramientas.test.ts": {
-    "mtime": 1791468944.5733948,
-    "ast_hash": "a257d37aa44888bf8a31c3d414a0af79",
+    "mtime": 1791488966.4640014,
+    "ast_hash": "82e40eb4fdc47d5885182da688c210bf",
     "semantic_hash": ""
   },
   "apps/desktop/test/inactividad.test.ts": {
@@ -1260,8 +1260,8 @@
     "semantic_hash": ""
   },
   "apps/desktop/test/tradingview-dibujos.test.ts": {
-    "mtime": 1788019744.2682097,
-    "ast_hash": "dd9ebbff5a4fde9f72ce09396a56dc88",
+    "mtime": 1791488039.4077685,
+    "ast_hash": "f9da7952138fa67876eff730885e01a3",
     "semantic_hash": ""
   },
   "apps/desktop/test/tradingview-indicadores.test.ts": {
@@ -1385,8 +1385,8 @@
     "semantic_hash": ""
   },
   "apps/motor-voz/src/motor_de_voz/herramientas_escritorio.py": {
-    "mtime": 1791469358.5742433,
-    "ast_hash": "d2ff796f13cd48fff1f822950c9bc710",
+    "mtime": 1791488966.4640014,
+    "ast_hash": "7571675941946f8f7388bfd8b79f40d5",
     "semantic_hash": ""
   },
   "apps/motor-voz/src/motor_de_voz/imagen.py": {
@@ -3220,8 +3220,23 @@
     "semantic_hash": ""
   },
   "apps/desktop/test/mt5-mcp-en-vivo.test.ts": {
-    "mtime": 1791471871.6834118,
-    "ast_hash": "34f36ed2da24bb02736a465abf2ac5f8",
+    "mtime": 1791473204.7668917,
+    "ast_hash": "3af4c1472a9b61b9274a3240f433dc64",
+    "semantic_hash": ""
+  },
+  "apps/desktop/electron/main/trader/bitacora.ts": {
+    "mtime": 1791487823.091107,
+    "ast_hash": "20b1968ca6794b0c554568d1c42a4d3a",
+    "semantic_hash": ""
+  },
+  "apps/desktop/test/bitacora.test.ts": {
+    "mtime": 1791489247.513914,
+    "ast_hash": "0c527707f1cec798e6b0edbc6bcda67c",
+    "semantic_hash": ""
+  },
+  "apps/desktop/test/bitacora-en-vivo.test.ts": {
+    "mtime": 1791489945.087828,
+    "ast_hash": "62c905ec7f8074cedaaca4c0444e2ccd",
     "semantic_hash": ""
   }
 }
