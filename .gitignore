@@ -5,6 +5,12 @@ out/
 build/
 release/
 
+# Recursos del instalador: electron-builder los exige y sin ellos un clon
+# limpio no puede generar el .exe. Viajan en el repo a proposito.
+!apps/desktop/build/
+!apps/desktop/build/quantumhive.ico
+!apps/desktop/build/installer.nsh
+
 # Excepcion deliberada: el puente MT5 compilado SI viaja en el repo.
 # El instalador lo empaqueta como extraResources y quien clone no deberia
 # necesitar Python ni PyInstaller para armar una version funcional.
