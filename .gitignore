@@ -17,6 +17,7 @@ release/
 # El build lo valida contra el .py (apps/desktop/scripts/verificar-puente-mt5.mjs).
 !apps/mt5-bridge/dist/
 !apps/mt5-bridge/dist/quantum-mt5-bridge.exe
+!apps/mt5-bridge/dist/quantum-mt5-bridge.py.sha256
 .vite/
 .packager/
 .npm-cache/
