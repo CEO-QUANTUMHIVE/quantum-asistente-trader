@@ -201,6 +201,29 @@ chequeo nuevo por primera vez, no por reporte de un usuario.
 - No reescribe `@llm.function_tool` ni fuerza una única fuente JSON — es
   deliberadamente liviano. Ver Bloque 1 item 5 del plan si eso cambia.
 
+### 7. Un `'error'` sin oyente congela la app entera
+
+`HubReplicacion` es un `EventEmitter` y emite `'error'` cuando el socket de
+replicación no conecta. Nadie lo escuchaba. Node lanza un `'error'` sin oyente
+como excepción, y en el proceso principal Electron muestra el cuadro *"A
+JavaScript error occurred in the main process"*. Ese cuadro es modal y **frena
+el hilo principal entero** mientras está abierto: el motor de voz quedaba en
+"instalando" para siempre, porque el `exit` de `uv` nunca se procesaba.
+
+Engañó por dos lados. Sólo pasa si no hay nada escuchando en `QH_MOTOR_URL`
+(`localhost:8082`): con la API de desarrollo prendida no aparece, así que la app
+"andaba" en esta PC y en otra no habría arrancado nunca. Y el cuadro puede quedar
+detrás de otras ventanas. Se encontró por el título de la ventana principal:
+`(Get-Process -Id <pid>).MainWindowTitle` daba `Error`, y el texto se leyó con UI
+Automation (`System.Windows.Automation`).
+
+- `PanelReplicacion` escucha `'error'` y lo anota una vez por motivo. Test:
+  `test/panel-replicacion.test.ts`.
+- **Todo `EventEmitter` que emita `'error'` necesita un oyente**, puesto donde
+  se crea.
+- Si la app parece viva pero el proceso principal no hace nada (un `exit` que
+  no llega, IPC que no contesta), mirá primero el título de su ventana.
+
 ## MetaTrader 5: permisos
 
 `operacionPermitida` combina dos banderas distintas. Cuando da `false`, medí cuál
@@ -228,16 +251,93 @@ que no le exijas al usuario tenerlo abierto. Alcanza con que esté instalado.
 - Para bucles con `setTimeout`, usá `vi.useFakeTimers()` +
   `advanceTimersByTimeAsync`, si no el test tarda lo que tarda el bucle.
 
-Estado esperado hoy (`npm test` en `apps/desktop`): **48 pasan, 0 fallan**.
+Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-10): **277 pasan,
+11 se saltean, 0 fallan**.
 El fallo que hubo antes en `electron/main/live/sesion-motor-voz.test.ts`
 (`FakeRoom is not a constructor`) ya no reproduce -- verificado el 2026-08-17
 corriendo la suite completa. Si vuelve a aparecer, no asumas que es el mismo
 problema de siempre: investigalo de nuevo.
 
-## El motor de voz corre en un servidor aparte — el código sí vive en este repo
+## El motor de voz corre en cada PC, adentro del instalador
 
-El asistente de voz (Orbe, LiveKit) **no corre en la app de escritorio**. Es
-una arquitectura de tres piezas separadas, en Google Cloud:
+Desde el 2026-12-10 el instalador trae el motor ([apps/motor-voz](apps/motor-voz))
+y **cada PC corre su propio agente**. No hay servidor propio: la app levanta dos
+procesos Python al abrir y los apaga al cerrar. La sala sigue en LiveKit Cloud
+(proyecto `quantumhive`, región Brasil); STT y LLM van por Groq
+(`qwen/qwen3.6-27b`), la voz por Fish (`s2.1-pro-free`) y la memoria en Neon.
+
+| Pieza | Dónde | Qué hace |
+| --- | --- | --- |
+| `electron/main/motor-local.ts` | proceso principal de la app | Instala, lanza, espera y apaga el motor |
+| API de tokens | `python -m motor_de_voz.api`, sólo en `127.0.0.1:18082` | Emite el JWT de LiveKit que pide el orbe |
+| Agente | `python -m motor_de_voz.agente start`, HTTP en `:18081` | Se anota en LiveKit y atiende la sala |
+
+Cómo arranca (`MotorLocal.iniciar()`, al abrir la app, no al tocar el orbe):
+
+1. `uv sync --frozen --no-dev` sobre `resources/motor-voz` instala Python 3.14 y
+   las librerías exactas de `uv.lock` en `%LOCALAPPDATA%\QuantumTrader\motor-voz`
+   (`venv/`, `python/`, `cache/`). La primera vez baja unos 430 MB, tarda un par
+   de minutos y necesita internet. Las siguientes, verifica en ~2 s.
+2. Lanza la API y el agente con el Python de ese venv.
+3. Queda `listo` cuando `/api/salud` y el `:18081` responden. Ya instalado,
+   tarda entre 11 y 18 s desde que se abre la app.
+
+Si el orbe pide token antes, `orbe:token-motor` espera hasta 30 s y después
+devuelve un mensaje que dice qué pasa: instalando, arrancando, o el motivo del
+error. Si el motor se cayó, ese mismo pedido lo vuelve a levantar
+(`reiniciarSiCayo`).
+
+**Cada PC es un agente distinto, a propósito** (cada uno se entrena aparte):
+
+- `LIVEKIT_AGENT_NAME` es `quantum-trader-<id>`, con el id guardado en
+  `%LOCALAPPDATA%\QuantumTrader\motor-voz\id-agente`. Con un nombre compartido,
+  LiveKit le pasa la sala de una PC al agente de otra. La API pone ese nombre en
+  el dispatch del token.
+- La memoria va por usuario de Windows (`usuarioDelEquipo()`; `QH_USUARIO` en el
+  entorno lo pisa), no por el `QH_USUARIO` compilado, que sería el mismo para
+  todos los que instalen. Dos PCs con el mismo usuario de Windows comparten
+  memoria.
+
+**Cuando no contesta, mirá `%LOCALAPPDATA%\QuantumTrader\motor-voz\logs\`.**
+`motor.log` anota cada paso con su motivo; la app instalada no tiene consola,
+así que sin ese archivo el motivo sólo existe en memoria. `instalacion.log`,
+`api.log` y `agente.log` traen la salida de cada proceso.
+
+**Empaquetado**: `scripts/build.mjs` llama a `prepararMotorVoz()`
+(`scripts/preparar-motor-voz.mjs`). Copia `pyproject.toml`, `uv.lock`, el prompt
+y `src/` a `apps/desktop/motor-empaquetado/` (ignorado en git), escribe el `.env`
+del motor sin `DASHSCOPE_*`, `AGENTE_PROMPT_ARCHIVO` ni `PRODUCTOS_ARCHIVO`, y
+copia el `uv.exe` que encuentre en el PATH. `extraResources` lo lleva a
+`resources/motor-voz` y `resources/uv`. El build falla si falta
+`apps/motor-voz/.env`.
+
+**El instalador lleva las claves reales** (Groq, LiveKit, Fish, Neon) en
+`resources/motor-voz/.env`. Es para gente de confianza: no se publica en el repo
+de descargas ni en ningún lado público. Para armarlo sin publicar, con
+`--publish never` al final del electron-builder (así se armó el 2026-12-10):
+
+```
+npm.cmd run packager:setup && node scripts/build.mjs && node .packager/node_modules/electron-builder/out/cli/cli.js --win nsis --x64 --publish never
+```
+
+**Probarlo**: `release/win-unpacked/Quantum Asistente Trader.exe` usa el motor
+igual que la app instalada. Probala con la API de desarrollo apagada (nada
+escuchando en el 8082), como va a estar en otra PC: con ella prendida, la
+trampa 7 no aparece. Una terminal parada en `win-unpacked` traba la carpeta y el
+próximo build falla con `EBUSY`. En desarrollo
+(`npm run dev`) la app no usa el motor local salvo que `QH_MOTOR_LOCAL_DIR`
+apunte a `apps/desktop/motor-empaquetado`; ese camino está escrito pero no se
+probó de punta a punta. Sin él, `INICIAR-MOTOR-LOCAL.cmd` levanta la API en el
+8082 y el agente `quantum-trader` desde `apps/motor-voz/.venv`, que es lo que
+espera el `QH_MOTOR_URL` del `.env` de la raíz.
+
+### El camino remoto, el de antes
+
+Un instalador sin `resources/motor-voz` pide el token a `QH_MOTOR_URL`, como
+antes. La replicación (`PanelReplicacion`) también apunta ahí; hoy no se usa, y
+en una PC sin ese servidor reintenta sola y lo anota una vez en la consola. Esa era la arquitectura
+de tres piezas en Google Cloud. **No se verificó si esas VMs siguen vivas**: el
+2026-12-10 `gcloud` no estaba instalado en esta PC.
 
 | Pieza | VM (zona `us-east1-b`) | Servicio | Qué hace |
 | --- | --- | --- | --- |
@@ -397,6 +497,10 @@ servidor, la app de escritorio no cambia.
 - `.env` está en `.gitignore` junto con `.env.*`, salvo `.env.example`.
   Verificá antes de cualquier commit que no se coló.
 - `.env.example` sólo lleva placeholders, nunca valores reales.
+- El instalador sí lleva el `.env` del motor con claves reales
+  (`resources/motor-voz/.env`). Se pasa en mano a gente de confianza; nunca se
+  publica. `apps/desktop/motor-empaquetado/` y `release/` están en `.gitignore`.
+- La API de tokens del motor local escucha sólo en `127.0.0.1`.
 - `--no-sandbox` baja una defensa real de Chromium. Es inevitable para el CDP fuera
   del MSIX, pero esa copia es para operar con el asistente, no para navegar.
 - El puente MT5 escucha sólo en `127.0.0.1` y exige un token por proceso.
