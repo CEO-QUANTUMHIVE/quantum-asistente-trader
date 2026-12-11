@@ -12,6 +12,7 @@ import { build } from 'vite';
 import { loadEnv } from 'vite';
 import { verificarPuenteMt5 } from './verificar-puente-mt5.mjs';
 import { verificarHerramientasMotorVoz } from './verificar-herramientas-motor-voz.mjs';
+import { prepararMotorVoz } from './preparar-motor-voz.mjs';
 
 // Antes que nada: el instalador no puede salir con un puente MT5 desactualizado.
 const puente = verificarPuenteMt5();
@@ -19,6 +20,10 @@ console.log(`Puente MT5 al dia (compilado ${puente.compilado.toISOString()}).`);
 
 const herramientas = verificarHerramientasMotorVoz();
 console.log(`Herramientas motor de voz <-> escritorio sincronizadas (${herramientas.total}).`);
+
+// El motor viaja adentro del instalador: cada PC corre su propio agente.
+const motorVoz = prepararMotorVoz();
+console.log(`Motor de voz listo para empaquetar (${motorVoz.uv}).`);
 
 const raiz = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const salida = resolve(raiz, 'out');

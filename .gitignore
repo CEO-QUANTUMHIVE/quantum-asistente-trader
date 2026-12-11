@@ -50,3 +50,6 @@ graphify-out/cache/
 
 .DS_Store
 Thumbs.db
+
+# Motor de voz armado para el instalador: lleva el .env con claves.
+apps/desktop/motor-empaquetado/

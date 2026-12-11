@@ -6,6 +6,7 @@ requires-python = ">=3.10"
 dependencies = [
     "livekit-agents[aws,fishaudio,google,groq,openai,silero]~=1.6",
     "livekit-api>=1.0",
+    "psycopg[binary]>=3.3",
     "python-dotenv>=1.0",
 ]
 

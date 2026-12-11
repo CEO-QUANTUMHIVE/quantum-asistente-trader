@@ -143,11 +143,13 @@ async def emitir_token(peticion: web.Request) -> web.Response:
         .with_ttl(timedelta(seconds=config.max_session_seconds + 60))
         # Aca esta el aislamiento: el token nombra al agente que tiene que
         # atender. Sin esto, cualquier worker ocioso levanta cualquier sala.
-        .with_room_config(RoomConfiguration(agents=[RoomAgentDispatch(agent_name=agente)]))
+        .with_room_config(
+            RoomConfiguration(agents=[RoomAgentDispatch(agent_name=config.agente_dispatch or agente)])
+        )
         .to_jwt()
     )
 
-    logger.info("token emitido | agente=%s sala=%s", agente, sala)
+    logger.info("token emitido | agente=%s sala=%s", config.agente_dispatch or agente, sala)
     return _cors(
         web.json_response(
             {
@@ -292,8 +294,13 @@ def main() -> None:
             "No hay productos declarados: la API rechazaria todos los pedidos.\n"
             'Pone PRODUCTOS={"tu-agente": "una-clave-larga"} en el .env.'
         )
-    logger.info("API en http://localhost:%s | %s producto(s)", config.api_puerto, len(config.productos))
-    web.run_app(crear_app(config), port=config.api_puerto, print=None)
+    logger.info(
+        "API en http://%s:%s | %s producto(s)",
+        config.api_host or "localhost",
+        config.api_puerto,
+        len(config.productos),
+    )
+    web.run_app(crear_app(config), host=config.api_host or None, port=config.api_puerto, print=None)
 
 
 if __name__ == "__main__":

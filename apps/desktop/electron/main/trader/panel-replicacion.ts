@@ -90,7 +90,20 @@ export class PanelReplicacion {
       this.conectado = Boolean((estado as { online?: boolean }).online);
     });
     this.hub.on('orden', (mensaje) => void this.atenderOrden(mensaje as OrdenPanel));
+    // Sin este oyente, un 'error' de un EventEmitter se lanza como excepción:
+    // con el motor apagado (ECONNREFUSED), Electron abría un cuadro modal que
+    // congelaba el proceso principal entero, motor de voz incluido. Se anota
+    // sólo cuando cambia el motivo, porque el hub reintenta solo cada tanto.
+    this.hub.on('error', (error) => {
+      const motivo = error instanceof Error ? `${error.name}: ${error.message || (error as { code?: string }).code}` : String(error);
+      if (motivo === this.ultimoError) return;
+      this.ultimoError = motivo;
+      console.warn('[replicacion] sin conexión con el motor:', motivo);
+    });
   }
+
+  /** El último motivo por el que el hub no pudo conectar, para no repetirlo en el log. */
+  private ultimoError = '';
 
   arrancar(): void {
     if (!this.opciones.motorUrl) return;

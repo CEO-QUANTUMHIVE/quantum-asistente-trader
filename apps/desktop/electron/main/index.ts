@@ -14,6 +14,7 @@
 import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, Tray } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import os from 'node:os';
 import { join } from 'node:path';
 import {
@@ -52,6 +53,7 @@ import { generarDiagnosticoTradingView } from './trader/diagnostico-tradingview.
 import { Mt5Local } from './trader/mt5-local.js';
 import { PanelReplicacion } from './trader/panel-replicacion.js';
 import { blindarSalidas } from './consola.js';
+import { MotorLocal, usuarioDelEquipo, type EstadoMotor } from './motor-local.js';
 
 // Lo primero y sin condición: si stdout/stderr están rotos (no hay consola
 // detrás de una app instalada, o murió la que lanzó Electron), un solo
@@ -146,6 +148,22 @@ const inspectorWindows = new InspectorWindows();
 let servicioTrader: ServicioTrader | null = null;
 let conexionesTrader: ConexionesTrader | null = null;
 let mt5Local: Mt5Local | null = null;
+/** El motor de voz propio de esta PC, si el instalador lo trae. Sin él, se usa el remoto. */
+let motorLocal: MotorLocal | null = null;
+
+function mensajeMotorNoListo(estado: EstadoMotor): string {
+  switch (estado.fase) {
+    case 'instalando':
+      return 'El asistente se está instalando por primera vez: baja unos 430 MB y tarda un par de minutos. Probá de nuevo en un rato.';
+    case 'arrancando':
+      return 'El asistente está arrancando. Probá de nuevo en unos segundos.';
+    case 'error':
+      return `No pude arrancar el asistente: ${estado.motivo}`;
+    default:
+      return 'El asistente no está arrancado.';
+  }
+}
+
 let claveMt5: ClaveMt5 | null = null;
 let mt5Mcp: Mt5Mcp | null = null;
 let memoriaTrader: MemoriaTrader | null = null;
@@ -501,21 +519,29 @@ function registrarIpc(): void {
   });
 
   ipcMain.handle('orbe:token-motor', async (_evento, voz: unknown) => {
-    if (!__QH_MOTOR_URL__ || !__QH_CLAVE_PRODUCTO__) {
+    const motorUrl = motorLocal ? motorLocal.url : __QH_MOTOR_URL__;
+    if (!motorUrl || !__QH_CLAVE_PRODUCTO__) {
       throw new Error('El instalador no tiene incorporada la conexion con el motor remoto.');
+    }
+    if (motorLocal) {
+      motorLocal.reiniciarSiCayo();
+      const estado = await motorLocal.esperarListo(30_000);
+      if (estado.fase !== 'listo') throw new Error(mensajeMotorNoListo(estado));
     }
     const vozRemota =
       typeof voz === 'string' && (VOCES_DISPONIBLES as readonly string[]).includes(voz)
         ? voz
         : 'marin';
-    const respuesta = await fetch(`${__QH_MOTOR_URL__.replace(/\/$/, '')}/api/token`, {
+    const respuesta = await fetch(`${motorUrl.replace(/\/$/, '')}/api/token`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'X-Clave-Producto': __QH_CLAVE_PRODUCTO__,
       },
       body: JSON.stringify({
-        usuario: __QH_USUARIO__ || 'usuario',
+        // Con agente propio, la memoria es de quien usa esta PC: el usuario
+        // compilado en el instalador sería el mismo para todos los que lo usen.
+        usuario: motorLocal ? usuarioDelEquipo() : __QH_USUARIO__ || 'usuario',
         // Nivel 1 = pipeline (Groq STT+LLM + Fish TTS). El nivel 3 (openai)
         // revienta con MotorNoDisponible porque el servidor no tiene
         // OPENAI_API_KEY ni AZURE_OPENAI_ENDPOINT: la sesion moria al
@@ -854,6 +880,22 @@ app.whenReady().then(() => {
   servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader, mt5Mcp, bitacoraTrader);
   conexionesTrader = new ConexionesTrader({ navegador, mt5Local, mt5Mcp });
 
+  // El instalador trae el motor en resources/; en desarrollo se prueba
+  // apuntando QH_MOTOR_LOCAL_DIR a apps/desktop/motor-empaquetado. Se arranca
+  // ya, no al tocar el orbe: la primera vez instala y conviene ganar tiempo.
+  const raizMotor = app.isPackaged ? process.resourcesPath : process.env['QH_MOTOR_LOCAL_DIR']?.trim();
+  if (raizMotor && existsSync(join(raizMotor, 'motor-voz', 'pyproject.toml'))) {
+    motorLocal = new MotorLocal({
+      directorio: join(raizMotor, 'motor-voz'),
+      uv: join(raizMotor, 'uv', 'uv.exe'),
+      datos: join(process.env['LOCALAPPDATA'] ?? app.getPath('userData'), 'QuantumTrader', 'motor-voz'),
+    });
+    void motorLocal.iniciar().then(() => {
+      const estado = motorLocal?.estadoActual();
+      console.log('[motor-local]', estado?.fase === 'error' ? estado.motivo : estado?.fase);
+    });
+  }
+
   // El pasillo multi-cuentas sólo existe si hay motor y clave compilados.
   // Sin eso la sección lo dice y no manda nada a ningún lado: nunca finge
   // que hay un grupo conectado cuando no lo hay.
@@ -997,4 +1039,5 @@ app.on('will-quit', () => {
   tradingViewDesktop.cerrar();
   panelReplicacion?.detener();
   mt5Local?.cerrar();
+  motorLocal?.detener();
 });

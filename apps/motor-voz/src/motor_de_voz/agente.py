@@ -18,6 +18,7 @@ import asyncio
 import logging
 import os
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 from livekit import rtc
 from livekit.agents import (
@@ -27,6 +28,7 @@ from livekit.agents import (
     JobContext,
     JobExecutorType,
     MetricsCollectedEvent,
+    ModelSettings,
     SpeechCreatedEvent,
     UserInputTranscribedEvent,
     cli,
@@ -39,6 +41,7 @@ from motor_de_voz import (
     aprendizaje,
     herramientas_escritorio,
     imagen,
+    memoria as memoria_mod,
     modalidad,
     motores,
     superherramientas,
@@ -64,8 +67,12 @@ class Agente(Agent):
         tools: list | None = None,
         imagen_actual: Callable[[], Awaitable[rtc.VideoFrame | None]] | None = None,
         modo_aprendizaje: aprendizaje.ModoAprendizaje | None = None,
+        chat_ctx: llm.ChatContext | None = None,
     ) -> None:
-        super().__init__(instructions=instructions, tools=tools or [])
+        kwargs: dict = {"instructions": instructions, "tools": tools or []}
+        if chat_ctx is not None:
+            kwargs["chat_ctx"] = chat_ctx
+        super().__init__(**kwargs)
         self._saludo = saludo
         self._imagen_actual = imagen_actual
         self._modo_aprendizaje = modo_aprendizaje
@@ -79,6 +86,25 @@ class Agente(Agent):
         """
         if self._saludo.strip():
             self.session.generate_reply(instructions=self._saludo)
+
+    def llm_node(
+        self,
+        chat_ctx: llm.ChatContext,
+        tools: list[llm.Tool],
+        model_settings: ModelSettings,
+    ):
+        """Garantiza que el pedido al LLM lleve al menos un mensaje del usuario.
+
+        El saludo de `on_enter` sale sin ningun mensaje del usuario: solo el
+        system con las instrucciones. gpt-oss lo acepta, pero la plantilla de
+        Qwen (Groq) lo rechaza con 400 "No user query found in messages" y la
+        sesion queda muda desde el primer turno. Se agrega un mensaje sobre una
+        copia, asi no queda en el historial ni se guarda en la memoria.
+        """
+        if not any(m.role == "user" for m in chat_ctx.messages()):
+            chat_ctx = chat_ctx.copy()
+            chat_ctx.add_message(role="user", content="(La persona acaba de entrar a la sala.)")
+        return Agent.default.llm_node(self, chat_ctx, tools, model_settings)
 
     async def on_user_turn_completed(
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
@@ -179,7 +205,7 @@ server = AgentServer(
 )
 
 
-@server.rtc_session()
+@server.rtc_session(agent_name=os.environ.get("LIVEKIT_AGENT_NAME", "quantum-trader"))
 async def entrypoint(ctx: JobContext) -> None:
     config = cargar()
     ctx.log_context_fields = {"room": ctx.room.name, "motor": config.motor}
@@ -196,6 +222,51 @@ async def entrypoint(ctx: JobContext) -> None:
         config.gemini_voice,
         config.openai_voice,
     )
+
+    # En livekit-agents 1.x el connect dejo de ser automatico: antes JobContext
+    # se conectaba solo y el entrypoint podia tocar ctx.room.local_participant
+    # de una. Ahora si no se llama explicitamente, local_participant tira
+    # "cannot access local participant before connecting" la primera vez que
+    # se lo usa (p. ej. register_rpc_method mas abajo).
+    await ctx.connect()
+
+    # Memoria persistente en Neon (Postgres). Si DATABASE_URL no esta puesto,
+    # el agente arranca sin memoria y cada sesion empieza limpia -- igual que
+    # antes de agregar este modulo.
+    #
+    # IMPORTANTE: memoria.py usa psycopg SINCRONICO. Llamar sus metodos de
+    # frente desde el entrypoint asyncio congela el event loop durante el
+    # handshake TLS + queries a Neon -- resultado: la sesion se cuelga entre
+    # "sesion nueva" y "memoria cargada", el heartbeat de LiveKit se muere y
+    # el saludo nunca sale. Por eso cada llamada va en asyncio.to_thread.
+    mem: memoria_mod.Memoria | None = None
+    contexto_mem: memoria_mod.Contexto | None = None
+    participante: rtc.RemoteParticipant | None = None
+    if config.database_url:
+        mem = memoria_mod.Memoria(config.database_url)
+        try:
+            await asyncio.to_thread(mem.inicializar)
+            participante = await ctx.wait_for_participant()
+            contexto_mem = await asyncio.to_thread(
+                mem.cargar_contexto,
+                identidad=participante.identity,
+                nombre_usuario=participante.name or participante.identity,
+                sala=ctx.room.name,
+            )
+            logger.info(
+                "memoria cargada | usuario=%s mensajes_previos=%d estrategias=%d conv=%d",
+                participante.identity,
+                len(contexto_mem.ultimos_mensajes),
+                len(contexto_mem.estrategias),
+                contexto_mem.conversacion_id,
+            )
+        except Exception:
+            # Si Neon falla (red, credenciales, timeout), no se cuelga la
+            # sesion: arranca sin memoria y el agente contesta igual. El motivo
+            # queda en el log para diagnosticar despues.
+            logger.exception("memoria no disponible, sigo sin ella")
+            mem = None
+            contexto_mem = None
 
     # Los motores de voz a voz generan el habla directamente: no pasan por
     # texto, asi que no tiene sentido normalizarles el texto ni darles TTS.
@@ -230,6 +301,13 @@ async def entrypoint(ctx: JobContext) -> None:
     }
 
     session: AgentSession = AgentSession(**motores.componentes(config), **extras)
+
+    # Con SIN_VOZ=1 no hay TTS en los componentes: livekit exige apagar
+    # tambien el output de audio, si no al llegar la respuesta intenta llamar
+    # a `tts_node` igual y revienta el turno con RuntimeError. Escrito va por
+    # chat de texto, no se pierde nada.
+    if config.sin_voz:
+        session.output.set_audio_enabled(False)
 
     @session.on("metrics_collected")
     def _metricas(ev: MetricsCollectedEvent) -> None:
@@ -317,7 +395,8 @@ async def entrypoint(ctx: JobContext) -> None:
     prompt = config.prompt
     tools = []
     if config.herramientas_escritorio:
-        participante = await ctx.wait_for_participant()
+        if participante is None:
+            participante = await ctx.wait_for_participant()
         prompt = f"{prompt}\n\n{herramientas_escritorio.INSTRUCCIONES}"
         if config.herramientas_trader:
             prompt = f"{prompt}\n\n{herramientas_escritorio.INSTRUCCIONES_TRADER}"
@@ -340,13 +419,64 @@ async def entrypoint(ctx: JobContext) -> None:
     async def _cambiar_modo(data: rtc.RpcInvocationData) -> str:
         return modo_aprendizaje.recibir(data.payload)
 
+    # Memoria: inyectar estrategias al prompt y cargar los ultimos mensajes al
+    # chat context inicial. Un bloque explicito al final del prompt para que el
+    # modelo sepa que esas estrategias son conocimiento guardado, no algo que
+    # tiene que inventar ahora.
+    chat_ctx_inicial: llm.ChatContext | None = None
+    if contexto_mem:
+        if contexto_mem.estrategias:
+            bloque = "\n\n## Estrategias que te enseno este usuario (memoria persistente):\n" + "\n".join(
+                f"- {e['nombre']}: {e['descripcion']}" for e in contexto_mem.estrategias
+            )
+            prompt = prompt + bloque
+        if contexto_mem.ultimos_mensajes:
+            chat_ctx_inicial = llm.ChatContext()
+            for msg in contexto_mem.ultimos_mensajes:
+                chat_ctx_inicial.add_message(role=msg["rol"], content=msg["contenido"])
+
     agente = Agente(
         prompt,
         config.saludo,
         tools,
         imagen_actual=obtener_cuadro if config.herramientas_trader else None,
         modo_aprendizaje=modo_aprendizaje,
+        chat_ctx=chat_ctx_inicial,
     )
+
+    # Guardar cada mensaje nuevo (user o assistant) a medida que ocurre, y
+    # cerrar la conversacion al terminar la sesion. Si la memoria no esta
+    # configurada esto se saltea: el agente queda como estaba.
+    if mem and contexto_mem:
+        conv_id = contexto_mem.conversacion_id
+
+        @session.on("conversation_item_added")
+        def _al_agregar_item(ev: Any) -> None:
+            item = getattr(ev, "item", ev)
+            rol = getattr(item, "role", None)
+            contenido = getattr(item, "text_content", None) or str(getattr(item, "content", "") or "")
+            if not (rol and contenido.strip()):
+                return
+
+            # El handler es sincronico (lo llama el emisor de eventos) pero
+            # guardar_mensaje abre TCP+TLS contra Neon: ejecutarlo de frente
+            # bloquea el loop en cada turno. Se dispara en un hilo aparte y
+            # no se espera el resultado: si Neon falla, se loguea y listo.
+            async def _guardar() -> None:
+                try:
+                    await asyncio.to_thread(mem.guardar_mensaje, conv_id, str(rol), contenido)
+                except Exception:
+                    logger.exception("no se pudo guardar el mensaje en la memoria")
+
+            asyncio.create_task(_guardar())
+
+        async def _cerrar_conv() -> None:
+            try:
+                await asyncio.to_thread(mem.cerrar_conversacion, conv_id)
+            except Exception:
+                logger.exception("no se pudo cerrar la conversacion en la memoria")
+
+        ctx.add_shutdown_callback(_cerrar_conv)
 
     # Lo escrito se contesta escribiendo, lo hablado hablando. Ver
     # `modalidad.py`: el interruptor apaga el TTS, no solo la pista de audio.

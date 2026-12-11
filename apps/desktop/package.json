@@ -53,6 +53,14 @@
       {
         "from": "../mt5-bridge/dist/quantum-mt5-bridge.exe",
         "to": "mt5-bridge/quantum-mt5-bridge.exe"
+      },
+      {
+        "from": "motor-empaquetado/motor-voz",
+        "to": "motor-voz"
+      },
+      {
+        "from": "motor-empaquetado/uv/uv.exe",
+        "to": "uv/uv.exe"
       }
     ],
     "win": {

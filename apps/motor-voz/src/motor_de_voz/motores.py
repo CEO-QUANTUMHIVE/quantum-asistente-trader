@@ -153,10 +153,9 @@ def _pipeline(config: Config, voice_id_override: str = "") -> dict[str, Any]:
             f"LLM_PROVEEDOR '{config.llm_proveedor}' desconocido. Validos: "
             f"{', '.join(_LLM_PIPELINE)}."
         ) from None
-    return {
+    componentes: dict[str, Any] = {
         "stt": proveedor_stt.crear(config),
         "llm": crear_llm(config),
-        "tts": proveedor_tts.crear(config, voice_id_override),
         # Groq Whisper no hace endpointing: sin VAD no hay deteccion de turno
         # ni interrupcion. Los defaults de silero (0.55 s de silencio, umbral
         # 0.5) cortan con cualquier ruido de fondo: el agente se callaba
@@ -168,6 +167,12 @@ def _pipeline(config: Config, voice_id_override: str = "") -> dict[str, Any]:
             activation_threshold=config.vad_umbral,
         ),
     }
+    # Con SIN_VOZ=1 el agente contesta solo por chat de texto (las respuestas
+    # aparecen en el historial, sin generar audio). Util mientras no haya
+    # creditos de Fish; livekit-agents acepta tts=None y saltea el TTS.
+    if not config.sin_voz:
+        componentes["tts"] = proveedor_tts.crear(config, voice_id_override)
+    return componentes
 
 
 def opciones_gemini(config: Config) -> dict[str, Any]:
