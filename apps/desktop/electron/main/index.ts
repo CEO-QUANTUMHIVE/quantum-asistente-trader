@@ -196,6 +196,7 @@ function serviciosHerramientas() {
     inspectorWindows,
     trader: servicioTrader ?? undefined,
     tituloVentana: () => estado.ventana,
+    aprendiendo: () => estado.aprendiendo === true,
   };
 }
 

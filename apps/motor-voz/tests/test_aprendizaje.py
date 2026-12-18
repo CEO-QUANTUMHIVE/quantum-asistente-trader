@@ -41,3 +41,25 @@ def test_rechaza_un_payload_sin_booleano() -> None:
 
     with pytest.raises(ValueError, match="booleano"):
         modo.recibir('{"modo_aprendizaje": "si"}')
+
+
+def test_sin_aprender_no_se_guarda_nada() -> None:
+    """Regla de producto: sin el boton Aprender no se guarda en la memoria."""
+    from motor_de_voz.aprendizaje import que_guardar
+
+    assert que_guardar("user", False) == (False, False)
+    assert que_guardar("assistant", False) == (False, False)
+
+
+def test_con_aprender_se_registra_la_charla_y_se_aprende_solo_del_usuario() -> None:
+    from motor_de_voz.aprendizaje import que_guardar
+
+    assert que_guardar("user", True) == (True, True)
+    assert que_guardar("assistant", True) == (False, True)
+    assert que_guardar("system", True) == (False, False)
+
+
+def test_la_instruccion_del_modo_habilita_la_memoria() -> None:
+    from motor_de_voz.aprendizaje import INSTRUCCION_MODO_APRENDIZAJE
+
+    assert "trader_recordar" in INSTRUCCION_MODO_APRENDIZAJE

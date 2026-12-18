@@ -15,7 +15,7 @@ import {
   type LlamadaHerramienta,
   type RespuestaHerramienta,
 } from './herramientas-definicion.js';
-import { mensajeDeError, tipoDeError } from './errores-rpc.js';
+import { ErrorValidacion, mensajeDeError, tipoDeError } from './errores-rpc.js';
 import type { NavegadorQuantum } from './navegador.js';
 import type { InspectorWindows } from './windows-uia.js';
 import type { ServicioTrader } from './trader/servicio.js';
@@ -25,6 +25,20 @@ export interface ServiciosHerramientas {
   inspectorWindows?: InspectorWindows;
   trader?: ServicioTrader;
   tituloVentana?: () => string | null;
+  /**
+   * Si el boton Aprender esta prendido. La memoria (trader_recordar,
+   * trader_guardar_estrategia) solo se escribe con el boton: sin este dato
+   * se toma como apagado. La bitacora de trading no depende de esto.
+   */
+  aprendiendo?: () => boolean;
+}
+
+export const MEMORIA_APAGADA =
+  'La memoria esta apagada: solo se guarda con el boton Aprender prendido. ' +
+  'Decile a la persona que lo prenda si quiere que lo recuerdes.';
+
+function exigirAprender(servicios: ServiciosHerramientas): void {
+  if (servicios.aprendiendo?.() !== true) throw new ErrorValidacion(MEMORIA_APAGADA);
 }
 
 function lanzar(programa: string): Promise<void> {
@@ -351,6 +365,7 @@ async function ejecutarUna(
       }
       case 'trader_recordar': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        exigirAprender(servicios);
         output = JSON.stringify(await servicios.trader.recordar(args));
         break;
       }
@@ -448,6 +463,7 @@ async function ejecutarUna(
       }
       case 'trader_guardar_estrategia': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        exigirAprender(servicios);
         output = JSON.stringify(await servicios.trader.guardarEstrategia(args));
         break;
       }

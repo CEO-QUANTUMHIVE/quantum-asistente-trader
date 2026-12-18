@@ -12,8 +12,31 @@ from typing import Any
 
 INSTRUCCION_MODO_APRENDIZAJE = (
     "MODO APRENDIZAJE ACTIVO. Cargá la habilidad modo_aprendizaje antes de "
-    "responder y seguí ese procedimiento mientras la persona enseña su estrategia."
+    "responder y seguí ese procedimiento mientras la persona enseña su estrategia. "
+    "Con este modo prendido, lo que la persona cuente de sí misma se guarda en tu "
+    "memoria y podés usar trader_recordar y trader_guardar_estrategia."
 )
+
+# Regla de producto (Sergio, 2026-12-18): "con el boton de Aprender guarda en
+# la memoria y sin el boton no guarda". Antes era al reves: sin el boton se
+# aprendia de cada mensaje y con el boton no. La bitacora de trading (numeros
+# de cada operacion, anotaciones y emociones) NO es memoria: se guarda siempre.
+MEMORIA_APAGADA = (
+    "La memoria esta apagada: solo se guarda con el boton Aprender prendido. "
+    "Decile a la persona que lo prenda si quiere que lo recuerdes."
+)
+
+
+def que_guardar(rol: str, aprendiendo: bool) -> tuple[bool, bool]:
+    """(aprender recuerdo, registrar el mensaje en Neon) para un mensaje.
+
+    Sin el boton Aprender no se guarda nada. Con el boton se registra la
+    charla y se aprende solo de lo que dice el usuario: lo que dijo el
+    agente no es fuente (ver recuerdos.py).
+    """
+    if not aprendiendo:
+        return (False, False)
+    return (rol == "user", rol in {"user", "assistant"})
 
 
 class ModoAprendizaje:

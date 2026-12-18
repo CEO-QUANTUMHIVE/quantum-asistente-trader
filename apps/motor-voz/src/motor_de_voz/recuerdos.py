@@ -13,8 +13,9 @@ su categoria y cuantas veces se confirmo. Las reglas que la hacen "racional":
 - Nunca se guarda un numero del momento (saldo, precio, ticket, profit). Eso
   se consulta a MT5 cada vez. `interpretar` lo rechaza aunque el modelo lo
   proponga.
-- Las estrategias no entran aca: se ensenan en Modo Aprendizaje, con su tabla.
-  Mientras ese modo esta prendido no se aprende nada de la charla.
+- Las estrategias no entran aca: van por su tabla (trader_guardar_estrategia).
+- Solo se aprende con el boton Aprender prendido; sin el boton no se guarda
+  nada (ver `aprendizaje.que_guardar`).
 - Lo nuevo que contradice algo viejo lo reemplaza, y lo viejo queda vencido
   (no se borra). Lo que repite algo ya sabido lo confirma, no lo duplica.
 
@@ -168,8 +169,10 @@ def bloque_para_prompt(recuerdos: list[Recuerdo]) -> str:
     bloque = (
         "\n\n## Tu memoria de este usuario\n"
         "Lo que el usuario cuenta de sí mismo (cómo opera, qué prefiere, errores "
-        "que reconoce) se guarda solo en tu memoria: no ofrezcas guardarlo ni "
-        "preguntes si lo anotás."
+        "que reconoce) se guarda en tu memoria SOLO mientras el botón Aprender "
+        "está prendido, y ahí se guarda solo: no preguntes si lo anotás. Con "
+        "Aprender apagado no se guarda nada: si te cuenta algo que valga la pena "
+        "recordar, decile que prenda Aprender."
     )
     if not recuerdos:
         return bloque

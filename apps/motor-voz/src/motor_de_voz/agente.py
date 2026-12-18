@@ -549,15 +549,18 @@ async def entrypoint(ctx: JobContext) -> None:
             if not (rol and contenido.strip()):
                 return
 
-            # Aprender de la charla: solo de lo que dice el usuario, despues
-            # de responder, y nunca en Modo Aprendizaje (las estrategias van
-            # por su lado). Ver `recuerdos.py`.
+            # Solo se guarda con el boton Aprender prendido (ver
+            # `aprendizaje.que_guardar`): sin el boton, ni recuerdos ni
+            # registro de la charla. Se aprende solo de lo que dice el usuario.
+            aprender, registrar = aprendizaje.que_guardar(str(rol), modo_aprendizaje.activo)
             if rol == "assistant":
                 ultima_respuesta = contenido
-            elif rol == "user" and aprendiz is not None and not modo_aprendizaje.activo:
+            if aprender and aprendiz is not None:
                 tarea_aprender = asyncio.create_task(_aprender(contenido, ultima_respuesta))
                 tareas_aprender.add(tarea_aprender)
                 tarea_aprender.add_done_callback(tareas_aprender.discard)
+            if not registrar:
+                return
 
             # El handler es sincronico (lo llama el emisor de eventos) pero
             # guardar_mensaje abre TCP+TLS contra Neon: ejecutarlo de frente
