@@ -151,3 +151,15 @@ async def test_parametros_de_indicador_llegan_a_electron_como_objeto() -> None:
     assert payload["indicadores"] == [{"nombre": "RSI", "parametros": {"periodo": 14.0}}]
     assert payload["entrada"] == {"descripcion": "", "condiciones": []}
     assert payload["salida"] == {"stop": None, "objetivo": None}
+
+async def test_metodo_no_soportado_nombra_al_destino() -> None:
+    """El log real era 'Method not supported at destination' sin decir quien."""
+    participante = _ParticipanteFalso(
+        RpcError(RpcError.ErrorCode.UNSUPPORTED_METHOD, "Method not supported at destination")
+    )
+    resultado = json.loads(
+        await _ejecutar(participante, "prueba-claude", "trader_estado_mt5", {})
+    )
+    assert resultado["tipo"] == "RPC_ERROR"
+    assert "prueba-claude" in resultado["mensaje"]
+    assert "quantum.desktop.tool" in resultado["mensaje"]

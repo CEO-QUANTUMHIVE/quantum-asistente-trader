@@ -1,6 +1,11 @@
 import { EventEmitter } from 'node:events';
 import { Buffer } from 'node:buffer';
 import { Room, ConnectionState, DisconnectReason } from 'livekit-client';
+import {
+  METODO_HERRAMIENTAS,
+  atenderPedidoHerramienta,
+  type EjecutarHerramienta,
+} from './rpc-herramientas.js';
 
 type MensajeWorker =
   | { tipo: 'audio'; datos: { pcm: string; muestra?: number } }
@@ -19,6 +24,12 @@ export type OpcionesSesionMotor = {
   motorUrl: string;
   claveProducto: string;
   usuario: string;
+  /**
+   * Quien ejecuta las herramientas que el agente pide por RPC. Sin esto la
+   * sesion igual registra el metodo, pero contesta un error tipado que dice
+   * que este cliente no ejecuta herramientas (ver rpc-herramientas.ts).
+   */
+  ejecutarHerramienta?: EjecutarHerramienta;
 };
 
 export type EstadoSesionMotor = 'cerrada' | 'conectando' | 'lista' | 'error';
@@ -68,6 +79,13 @@ export class SesionLive extends EventEmitter {
 
     const room = new Room({ adaptiveStream: true, dynacast: true });
     this.room = room;
+
+    // Se registra ANTES de conectar: el agente pide herramientas apenas
+    // entra, y sin el metodo registrado LiveKit contesta "Method not
+    // supported at destination" para todas.
+    room.registerRpcMethod(METODO_HERRAMIENTAS, ({ payload }) =>
+      atenderPedidoHerramienta(payload, this.opts.ejecutarHerramienta, 'SesionLive'),
+    );
 
     void agente;
     void sala;

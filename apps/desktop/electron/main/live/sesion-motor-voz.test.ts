@@ -7,6 +7,12 @@ class FakeRoom {
   static lastInstance: FakeRoom | null = null;
   listeners: Map<string, Set<Listener>> = new Map();
   state: 'connected' | 'disconnected' = 'disconnected';
+  rpc = new Map<string, (d: { payload: string }) => Promise<string>>();
+  registradoAntesDeConectar = false;
+  registerRpcMethod(metodo: string, handler: (d: { payload: string }) => Promise<string>) {
+    if (this.state === 'disconnected') this.registradoAntesDeConectar = true;
+    this.rpc.set(metodo, handler);
+  }
   localParticipant = {
     setMicrophoneEnabled: vi.fn(async () => {}),
     publishData: vi.fn(),
@@ -189,5 +195,85 @@ describe('SesionLive (motor de voz)', () => {
     await sesion.conectar();
     await sesion.desconectar();
     expect(FakeRoom.lastInstance!.state).toBe('disconnected');
+  });
+  // Regresion: "rpc fallo | tool=trader_estado_mt5 tipo=RPC_ERROR motivo=Method
+  // not supported at destination". El agente le pide herramientas al primer
+  // participante de la sala; si es esta sesion y no registro el metodo,
+  // LiveKit rechaza TODAS las herramientas con ese mensaje.
+  describe('RPC de herramientas', () => {
+    const tokenOk = () =>
+      fakeFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ token: 'jwt', url: 'wss://lk', sala: 's', agente: 'a' }),
+      });
+
+    it('registra quantum.desktop.tool antes de conectar y ejecuta la herramienta', async () => {
+      tokenOk();
+      const ejecutar = vi.fn(async () => '{"ok":true,"balance":1000}');
+      const sesion = new SesionLive({
+        motorUrl: 'http://motor',
+        claveProducto: 'clave',
+        usuario: 'prueba-claude',
+        ejecutarHerramienta: ejecutar,
+      });
+      await sesion.conectar();
+
+      const sala = FakeRoom.lastInstance!;
+      expect(sala.registradoAntesDeConectar).toBe(true);
+      const handler = sala.rpc.get('quantum.desktop.tool');
+      expect(handler).toBeDefined();
+
+      const respuesta = await handler!({
+        payload: JSON.stringify({ nombre: 'trader_estado_mt5', args: {}, trace_id: 'TRADER-AB12' }),
+      });
+      expect(respuesta).toBe('{"ok":true,"balance":1000}');
+      expect(ejecutar).toHaveBeenCalledWith('trader_estado_mt5', { _trace_id: 'TRADER-AB12' });
+    });
+
+    it('sin ejecutor contesta un error tipado en vez de "Method not supported"', async () => {
+      tokenOk();
+      const sesion = new SesionLive({ motorUrl: 'http://motor', claveProducto: 'c', usuario: 'u' });
+      await sesion.conectar();
+
+      const handler = FakeRoom.lastInstance!.rpc.get('quantum.desktop.tool')!;
+      const respuesta = JSON.parse(
+        await handler({ payload: JSON.stringify({ nombre: 'trader_estado_mt5', trace_id: 'T-1' }) }),
+      );
+      expect(respuesta).toMatchObject({
+        ok: false,
+        tipo: 'ELECTRON_ERROR',
+        tool: 'trader_estado_mt5',
+        trace_id: 'T-1',
+      });
+      expect(respuesta.mensaje).toMatch(/SesionLive/);
+    });
+
+    it('si el ejecutor tira, devuelve el motivo real tipado', async () => {
+      tokenOk();
+      const sesion = new SesionLive({
+        motorUrl: 'http://motor',
+        claveProducto: 'c',
+        usuario: 'u',
+        ejecutarHerramienta: async () => {
+          throw new Error('El servicio Trader no esta disponible.');
+        },
+      });
+      await sesion.conectar();
+      const handler = FakeRoom.lastInstance!.rpc.get('quantum.desktop.tool')!;
+      const respuesta = JSON.parse(await handler({ payload: '{"nombre":"trader_estado_mt5"}' }));
+      expect(respuesta).toMatchObject({ ok: false, tipo: 'ELECTRON_ERROR' });
+      expect(respuesta.mensaje).toBe('El servicio Trader no esta disponible.');
+    });
+
+    it('payload roto -> VALIDATION_ERROR con el motivo', async () => {
+      tokenOk();
+      const sesion = new SesionLive({ motorUrl: 'http://motor', claveProducto: 'c', usuario: 'u' });
+      await sesion.conectar();
+      const handler = FakeRoom.lastInstance!.rpc.get('quantum.desktop.tool')!;
+      const respuesta = JSON.parse(await handler({ payload: 'no-es-json' }));
+      expect(respuesta.tipo).toBe('VALIDATION_ERROR');
+      expect(respuesta.mensaje).toMatch(/invalido/);
+    });
   });
 });
