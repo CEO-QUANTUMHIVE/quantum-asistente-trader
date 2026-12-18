@@ -15,6 +15,7 @@ Aca el motor hace una sola cosa y la hace bien: habla.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 from collections.abc import Awaitable, Callable
@@ -39,12 +40,17 @@ from livekit.agents import (
 
 from motor_de_voz import (
     aprendizaje,
+    cierres,
     herramientas_escritorio,
     imagen,
     memoria as memoria_mod,
+    memoria_racional,
     modalidad,
     motores,
+    notas_del_turno,
+    recuerdos,
     superherramientas,
+    vectores,
 )
 from motor_de_voz.config import cargar
 from motor_de_voz.transformaciones import normalizar_para_voz
@@ -77,6 +83,11 @@ class Agente(Agent):
         self._imagen_actual = imagen_actual
         self._modo_aprendizaje = modo_aprendizaje
         self.foto = imagen.FotoDelTurno()
+        # La memoria filtrada (ver `recuerdos.py`). `fijos` ya van en el
+        # prompt; por turno se suman los que se parecen al mensaje.
+        self.banco: recuerdos.Banco | None = None
+        self.fijos: set[int] = set()
+        self._relacionados: list[str] = []
 
     async def on_enter(self) -> None:
         """Lo primero que dice al entrar alguien.
@@ -85,7 +96,7 @@ class Agente(Agent):
         saluda con sus palabras. Un texto fijo suena a contestador.
         """
         if self._saludo.strip():
-            self.session.generate_reply(instructions=self._saludo)
+            self.session.generate_reply(instructions=notas_del_turno.como_aviso(self._saludo))
 
     def llm_node(
         self,
@@ -100,11 +111,46 @@ class Agente(Agent):
         Qwen (Groq) lo rechaza con 400 "No user query found in messages" y la
         sesion queda muda desde el primer turno. Se agrega un mensaje sobre una
         copia, asi no queda en el historial ni se guarda en la memoria.
+
+        Tambien pega la nota del turno (ver `notas_del_turno`), sobre otra
+        copia: si la respuesta se va a escuchar y si hay o no imagen. Que se
+        escucha lo dice el mismo interruptor que decide si hay TTS
+        (`output.audio_enabled`, ver `modalidad.py`).
         """
+        # El saludo y el aviso de operacion cerrada llegan como turno del
+        # usuario, marcados como aviso de la app (ver `notas_del_turno`). Lo
+        # de abajo queda para cualquier otro turno sin mensaje del usuario.
+        chat_ctx = notas_del_turno.avisos_como_mensaje(chat_ctx)
         if not any(m.role == "user" for m in chat_ctx.messages()):
             chat_ctx = chat_ctx.copy()
             chat_ctx.add_message(role="user", content="(La persona acaba de entrar a la sala.)")
+        chat_ctx = notas_del_turno.pegar_en(
+            chat_ctx,
+            hablada=self.session.output.audio_enabled,
+            pantalla_posible=self._imagen_actual is not None,
+            recuerdos=self._relacionados,
+        )
         return Agent.default.llm_node(self, chat_ctx, tools, model_settings)
+
+    async def buscar_recuerdos(self, mensaje: llm.ChatMessage) -> None:
+        """Los recuerdos que se parecen a este mensaje y no estan ya en el prompt.
+
+        La busqueda es local (vectores en memoria del proceso): unos 20 ms, sin
+        ir a Neon. Si todavia no hay mas recuerdos que los fijos, ni se busca.
+        """
+        self._relacionados = []
+        banco = self.banco
+        if banco is None or len(banco) <= len(self.fijos) or not vectores.compartido.listo:
+            return
+        texto = next((p for p in mensaje.content if isinstance(p, str)), "")
+        if not texto.strip():
+            return
+        try:
+            vector = await vectores.compartido.vector(texto)
+        except Exception:
+            logger.exception("no se pudo buscar recuerdos para este turno")
+            return
+        self._relacionados = [r.texto for r, _ in banco.parecidos(vector) if r.id not in self.fijos]
 
     async def on_user_turn_completed(
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
@@ -134,8 +180,11 @@ class Agente(Agent):
 
         Sale barato porque la foto dura un solo turno (ver `imagen.py`): son
         1196 tokens por turno mientras se comparte, y nunca se acumulan.
-        `pide_ver_grafico` queda para un solo trabajo, sin riesgo: avisar que
-        falta apretar Compartir cuando encima no hay nada que mandar.
+
+        Cuando no hay cuadro, el aviso de "no estas viendo la pantalla" ya no
+        depende de `pide_ver_grafico`: el 2026-12-14 "ahora ves?" no matcheo,
+        el modelo no recibio aviso y contesto "ahora si, me llega la
+        pantalla". Lo pone `notas_del_turno` en cada turno sin imagen.
 
         `_imagen_actual` es async y puede tardar un momento en vez de leer
         una variable ya lista: si la pantalla se acaba de compartir, el
@@ -145,19 +194,13 @@ class Agente(Agent):
         comun-- se encontraba con "no hay ventana compartida" a pesar de
         tenerla prendida. Queja repetida de usuarios reales el 2026-08-24.
         """
+        await self.buscar_recuerdos(mensaje)
         if self._modo_aprendizaje is not None:
             self._modo_aprendizaje.inyectar_en(mensaje)
         if self._imagen_actual is None:
             return
         cuadro = await self._imagen_actual()
         if cuadro is None:
-            if imagen.pide_ver_grafico(mensaje.text_content or ""):
-                mensaje.content.append(
-                    "No hay una ventana compartida: en este turno NO recibiste "
-                    "ninguna imagen. Decilo asi de claro y pedile a la persona "
-                    "que elija la ventana y pulse Compartir. No describas el "
-                    "grafico."
-                )
             return
         mensaje.content.append(
             llm.ImageContent(
@@ -228,6 +271,14 @@ async def entrypoint(ctx: JobContext) -> None:
     # de una. Ahora si no se llama explicitamente, local_participant tira
     # "cannot access local participant before connecting" la primera vez que
     # se lo usa (p. ej. register_rpc_method mas abajo).
+    # La conexion a Neon se abre ya, en paralelo con entrar a la sala y esperar
+    # al participante: es lo mas lento antes del saludo.
+    mem: memoria_mod.Memoria | None = None
+    precalentando: asyncio.Task[Any] | None = None
+    if config.database_url:
+        mem = memoria_mod.Memoria(config.database_url)
+        precalentando = asyncio.create_task(asyncio.to_thread(mem.precalentar))
+
     await ctx.connect()
 
     # Memoria persistente en Neon (Postgres). Si DATABASE_URL no esta puesto,
@@ -239,19 +290,22 @@ async def entrypoint(ctx: JobContext) -> None:
     # handshake TLS + queries a Neon -- resultado: la sesion se cuelga entre
     # "sesion nueva" y "memoria cargada", el heartbeat de LiveKit se muere y
     # el saludo nunca sale. Por eso cada llamada va en asyncio.to_thread.
-    mem: memoria_mod.Memoria | None = None
     contexto_mem: memoria_mod.Contexto | None = None
     participante: rtc.RemoteParticipant | None = None
-    if config.database_url:
-        mem = memoria_mod.Memoria(config.database_url)
+    if mem is not None:
         try:
-            await asyncio.to_thread(mem.inicializar)
+            # El esquema se asegura adentro de cargar_contexto, en la misma
+            # consulta: cada ida y vuelta a Neon es saludo demorado.
             participante = await ctx.wait_for_participant()
+            if precalentando is not None:
+                await precalentando
             contexto_mem = await asyncio.to_thread(
                 mem.cargar_contexto,
                 identidad=participante.identity,
                 nombre_usuario=participante.name or participante.identity,
                 sala=ctx.room.name,
+                limite_mensajes=0,
+                con_recuerdos=True,
             )
             logger.info(
                 "memoria cargada | usuario=%s mensajes_previos=%d estrategias=%d conv=%d",
@@ -293,11 +347,21 @@ async def entrypoint(ctx: JobContext) -> None:
     # Pidiendo dos palabras, un fragmento alucinado ya no alcanza.
     # `resume_false_interruption` viene prendido de fabrica: si se callo por
     # una interrupcion que no era, retoma en vez de quedarse mudo.
+    #
+    # Y la generacion anticipada se apaga. livekit-agents la trae prendida:
+    # apenas llega la transcripcion final le pide la respuesta al LLM, ANTES
+    # de `on_user_turn_completed`. Esa respuesta sale sin la foto de la
+    # pantalla, que se pega recien ahi, y livekit la usa igual porque el
+    # texto no cambio (`agent_activity.py`, compara transcripcion y contexto,
+    # no el contenido del mensaje). Con la pantalla compartida, el modelo
+    # contestaba de voz sin haberla visto. Ahorra poco: el 2026-12-14 la
+    # decision de fin de turno llego 0,3 s despues de la transcripcion.
     extras["turn_handling"] = {
         "interruption": {
             "min_words": int(os.environ.get("AGENTE_PALABRAS_INTERRUPCION", "2")),
             "min_duration": float(os.environ.get("AGENTE_DURACION_INTERRUPCION", "0.6")),
-        }
+        },
+        "preemptive_generation": {"enabled": False},
     }
 
     session: AgentSession = AgentSession(**motores.componentes(config), **extras)
@@ -419,21 +483,37 @@ async def entrypoint(ctx: JobContext) -> None:
     async def _cambiar_modo(data: rtc.RpcInvocationData) -> str:
         return modo_aprendizaje.recibir(data.payload)
 
-    # Memoria: inyectar estrategias al prompt y cargar los ultimos mensajes al
-    # chat context inicial. Un bloque explicito al final del prompt para que el
-    # modelo sepa que esas estrategias son conocimiento guardado, no algo que
-    # tiene que inventar ahora.
-    chat_ctx_inicial: llm.ChatContext | None = None
+    # Memoria: estrategias y recuerdos filtrados al prompt. Ya NO se cargan los
+    # ultimos mensajes de sesiones anteriores: volvian con basura incluida (el
+    # 2026-12-14, una cuenta de MT5 inventada por el agente). Lo que vale de la
+    # persona sale de `recuerdos`, que aprende solo de lo que ella dice.
+    banco: recuerdos.Banco | None = None
+    aprendiz: recuerdos.Aprendiz | None = None
+    tareas_memoria: set[asyncio.Task[Any]] = set()
+    tareas_aprender: set[asyncio.Task[Any]] = set()
     if contexto_mem:
         if contexto_mem.estrategias:
             bloque = "\n\n## Estrategias que te enseno este usuario (memoria persistente):\n" + "\n".join(
                 f"- {e['nombre']}: {e['descripcion']}" for e in contexto_mem.estrategias
             )
             prompt = prompt + bloque
-        if contexto_mem.ultimos_mensajes:
-            chat_ctx_inicial = llm.ChatContext()
-            for msg in contexto_mem.ultimos_mensajes:
-                chat_ctx_inicial.add_message(role=msg["rol"], content=msg["contenido"])
+        if mem is not None and contexto_mem.hay_recuerdos:
+            try:
+                banco, aprendiz = memoria_racional.armar(
+                    mem,
+                    contexto_mem.agente_id,
+                    contexto_mem.recuerdos,
+                    vectores.compartido,
+                    config.groq_api_key,
+                )
+                prompt = prompt + recuerdos.bloque_para_prompt(banco.fijos())
+                logger.info("recuerdos cargados | vivos=%d", len(banco))
+            except Exception:
+                # Sin el filtro, la sesion sigue con la memoria de siempre.
+                # El motivo queda en el log.
+                logger.exception("recuerdos no disponibles, sigo sin ellos")
+        elif mem is not None:
+            logger.warning("recuerdos no disponibles: la tabla no se pudo crear (ver 'esquema de memoria')")
 
     agente = Agente(
         prompt,
@@ -441,22 +521,43 @@ async def entrypoint(ctx: JobContext) -> None:
         tools,
         imagen_actual=obtener_cuadro if config.herramientas_trader else None,
         modo_aprendizaje=modo_aprendizaje,
-        chat_ctx=chat_ctx_inicial,
     )
+    if banco is not None:
+        agente.banco = banco
+        agente.fijos = {r.id for r in banco.fijos()}
 
     # Guardar cada mensaje nuevo (user o assistant) a medida que ocurre, y
     # cerrar la conversacion al terminar la sesion. Si la memoria no esta
     # configurada esto se saltea: el agente queda como estaba.
     if mem and contexto_mem:
         conv_id = contexto_mem.conversacion_id
+        ultima_respuesta = ""
+
+        async def _aprender(texto: str, contexto: str) -> None:
+            assert aprendiz is not None
+            try:
+                await aprendiz.procesar(texto, contexto)
+            except Exception:
+                logger.exception("el filtro de memoria fallo con este mensaje")
 
         @session.on("conversation_item_added")
         def _al_agregar_item(ev: Any) -> None:
+            nonlocal ultima_respuesta
             item = getattr(ev, "item", ev)
             rol = getattr(item, "role", None)
             contenido = getattr(item, "text_content", None) or str(getattr(item, "content", "") or "")
             if not (rol and contenido.strip()):
                 return
+
+            # Aprender de la charla: solo de lo que dice el usuario, despues
+            # de responder, y nunca en Modo Aprendizaje (las estrategias van
+            # por su lado). Ver `recuerdos.py`.
+            if rol == "assistant":
+                ultima_respuesta = contenido
+            elif rol == "user" and aprendiz is not None and not modo_aprendizaje.activo:
+                tarea_aprender = asyncio.create_task(_aprender(contenido, ultima_respuesta))
+                tareas_aprender.add(tarea_aprender)
+                tarea_aprender.add_done_callback(tareas_aprender.discard)
 
             # El handler es sincronico (lo llama el emisor de eventos) pero
             # guardar_mensaje abre TCP+TLS contra Neon: ejecutarlo de frente
@@ -469,6 +570,24 @@ async def entrypoint(ctx: JobContext) -> None:
                     logger.exception("no se pudo guardar el mensaje en la memoria")
 
             asyncio.create_task(_guardar())
+
+        async def _terminar_de_aprender() -> None:
+            # Al cortar la sesion, livekit cierra el executor de este loop: lo
+            # que quedaba por aprender fallaba con "Executor shutdown has been
+            # called" y se perdia (2026-12-16). Se espera un rato antes.
+            pendientes = [t for t in tareas_aprender if not t.done()]
+            if not pendientes:
+                return
+            if not vectores.compartido.listo:
+                logger.warning(
+                    "la sesion termina con %d mensajes por aprender y el modelo de vectores todavia no esta listo",
+                    len(pendientes),
+                )
+            _, colgadas = await asyncio.wait(pendientes, timeout=30)
+            if colgadas:
+                logger.warning("se pierden %d mensajes sin aprender al cerrar la sesion", len(colgadas))
+
+        ctx.add_shutdown_callback(_terminar_de_aprender)
 
         async def _cerrar_conv() -> None:
             try:
@@ -501,6 +620,16 @@ async def entrypoint(ctx: JobContext) -> None:
     def _foto_de_un_solo_turno(ev: SpeechCreatedEvent) -> None:
         ev.speech_handle.add_done_callback(lambda _: agente.foto.olvidar())
 
+    # La app avisa cuando se cierra una operacion que nadie anoto: el agente
+    # pregunta setup y emocion y lo anota en la bitacora. Ver `cierres.py`.
+    @ctx.room.local_participant.register_rpc_method("quantum.agente.cierre")
+    async def _operacion_cerrada(data: rtc.RpcInvocationData) -> str:
+        instruccion = cierres.instrucciones(data.payload)
+        if instruccion is None:
+            return json.dumps({"ok": False, "motivo": "aviso sin operaciones"})
+        session.generate_reply(instructions=notas_del_turno.como_aviso(instruccion))
+        return json.dumps({"ok": True})
+
     await session.start(
         agent=agente,
         room=ctx.room,
@@ -508,6 +637,14 @@ async def entrypoint(ctx: JobContext) -> None:
             text_input=room_io.TextInputOptions(text_input_cb=modal.al_escribir),
         ),
     )
+
+    # El modelo de vectores se carga despues de arrancar: importarlo traba el
+    # loop unos cientos de ms y la primera vez se baja (235 MB). Nada de eso
+    # tiene que demorar el saludo.
+    if banco is not None and not vectores.compartido.listo:
+        tarea = asyncio.create_task(vectores.compartido.precalentar())
+        tareas_memoria.add(tarea)
+        tarea.add_done_callback(tareas_memoria.discard)
 
 
 if __name__ == "__main__":

@@ -45,7 +45,11 @@ ESPACIOS = re.compile(r"[ \t]+")
 
 
 def numero_en_palabras(n: int) -> str:
-    """Deletrea un entero en español. Cubre de 0 a 999.999."""
+    """Deletrea un entero en español, hasta los billones.
+
+    Los millones hacen falta: un ticket de MT5 tiene nueve cifras, y antes
+    salia tal cual, en cifras, para que el TTS lo leyera como pudiera.
+    """
     if n < 0:
         return "menos " + numero_en_palabras(-n)
     if n < 30:
@@ -60,9 +64,73 @@ def numero_en_palabras(n: int) -> str:
         return CENTENAS[c] + (f" {numero_en_palabras(r)}" if r else "")
     if n < 1_000_000:
         miles, r = divmod(n, 1000)
-        cabeza = "mil" if miles == 1 else f"{numero_en_palabras(miles)} mil"
+        cabeza = "mil" if miles == 1 else f"{_apocope(numero_en_palabras(miles))} mil"
         return cabeza + (f" {numero_en_palabras(r)}" if r else "")
-    return str(n)
+    if n < 1_000_000_000_000:
+        millones, r = divmod(n, 1_000_000)
+        if millones == 1:
+            cabeza = "un millón"
+        else:
+            cabeza = f"{_apocope(numero_en_palabras(millones))} millones"
+        return cabeza + (f" {numero_en_palabras(r)}" if r else "")
+    return " ".join(UNIDADES[int(d)] for d in str(n))
+
+
+def _apocope(palabras: str) -> str:
+    """Delante de "mil" o "millones": veintiún mil, ciento un mil, no "uno mil"."""
+    if palabras.endswith("veintiuno"):
+        return palabras[: -len("veintiuno")] + "veintiún"
+    if palabras.endswith("uno"):
+        return palabras[:-1]
+    return palabras
+
+
+# Un numero con separadores. La primera forma son los miles separados con
+# espacio, como los muestra MT5 ("101 461,80"); el (?!\d) evita pegar dos
+# numeros distintos ("10 604420439" son el lote y el ticket).
+NUMERO = re.compile(r"\d{1,3}(?:[   ]\d{3})+(?:[.,]\d+)?(?!\d)|\d+(?:[.,]\d+)*")
+
+
+def _partes(crudo: str) -> tuple[str, str]:
+    """Separa entero y decimales, sin importar si viene en formato ES o EN.
+
+    Con punto y coma a la vez, el ultimo de los dos es el decimal. Con uno
+    solo, grupos de tres cifras son miles (1.500, 1.234.567) y cualquier otra
+    cosa es decimal (48348,01 o 1.0850). "1.085" queda como mil ochenta y
+    cinco: es ambiguo, y era lo que ya hacia.
+    """
+    s = re.sub(r"[   ]", "", crudo)
+    if "." in s and "," in s:
+        decimal = "." if s.rfind(".") > s.rfind(",") else ","
+        entero, _, fraccion = s.rpartition(decimal)
+        return re.sub(r"[.,]", "", entero), fraccion
+    separador = "." if "." in s else "," if "," in s else ""
+    if not separador:
+        return s, ""
+    grupos = s.split(separador)
+    if grupos[0] != "0" and len(grupos[0]) <= 3 and all(len(g) == 3 for g in grupos[1:]):
+        return "".join(grupos), ""
+    if len(grupos) == 2:
+        return grupos[0], grupos[1]
+    return s.replace(separador, ""), ""
+
+
+def _decimales(fraccion: str) -> str:
+    """Los ceros de adelante se dicen: ,01 es "cero uno", no "uno"."""
+    ceros = len(fraccion) - len(fraccion.lstrip("0"))
+    resto = fraccion.lstrip("0")
+    palabras = ["cero"] * ceros
+    if resto:
+        palabras.append(numero_en_palabras(int(resto)))
+    return " ".join(palabras) if palabras else "cero"
+
+
+def _numero(m: re.Match[str]) -> str:
+    entero, fraccion = _partes(m.group())
+    texto = numero_en_palabras(int(entero))
+    if fraccion:
+        texto += " coma " + _decimales(fraccion)
+    return f" {texto} "
 
 
 def _hora(m: re.Match[str]) -> str:
@@ -88,10 +156,12 @@ def normalizar(texto: str) -> str:
     t = re.sub(r"[$]\s*(\d)", lambda m: m.group(1), t)      # el "pesos" lo agrega abajo
     t = re.sub(r"\bUSD\b|\bU\$S\b", "dólares", t)
 
-    # Miles con punto o coma: 1.500 -> 1500, para poder deletrearlo entero.
-    t = re.sub(r"\b(\d{1,3})[.,](\d{3})\b", r"\1\2", t)
-    t = re.sub(r"\d+", lambda m: numero_en_palabras(int(m.group())), t)
+    # Miles y decimales en cualquier formato: ver `_partes`.
+    t = NUMERO.sub(_numero, t)
 
     t = PERMITIDOS.sub(" ", t)
     t = ESPACIOS.sub(" ", t)
+    # `_numero` rodea el numero de espacios para que "us30" no quede
+    # "ustreinta"; delante de un signo ese espacio sobra.
+    t = re.sub(r" ([.,;:?!])", r"\1", t)
     return t.strip()

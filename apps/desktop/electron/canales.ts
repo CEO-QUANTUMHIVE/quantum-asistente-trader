@@ -39,6 +39,8 @@ export const CANALES = {
   turnoFin: 'orbe:turno-fin',
   interrumpido: 'orbe:interrumpido',
   desconexionInactividad: 'orbe:desconexion-inactividad',
+  /** Se cerró una operación en MT5: el orbe se lo cuenta al agente. */
+  operacionCerrada: 'orbe:operacion-cerrada',
   error: 'orbe:error',
 
   // Auto-updater
@@ -88,6 +90,21 @@ export const VOCES_DISPONIBLES = [
   'cedar',
 ] as const;
 export type VozDisponible = (typeof VOCES_DISPONIBLES)[number];
+
+/**
+ * Una operación recién cerrada en MT5 que nadie anotó. Sin precios: el agente
+ * no los lee en voz alta y no hacen falta para preguntar. El positionId es
+ * para anotar la respuesta en la bitácora.
+ */
+export interface CierreAviso {
+  positionId: string;
+  simbolo: string;
+  lado: 'compra' | 'venta';
+  volumen: number;
+  profit: number;
+  motivoCierre?: string;
+  cerradaEn: string;
+}
 
 /** Nombres propios, para que se entienda de un vistazo quien es varon y quien mujer. */
 export const NOMBRE_VOZ: Record<VozDisponible, string> = {

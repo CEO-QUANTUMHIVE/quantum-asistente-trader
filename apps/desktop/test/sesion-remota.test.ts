@@ -89,3 +89,38 @@ describe('SesionRemota Modo Aprendizaje', () => {
     );
   });
 });
+
+describe('SesionRemota aviso de cierre', () => {
+  const cierre = {
+    positionId: '604420439',
+    simbolo: 'US30.cash',
+    lado: 'venta' as const,
+    volumen: 1,
+    profit: -16.6,
+    cerradaEn: '2026-12-10T16:46:03',
+  };
+
+  it('sin conversación abierta no abre una sólo para preguntar', async () => {
+    const sala = new SalaFalsa();
+    const sesion = new SesionRemota(eventos(), async () => ({ token: 't', url: 'wss://voz.test' }), () => sala as never);
+
+    expect(await sesion.avisarCierre([cierre])).toBe(false);
+    expect(sala.connect).not.toHaveBeenCalled();
+    expect(sala.localParticipant.performRpc).not.toHaveBeenCalled();
+  });
+
+  it('con la sala abierta le manda los cierres al agente por RPC', async () => {
+    const sala = new SalaFalsa();
+    sala.remoteParticipants.set('agente-trader', { identity: 'agente-trader' });
+    const sesion = new SesionRemota(eventos(), async () => ({ token: 't', url: 'wss://voz.test' }), () => sala as never);
+    await sesion.enviarTexto('hola');
+
+    expect(await sesion.avisarCierre([cierre])).toBe(true);
+    expect(sala.localParticipant.performRpc).toHaveBeenCalledWith({
+      destinationIdentity: 'agente-trader',
+      method: 'quantum.agente.cierre',
+      payload: JSON.stringify({ cierres: [cierre] }),
+      responseTimeout: 10_000,
+    });
+  });
+});

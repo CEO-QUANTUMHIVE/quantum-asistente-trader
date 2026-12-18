@@ -42,7 +42,8 @@ import { crearOrbe, crearCentroControl, expandirOrbe, moverOrbeA } from './venta
 import { InspectorWindows } from './windows-uia.js';
 import { MemoriaTrader } from './trader/memoria.js';
 import { EventosTrader } from './trader/eventos.js';
-import { BitacoraTrader } from './trader/bitacora.js';
+import { BitacoraTrader, normalizarHistorial } from './trader/bitacora.js';
+import { VigiaCierres } from './trader/vigia-cierres.js';
 import { ClienteMcpTrader } from './trader/mcp.js';
 import { ClaveMt5 } from './trader/clave-mt5.js';
 import { Mt5Mcp } from './trader/mt5-mcp.js';
@@ -166,6 +167,7 @@ function mensajeMotorNoListo(estado: EstadoMotor): string {
 
 let claveMt5: ClaveMt5 | null = null;
 let mt5Mcp: Mt5Mcp | null = null;
+let vigiaCierres: VigiaCierres | null = null;
 let memoriaTrader: MemoriaTrader | null = null;
 let eventosTrader: EventosTrader | null = null;
 let panelReplicacion: PanelReplicacion | null = null;
@@ -880,6 +882,26 @@ app.whenReady().then(() => {
   servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader, mt5Mcp, bitacoraTrader);
   conexionesTrader = new ConexionesTrader({ navegador, mt5Local, mt5Mcp });
 
+  // Cuando se cierra una operación, el orbe se lo cuenta al agente y él
+  // pregunta lo mínimo (setup, cómo se sintió) para anotarlo en la bitácora.
+  // Sólo con MT5 ya conectado: `disponible()` no lanza el terminal.
+  const fechaCorta = (d: Date): string => d.toISOString().slice(0, 10);
+  vigiaCierres = new VigiaCierres(
+    async () => {
+      if (!mt5Mcp || !(await mt5Mcp.disponible())) return null;
+      const ahora = Date.now();
+      return normalizarHistorial(
+        await mt5Mcp.llamar('get_trading_history_positions', {
+          datetime_from: `${fechaCorta(new Date(ahora - 2 * 86_400_000))}T00:00:00`,
+          datetime_to: `${fechaCorta(new Date(ahora + 86_400_000))}T23:59:59`,
+          limit: 500,
+        }),
+      );
+    },
+    (cierres) => avisar(CANALES.operacionCerrada, cierres),
+  );
+  vigiaCierres.iniciar();
+
   // El instalador trae el motor en resources/; en desarrollo se prueba
   // apuntando QH_MOTOR_LOCAL_DIR a apps/desktop/motor-empaquetado. Se arranca
   // ya, no al tocar el orbe: la primera vez instala y conviene ganar tiempo.
@@ -1038,6 +1060,7 @@ app.on('will-quit', () => {
   navegador.cerrar();
   tradingViewDesktop.cerrar();
   panelReplicacion?.detener();
+  vigiaCierres?.detener();
   mt5Local?.cerrar();
   motorLocal?.detener();
 });

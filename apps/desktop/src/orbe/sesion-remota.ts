@@ -7,6 +7,7 @@ import {
   type RemoteTrackPublication,
   type TranscriptionSegment,
 } from 'livekit-client';
+import type { CierreAviso } from '../../electron/canales.js';
 
 export type EstadoSesionRemota = 'cerrada' | 'conectando' | 'lista' | 'error';
 
@@ -165,6 +166,24 @@ export class SesionRemota {
     if (!this.sala) throw new Error('La sala remota no esta conectada.');
     await this.enviarModoAprendizaje(this.sala, activar);
     this.modoAprendizajeActivo = activar;
+  }
+
+  /**
+   * Le cuenta al agente que se cerraron operaciones, para que pregunte lo
+   * mínimo y lo anote en la bitácora. Sin sala abierta no hace nada: no se
+   * abre una conversación sólo para preguntar. Devuelve si lo pudo avisar.
+   */
+  async avisarCierre(cierres: CierreAviso[]): Promise<boolean> {
+    const sala = this.sala;
+    if (!sala || cierres.length === 0) return false;
+    const destinoIdentity = await this.esperarAgente(sala);
+    await sala.localParticipant.performRpc({
+      destinationIdentity: destinoIdentity,
+      method: 'quantum.agente.cierre',
+      payload: JSON.stringify({ cierres }),
+      responseTimeout: 10_000,
+    });
+    return true;
   }
 
   async enviarTexto(texto: string): Promise<void> {

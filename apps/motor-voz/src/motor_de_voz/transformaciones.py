@@ -40,7 +40,19 @@ async def normalizar_para_voz(texto: AsyncIterable[str]) -> AsyncIterable[str]:
 
 
 def _primer_limite(texto: str) -> int | None:
+    """Donde termina la primera frase completa, o None si todavia no se sabe.
+
+    Un punto corta solo si lo sigue un espacio. Pegado a algo ("48348.01",
+    "us30.cash") no es fin de frase, y cortar ahi partia el numero en dos:
+    cada mitad se normalizaba aparte y la voz decia cualquier cosa. Si el
+    punto es lo ultimo que llego, se espera el pedazo siguiente para saber;
+    al final del texto `normalizar_para_voz` vacia el buffer igual.
+    """
     for i, c in enumerate(texto):
-        if c in LIMITES:
+        if c not in LIMITES:
+            continue
+        if c != ".":
+            return i
+        if i + 1 < len(texto) and texto[i + 1].isspace():
             return i
     return None

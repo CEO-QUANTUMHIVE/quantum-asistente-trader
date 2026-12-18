@@ -10,6 +10,7 @@ import {
   AUDIO,
   CANALES,
   VOCES_DISPONIBLES,
+  type CierreAviso,
   type EstadoConexionesTrader,
   type EstadoOrbe,
   type EstadoReplicacion,
@@ -107,6 +108,9 @@ const api = {
   alDesconexionInactividad: (f: (detalle: string) => void): Baja =>
     escuchar(CANALES.desconexionInactividad, f),
   alError: (f: (detalle: string) => void): Baja => escuchar(CANALES.error, f),
+  /** Operaciones recién cerradas en MT5 que nadie anotó todavía. */
+  alOperacionCerrada: (f: (cierres: CierreAviso[]) => void): Baja =>
+    escuchar(CANALES.operacionCerrada, f),
   /** Cómo contestó cada máquina después de apretar el botón del grupo. */
   alReplicacionResultado: (f: (resultado: ResultadoReplicacion) => void): Baja =>
     escuchar(CANALES.replicacionResultado, f),

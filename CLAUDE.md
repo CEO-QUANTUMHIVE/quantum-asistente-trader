@@ -251,8 +251,8 @@ que no le exijas al usuario tenerlo abierto. Alcanza con que esté instalado.
 - Para bucles con `setTimeout`, usá `vi.useFakeTimers()` +
   `advanceTimersByTimeAsync`, si no el test tarda lo que tarda el bucle.
 
-Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-10): **277 pasan,
-11 se saltean, 0 fallan**.
+Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-16): **283 pasan,
+11 se saltean, 0 fallan**. Motor (`pytest` en `apps/motor-voz`): **115 pasan**.
 El fallo que hubo antes en `electron/main/live/sesion-motor-voz.test.ts`
 (`FakeRoom is not a constructor`) ya no reproduce -- verificado el 2026-08-17
 corriendo la suite completa. Si vuelve a aparecer, no asumas que es el mismo
@@ -431,9 +431,74 @@ modelo no decía "no veo" — describía el gráfico igual, con números de turn
 viejos. Llegó a decir *"el RSI está en 42"* con un **30,30** en pantalla,
 porque el 42 era de veinte minutos antes. Adivinar la intención con `in` sobre
 un string es el error de fondo: quien sabe si el mensaje habla del gráfico es
-el modelo, y para saberlo necesita verlo. `pide_ver_grafico` sobrevive para un
-solo trabajo sin riesgo — avisar que falta apretar Compartir cuando encima no
-hay ningún cuadro que mandar.
+el modelo, y para saberlo necesita verlo. El aviso de "no estás viendo la
+pantalla" tampoco depende de palabras: lo pone `notas_del_turno.py` en cada
+turno sin imagen (el 2026-12-14 "ahora ves?" no matcheó `pide_ver_grafico` y
+el modelo contestó "ahora sí, me llega la pantalla" sin pantalla compartida).
+
+### Lo de cada turno va pegado al mensaje, no al prompt
+
+`notas_del_turno.py` le pega al último mensaje del usuario, sobre una copia,
+lo que vale para ese turno: que los datos de la cuenta salen sólo de una
+herramienta o de la imagen, que si se va a escuchar conteste en una o dos
+frases con números redondeados, si hay pantalla y los recuerdos relacionados.
+Con un prompt de 18 mil tokens, una regla lejana pierde contra el último
+mensaje: el 2026-12-14 el agente inventó una cuenta de MT5 entera y habló 72
+segundos seguidos. La nota no se guarda en el historial ni en Neon.
+
+La generación anticipada (`preemptive_generation`) está apagada a propósito:
+pedía la respuesta antes de `on_user_turn_completed`, o sea sin la foto de la
+pantalla, y livekit la usaba igual porque el texto no había cambiado.
+
+### La memoria aprende, no vuelca
+
+Antes se cargaban los últimos 20 mensajes de sesiones anteriores, basura
+incluida (la cuenta inventada volvía en cada sesión). Ahora
+`recuerdos.py` guarda frases cortas sobre la persona en la tabla `recuerdos`
+de Neon (pgvector, 384 dimensiones), con estas reglas:
+
+- Aprende sólo de lo que dice el usuario, después de responder y en segundo
+  plano. Lo que dijo el agente le llega al filtro como contexto, nunca como
+  fuente.
+- El filtro es otro modelo de Groq (`MEMORIA_LLM_MODEL`, por defecto
+  `openai/gpt-oss-20b`), para no comerle cupo al de la charla. Propone; el
+  código valida: categoría permitida y ningún número del momento (precios,
+  saldos, tickets).
+- Lo repetido se confirma, lo que cambió reemplaza al viejo y lo deja vencido.
+  No se borra nada.
+- En Modo Aprendizaje no aprende de la charla: las estrategias van por su tabla.
+- Los vectores los calcula `vectores.py` en la PC (fastembed,
+  `paraphrase-multilingual-MiniLM-L12-v2`, 235 MB que se bajan solos la
+  primera vez a `%LOCALAPPDATA%\QuantumTrader\motor-voz\modelos`). Hasta que
+  termina la bajada, la búsqueda por turno se saltea y lo aprendido espera en
+  cola. Con Xet la bajada se colgó en 0 bytes: `HF_HUB_DISABLE_XET=1`.
+
+Retroceso de la tabla: `apps/motor-voz/migraciones/retrocesos/2026-12-16-recuerdos.sql`.
+
+### Cuando se cierra una operación, el agente pregunta
+
+La bitácora copia de MT5 cada operación cerrada con sus números. Lo que MT5
+no sabe (setup, emoción) lo pregunta el agente: `VigiaCierres`
+(`electron/main/trader/vigia-cierres.ts`) mira MT5 cada minuto, sólo si ya
+está conectado, y avisa una vez por operación nueva sin anotar. El orbe lo
+pasa al agente por RPC (`quantum.agente.cierre`, ver `cierres.py`) si hay una
+conversación abierta; si no, la operación queda en la bitácora sin pregunta.
+La primera lectura sólo aprende lo que había: no anuncia operaciones viejas.
+
+El aviso (y el saludo) se manda con `generate_reply(instructions=...)`, que
+livekit pone como mensaje de sistema al final de la charla. Qwen casi no lo
+mira: el 2026-12-16 contestaba el mensaje anterior en vez de preguntar por la
+operación. Por eso esas instrucciones llevan `MARCA_AVISO` y `llm_node` las
+pasa al turno del usuario (`notas_del_turno.avisos_como_mensaje`). Una
+instrucción nueva para `generate_reply` va con `notas_del_turno.como_aviso()`.
+
+El saludo tardaba unos 24 s y 15 eran de Neon: desde esta red conectar cuesta
+~1,2 s y cada ida y vuelta ~0,2 s, y `cargar_contexto` hacía siete. Desde el
+2026-12-17 es una sola consulta (`_consulta_contexto` en `memoria.py`) y la
+conexión se abre apenas llega el trabajo (`Memoria.precalentar`), en paralelo
+con entrar a la sala. La memoria queda cargada 1,7 s después de que llega la
+sesión y el saludo sale en 7 a 11 s. El log anota `contexto de Neon en X s`:
+si vuelve a subir, mirá eso primero. No agregues consultas antes del saludo.
 
 ### Incidente 2026-08-16: "conecta pero no contesta"
 

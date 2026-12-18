@@ -220,6 +220,13 @@ export function Orbe(): JSX.Element {
       qh.alError((detalle) => {
         setAviso(detalle);
       }),
+      qh.alOperacionCerrada((cierres) => {
+        // Sin conversación abierta no se avisa: la operación queda en la
+        // bitácora igual, sólo sin la pregunta.
+        void sesionRemota.avisarCierre(cierres).catch((error: unknown) => {
+          console.warn('[orbe] no se pudo avisar el cierre al agente:', error);
+        });
+      }),
       // Auto-updater
       qh.alActualizacionDisponible((info) => {
         setActualizacion((a) => ({ ...a, disponible: true, version: info.version, descargando: true }));
