@@ -141,8 +141,12 @@ describe('Mt5Local', () => {
 
   // Con procesos de verdad: el puente empaquetado es un lanzador con un hijo, y
   // matar sólo al lanzador dejaba al hijo vivo después de cerrar la app.
-  it.runIf(process.platform === 'win32')('al cerrar mata también al hijo del lanzador', async () => {
+  it.runIf(process.platform === 'win32')('al cerrar mata al puente hijo y deja vivo el terminal que abrió', async () => {
     let hijo = 0;
+    let terminal = 0;
+    // Hace de terminal MT5: otro nombre de proceso, lanzado por el puente.
+    const puente = `const t=require('child_process').spawn('ping',['-n','60','127.0.0.1'],{detached:true,stdio:'ignore'});`
+      + 'console.log(process.pid+String.fromCharCode(32)+t.pid);setInterval(Date,1e3)';
     const mt5 = new Mt5Local({
       ejecutable: process.execPath,
       // El lanzador es cmd y no node: node se lleva a sus hijos al morir, y el
@@ -150,10 +154,12 @@ describe('Mt5Local', () => {
       iniciarProceso: () => {
         const lanzador: ChildProcess = spawn(
           'cmd.exe',
-          ['/c', 'node', '-e', 'console.log(process.pid),setInterval(Date,1e3)'],
+          ['/c', 'node', '-e', puente],
           { stdio: 'pipe', windowsHide: true },
         );
-        lanzador.stdout?.on('data', (d: Buffer) => { hijo = Number(d.toString()); });
+        lanzador.stdout?.on('data', (d: Buffer) => {
+          [hijo = 0, terminal = 0] = d.toString().trim().split(' ').map(Number);
+        });
         return lanzador;
       },
       liberarPuerto: async () => {},
@@ -167,5 +173,7 @@ describe('Mt5Local', () => {
 
     mt5.cerrar();
     await vi.waitFor(() => expect(() => process.kill(hijo, 0)).toThrow(), { timeout: 3_000 });
-  }, 15_000);
+    expect(() => process.kill(terminal, 0)).not.toThrow();
+    process.kill(terminal);
+  }, 20_000);
 });

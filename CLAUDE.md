@@ -275,7 +275,7 @@ que no le exijas al usuario tenerlo abierto. Alcanza con que esté instalado.
 - Para bucles con `setTimeout`, usá `vi.useFakeTimers()` +
   `advanceTimersByTimeAsync`, si no el test tarda lo que tarda el bucle.
 
-Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-18): **291 pasan,
+Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-18): **292 pasan,
 11 se saltean, 0 fallan**. Motor (`pytest` en `apps/motor-voz`): **118 pasan**.
 El fallo que hubo antes en `electron/main/live/sesion-motor-voz.test.ts`
 (`FakeRoom is not a constructor`) ya no reproduce -- verificado el 2026-08-17
