@@ -6,8 +6,8 @@ escribas acá datos privados.
 
 ## Lo primero que hay que resolver
 
-1. Hay cambios de memoria **sin commit** en la carpeta de trabajo (ver abajo).
-   Se le preguntó a Sergio si los commitea y todavía no contestó.
+1. La mejora de memoria quedó commiteada en la rama de trabajo. Falta
+   **probarla desde la ventana de la app** y **actualizar el instalador**.
 2. El bundle de la rama de la nube no está en la PC. Sin él no se puede seguir
    hacia `main`.
 
@@ -15,17 +15,21 @@ escribas acá datos privados.
 
 | Rama | Estado |
 |---|---|
-| `quantumcore/ajustes-mt5-orbe-voz` | La de trabajo. `fa578e5` más el commit de este archivo, subida a origin. Incluye `ff18967` (memoria, pregunta al cerrar operaciones, saludo más rápido) y dos arreglos de build que ya estaban en origin. |
+| `quantumcore/ajustes-mt5-orbe-voz` | La de trabajo. `fa578e5` más este traspaso y la mejora de memoria, subida a origin. Incluye `ff18967` (memoria, pregunta al cerrar operaciones, saludo más rápido) y dos arreglos de build que ya estaban en origin. |
 | `feat/vision-qwen-mt5` | Hecha en una sesión de la nube. **No está en origin** (a esa sesión GitHub le dio 403) **ni en esta PC**. Son 3 commits sobre `1134ea8`, sin `ff18967`. Viaja en `entrega/feat-vision-qwen-mt5.bundle`, que se baja del chat de esa sesión. |
-| `main` | `1134ea8`, sin tocar. Está 55 commits detrás de `fa578e5` y no tiene nada propio: entra por fast-forward. |
+| `main` | `1134ea8`, sin tocar. Está 55 commits detrás de `fa578e5` (más los de hoy) y no tiene nada propio: entra por fast-forward. |
 
 Hay un worktree más, `contexto-trader`, en la rama `quantumcore/contexto-federado-ceos`.
 
+### Mejora de memoria, commiteada
+
+40 recuerdos fijos en el prompt y búsqueda mixta (vector más palabras). Toca
+`agente.py`, `recuerdos.py` y `tests/test_recuerdos.py` (en `apps/motor-voz`);
+la explicación está en `CLAUDE.md`. Pasan los 117 tests del motor. La app
+instalada en esta PC ya tiene los dos archivos nuevos; el instalador no.
+
 ### Sin commit en la carpeta de trabajo
 
-- Mejora de memoria: `agente.py`, `recuerdos.py`, `tests/test_recuerdos.py` (en
-  `apps/motor-voz`) y su explicación en `CLAUDE.md`. Pasan los 117 tests del
-  motor. **La app instalada ya tiene `agente.py` y `recuerdos.py` nuevos.**
 - `graphify-out/GRAPH_REPORT.md` y `graph.json`: los regenera el hook.
 - Sin versionar: `PREPARAR-OTRA-PC.cmd` y tres carpetas con fecha en
   `graphify-out/`. No borrarlas sin orden de Sergio.
@@ -45,7 +49,7 @@ usuario `prueba-claude`:
 - No se borró nada y los otros 6 recuerdos quedaron iguales. No borrar el
   usuario `prueba-claude`.
 
-De ahí salió la mejora sin commit: 40 recuerdos fijos en el prompt (eran 15) y
+De ahí salió la mejora: 40 recuerdos fijos en el prompt (eran 15) y
 búsqueda por vector más palabras en común. Con 26 preguntas y 40 recuerdos
 inventados, el modelo usó el correcto en 20 con los 40 fijos, en 17 con la
 búsqueda nueva, en 13 a 16 con la vieja y en 6 a 7 sin memoria. Lo juzgó otro
@@ -102,8 +106,8 @@ Para no repetirlo: en `quantumcore-limpio`, commits y checkouts con
 
 ## Pendiente para llevar el Trader a main
 
-1. Resolver los cambios de memoria sin commit. Tocan `agente.py`, igual que la
-   rama de la nube.
+1. Probar la mejora de memoria desde la ventana de la app. Toca `agente.py`,
+   igual que la rama de la nube.
 2. Conseguir el bundle y traer la rama:
    `git fetch <bundle> feat/vision-qwen-mt5:feat/vision-qwen-mt5`
 3. Rebasarla sobre `quantumcore/ajustes-mt5-orbe-voz`. Se espera un choque en
@@ -119,5 +123,6 @@ Para no repetirlo: en `quantumcore-limpio`, commits y checkouts con
 6. Actualizar los worktrees de la federación. Los que tienen conflictos o cambios
    sin commit no se tocan; la tabla está en `CONTEXTO-FEDERADO.md`.
 
-Aparte: los instaladores de `apps/desktop/release/` son anteriores a este código.
-Llevan claves reales, así que no se publican.
+Aparte, **falta actualizar el instalador**: los de `apps/desktop/release/` son
+anteriores a este código (el último es el 0.6.1, del 16/12). Llevan claves
+reales, así que no se publican.

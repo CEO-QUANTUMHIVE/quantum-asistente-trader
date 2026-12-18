@@ -150,7 +150,7 @@ class Agente(Agent):
         except Exception:
             logger.exception("no se pudo buscar recuerdos para este turno")
             return
-        self._relacionados = [r.texto for r, _ in banco.parecidos(vector) if r.id not in self.fijos]
+        self._relacionados = [r.texto for r, _ in banco.relacionados(texto, vector) if r.id not in self.fijos]
 
     async def on_user_turn_completed(
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
