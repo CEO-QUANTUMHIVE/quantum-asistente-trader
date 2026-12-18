@@ -9,6 +9,7 @@ import type { NavegadorQuantum } from '../navegador.js';
 import { como, ErrorMt5, ErrorTradingView, ErrorValidacion } from '../errores-rpc.js';
 import type { EventosTrader } from './eventos.js';
 import type { BitacoraTrader } from './bitacora.js';
+import { EMOCIONES, emocionDe, validarCheckin, validarEmocion, type EmocionRegistrada } from './psicotrading.js';
 import { RegistroAnalisis, mensajeDeBloqueo } from './analisis-previo.js';
 
 export type ModoTrading = 'paper' | 'real';
@@ -56,6 +57,22 @@ function calcularTakeProfitPorRatio(
 }
 
 /** `2026-10-08` según el calendario local de la máquina. */
+/**
+ * El rango pedido: `desde`/`hasta` explícitos, o los últimos `dias` (30 por
+ * defecto, 365 como máximo). `dias` puede llegar como null desde Python:
+ * `Number(null)` es 0, y con eso el rango se caería a 1 día.
+ */
+function rangoPedido(args: Record<string, unknown>): { desde: string; hasta: string } {
+  const brutoDias = args['dias'];
+  const pedidas =
+    brutoDias === undefined || brutoDias === null || brutoDias === '' ? Number.NaN : Number(brutoDias);
+  const dias = Number.isFinite(pedidas) ? Math.min(365, Math.max(1, Math.trunc(pedidas))) : 30;
+  const hasta = String(args['hasta'] ?? '').trim() || fechaIso(new Date());
+  const desde =
+    String(args['desde'] ?? '').trim() || fechaIso(new Date(Date.now() - (dias - 1) * 86_400_000));
+  return { desde, hasta };
+}
+
 function fechaIso(d: Date): string {
   const mes = String(d.getMonth() + 1).padStart(2, '0');
   const dia = String(d.getDate()).padStart(2, '0');
@@ -892,16 +909,46 @@ export class ServicioTrader {
       throw new ErrorValidacion("accion debe ser 'resumen' para el calendario o 'dia' para el detalle.");
     }
 
-    // `dias` puede llegar como null desde el lado Python: `Number(null)` es 0,
-    // y con eso el rango se caería a 1 día en vez de a los 30 por defecto.
-    const brutoDias = args['dias'];
-    const pedidas =
-      brutoDias === undefined || brutoDias === null || brutoDias === '' ? Number.NaN : Number(brutoDias);
-    const dias = Number.isFinite(pedidas) ? Math.min(365, Math.max(1, Math.trunc(pedidas))) : 30;
-    const hasta = String(args['hasta'] ?? '').trim() || fechaIso(new Date());
-    const desde =
-      String(args['desde'] ?? '').trim() || fechaIso(new Date(Date.now() - (dias - 1) * 86_400_000));
+    const { desde, hasta } = rangoPedido(args);
     return como(bitacora.resumen(desde, hasta), ErrorMt5);
+  }
+
+  /**
+   * Psicotrading de un rango: patrones del historial, resultados por emoción y
+   * check-ins. `horarioDesde`/`horarioHasta` (HH:MM, hora del bróker) activan
+   * el patrón de operar fuera de horario; sin ellos no se evalúa.
+   */
+  async psicotradingLeer(args: Record<string, unknown>): Promise<unknown> {
+    const bitacora = this.exigirBitacora();
+    const { desde, hasta } = rangoPedido(args);
+    const horarioDesde = String(args['horarioDesde'] ?? '').trim();
+    const horarioHasta = String(args['horarioHasta'] ?? '').trim();
+    if (!!horarioDesde !== !!horarioHasta) {
+      throw new ErrorValidacion('El horario va completo: horarioDesde y horarioHasta (HH:MM), o ninguno.');
+    }
+    for (const [campo, valor] of [['horarioDesde', horarioDesde], ['horarioHasta', horarioHasta]] as const) {
+      if (valor && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(valor)) {
+        throw new ErrorValidacion(`${campo}: usá HH:MM (hora del bróker).`);
+      }
+    }
+    return como(
+      bitacora.psicologia(desde, hasta, horarioDesde ? { horario: { desde: horarioDesde, hasta: horarioHasta } } : {}),
+      ErrorMt5,
+    );
+  }
+
+  /** Check-in de inicio o cierre de sesión. No toca MT5. */
+  async psicotradingCheckin(args: Record<string, unknown>): Promise<unknown> {
+    const bitacora = this.exigirBitacora();
+    const fecha = String(args['fecha'] ?? '').trim() || fechaIso(new Date());
+    // Se valida acá para que un dato mal puesto llegue como VALIDATION_ERROR y
+    // el modelo se corrija, en vez de caer como una falla de MT5.
+    try {
+      validarCheckin(args, new Date().toISOString());
+    } catch (error) {
+      throw new ErrorValidacion(error instanceof Error ? error.message : String(error));
+    }
+    return bitacora.registrarCheckin(fecha, args);
   }
 
   /** Guarda el porqué: anota una operación concreta o el día entero. */
@@ -917,9 +964,29 @@ export class ServicioTrader {
       const reglas = Array.isArray(args['reglasVioladas'])
         ? (args['reglasVioladas'] as unknown[]).map((r) => String(r))
         : undefined;
+      // Si la emoción es de la lista se guarda además con forma (intensidad y
+      // momento), que es lo que después se puede contar. Una intensidad o un
+      // momento sin emoción reconocida es un error: se perdería sin avisar.
+      const hayIntensidad = args['intensidad'] !== undefined && args['intensidad'] !== null;
+      const hayMomento = !!String(args['momento'] ?? '').trim();
+      let emociones: EmocionRegistrada[] | undefined;
+      if (emocionDe(args['emocion'])) {
+        try {
+          emociones = [validarEmocion(args['emocion'], args['intensidad'], args['momento'])];
+        } catch (error) {
+          throw new ErrorValidacion(error instanceof Error ? error.message : String(error));
+        }
+      } else if (hayIntensidad || hayMomento) {
+        throw new ErrorValidacion(
+          `Para guardar intensidad o momento, la emoción tiene que ser una de: ${
+            EMOCIONES.join(', ')
+          }.`,
+        );
+      }
       return como(
         bitacora.anotarOperacion(positionId, {
           nota,
+          ...(emociones ? { emociones } : {}),
           ...opcion('emocion'),
           ...opcion('setup'),
           ...opcion('estrategia'),

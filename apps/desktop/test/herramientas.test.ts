@@ -32,6 +32,8 @@ describe('herramientas del escritorio', () => {
       'trader_mt5',
       'trader_bitacora',
       'trader_bitacora_anotar',
+      'trader_psicotrading',
+      'trader_checkin_emocional',
       'trader_cambiar_simbolo',
       'trader_cambiar_temporalidad',
       'trader_multi_temporalidad',

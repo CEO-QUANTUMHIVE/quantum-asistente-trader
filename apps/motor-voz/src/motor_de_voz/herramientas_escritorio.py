@@ -245,6 +245,12 @@ MAPA HONESTO DE MT5 (que hay y que no hay):
   segundo error del mismo tipo en la conversación, no hace falta esperar a que
   te lo pidan. Si no estás seguro de que ocurrió, no lo anotes: una bitácora
   con errores inventados es peor que sin anotaciones.
+- PSICOTRADING: cuando la persona cuenta cómo se siente con una operación,
+  anotalo con trader_bitacora_anotar usando una emoción de la lista, intensidad y
+  momento. Al empezar y al terminar la sesión podés ofrecer un check-in
+  (trader_checkin_emocional), preguntando, nunca completándolo vos. Para hablar
+  de patrones usá trader_psicotrading y nombrá los datos (cuántas veces, qué
+  operaciones), sin sermonear.
 - trader_mt5 no hace ordenes, no toca archivos y no manda peticiones por
   internet: eso no existe para vos.
 - trader_preparar_orden valida y devuelve vista previa SIN enviar nada.
@@ -718,8 +724,11 @@ def para(
         "sin positionId anota el día entero, que admite además psicologia (qué se vio del "
         "comportamiento ese día), errores (lista de lo que hay que corregir) y planRespetado. "
         "Los errores de un día se acumulan y no se pisan: anotá uno cada vez que lo veas, y sin "
-        "repetir el mismo. El positionId sale del detalle de trader_bitacora. Sólo guarda texto "
-        "en el equipo: no toca MT5, no envía órdenes ni manda nada a internet."
+        "repetir el mismo. El positionId sale del detalle de trader_bitacora. Con positionId, si "
+        "la emoción es una de calma, confianza, euforia, miedo, ansiedad, frustracion, "
+        "impaciencia, venganza, aburrimiento o duda, se guarda además con intensidad (1 a 5) y "
+        "momento (antes, durante, despues): eso es lo que trader_psicotrading puede contar. Sólo "
+        "guarda texto en el equipo: no toca MT5, no envía órdenes ni manda nada a internet."
     )
     async def trader_bitacora_anotar(
         nota: str | None = None,
@@ -732,8 +741,14 @@ def para(
         psicologia: str | None = None,
         errores: list[str] | None = None,
         planRespetado: bool | None = None,
+        intensidad: int | None = None,
+        momento: Literal["antes", "durante", "despues"] | None = None,
     ) -> str:
         extra: dict = {}
+        if intensidad is not None:
+            extra["intensidad"] = intensidad
+        if momento:
+            extra["momento"] = momento
         if positionId:
             extra["positionId"] = positionId
         if fecha:
@@ -763,6 +778,70 @@ def para(
             "trader_bitacora_anotar",
             cuerpo,
         )
+
+    @llm.function_tool(
+        description="Psicotrading: lo que el historial de MT5 muestra del comportamiento y cómo "
+        "salieron las operaciones según la emoción anotada. Detecta subir el lote tras una "
+        "pérdida, volver a entrar enseguida tras perder (revancha), saltar de símbolo tras "
+        "perder, rachas de 3 o más pérdidas, ganadoras cerradas antes del TP y, si se da el "
+        "horario del plan (HH:MM, hora del bróker), operar fuera de horario. Trae también los "
+        "check-ins de sesión. Decí las advertencias y los límites: con pocas operaciones un "
+        "patrón puede ser casualidad, y mover el stop no se puede detectar desde el historial. "
+        "Hablá de los patrones como datos, sin sermonear. Sólo lee."
+    )
+    async def trader_psicotrading(
+        dias: int | None = None,
+        desde: str | None = None,
+        hasta: str | None = None,
+        horarioDesde: str | None = None,
+        horarioHasta: str | None = None,
+    ) -> str:
+        extra: dict = {}
+        if dias is not None:
+            extra["dias"] = dias
+        if desde:
+            extra["desde"] = desde
+        if hasta:
+            extra["hasta"] = hasta
+        if horarioDesde:
+            extra["horarioDesde"] = horarioDesde
+        if horarioHasta:
+            extra["horarioHasta"] = horarioHasta
+        return await _ejecutar(participante, destino, "trader_psicotrading", extra)
+
+    @llm.function_tool(
+        description="Registra cómo llega la persona a operar (momento=inicio) o cómo se va "
+        "(momento=cierre): una emoción de la lista con intensidad 1 a 5, y si quiere energía "
+        "1 a 5 y una nota con sus palabras. Preguntale antes de registrarlo; no lo completes "
+        "por tu cuenta. Sólo guarda en el equipo: no toca MT5."
+    )
+    async def trader_checkin_emocional(
+        momento: Literal["inicio", "cierre"],
+        emocion: Literal[
+            "calma",
+            "confianza",
+            "euforia",
+            "miedo",
+            "ansiedad",
+            "frustracion",
+            "impaciencia",
+            "venganza",
+            "aburrimiento",
+            "duda",
+        ],
+        intensidad: int,
+        energia: int | None = None,
+        nota: str | None = None,
+        fecha: str | None = None,
+    ) -> str:
+        cuerpo: dict = {"momento": momento, "emocion": emocion, "intensidad": intensidad}
+        if energia is not None:
+            cuerpo["energia"] = energia
+        if nota:
+            cuerpo["nota"] = nota
+        if fecha:
+            cuerpo["fecha"] = fecha
+        return await _ejecutar(participante, destino, "trader_checkin_emocional", cuerpo)
 
     @llm.function_tool(description="Cambia el simbolo visible del grafico conectado.")
     async def trader_cambiar_simbolo(simbolo: str) -> str:
@@ -1280,6 +1359,8 @@ def para(
                 trader_mt5,
                 trader_bitacora,
                 trader_bitacora_anotar,
+                trader_psicotrading,
+                trader_checkin_emocional,
                 trader_cambiar_simbolo,
                 trader_cambiar_temporalidad,
                 trader_multi_temporalidad,

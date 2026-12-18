@@ -27,6 +27,18 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { mensajeDeError } from '../errores-rpc.js';
 import { nombreSeguro } from './memoria.js';
+import {
+  LIMITES_PSICOTRADING,
+  detectarPatrones,
+  estadisticaPorEmocion,
+  juntarEmociones,
+  validarCheckin,
+  type CheckinSesion,
+  type EmocionRegistrada,
+  type EstadisticaEmocion,
+  type OpcionesPatrones,
+  type PatronDetectado,
+} from './psicotrading.js';
 
 /** Fila cruda tal cual la devuelve `get_trading_history_positions`. */
 export interface FilaHistorialMt5 {
@@ -68,8 +80,12 @@ export interface OperacionBitacora {
 }
 
 export interface AnotacionOperacion {
+  /** Puede quedar vacía si sólo se anotaron emociones. */
   nota: string;
+  /** Texto libre, como se dijo. Para contar, `emociones`. */
   emocion?: string;
+  /** Emociones de la lista, con intensidad y momento: una por momento. */
+  emociones?: EmocionRegistrada[];
   setup?: string;
   estrategia?: string;
   reglasVioladas: string[];
@@ -171,6 +187,8 @@ export interface AnotacionDia {
   psicologia?: string;
   errores?: string[];
   planRespetado?: boolean;
+  /** Check-ins de inicio y cierre de sesión, en orden. */
+  checkins?: CheckinSesion[];
   creadaEn: string;
   editadaEn?: string;
 }
@@ -209,6 +227,28 @@ interface ArchivoAnotaciones {
   espejos?: Record<string, Espejo>;
   cuentaActiva?: string;
 }
+
+/** Lo que devuelve la lectura de psicotrading de un rango. */
+export interface ResumenPsicotrading {
+  desde: string;
+  hasta: string;
+  operaciones: number;
+  /** Cuántas de esas operaciones tienen alguna emoción anotada. */
+  conEmocion: number;
+  patrones: PatronDetectado[];
+  emociones: EstadisticaEmocion[];
+  checkins: Array<CheckinSesion & { fecha: string }>;
+  advertencias: string[];
+  limites: string[];
+  momentoLectura?: string;
+  desactualizado?: boolean;
+  motivoLectura?: string;
+}
+
+/** Check-ins por día: alcanza para inicio y cierre de varias sesiones. */
+const MAXIMO_CHECKINS_DIA = 10;
+/** Debajo de esto los patrones son anécdotas y hay que decirlo. */
+const MUESTRA_MINIMA_PATRONES = 20;
 
 /** Clave del diario cuando no se pudo identificar la cuenta del terminal. */
 const CUENTA_SIN_DATO = 'sin-dato';
@@ -732,7 +772,14 @@ export class BitacoraTrader {
   /** Anota el porqué de una operación concreta. */
   async anotarOperacion(
     positionId: string,
-    campos: { nota: string; emocion?: string; setup?: string; estrategia?: string; reglasVioladas?: string[] },
+    campos: {
+      nota?: string;
+      emocion?: string;
+      emociones?: EmocionRegistrada[];
+      setup?: string;
+      estrategia?: string;
+      reglasVioladas?: string[];
+    },
   ): Promise<AnotacionOperacion> {
     const id = String(positionId ?? '').trim();
     if (!id) throw new Error('Falta el id de la operación (positionId).');
@@ -742,15 +789,32 @@ export class BitacoraTrader {
       .map((r) => campoCorto(r) ?? '')
       .filter(Boolean)
       .slice(0, 20);
+    const emociones = campos.emociones?.length
+      ? juntarEmociones(previa?.emociones, campos.emociones)
+      : previa?.emociones;
+
+    // Anotar sólo cómo te sentías es válido: la nota anterior se conserva. Sin
+    // nota nueva, sin nota anterior y sin emociones no hay nada que guardar.
+    const nota = String(campos.nota ?? '').trim()
+      ? validarNota(campos.nota, 'nota')
+      : campos.emociones?.length
+        ? (previa?.nota ?? '')
+        : validarNota(campos.nota, 'nota');
+    // Lo que no vino en esta llamada no se borra: una emoción anotada después
+    // no puede llevarse puestos el setup y las reglas de antes.
+    const emocion = campoCorto(campos.emocion) ?? previa?.emocion;
+    const setup = campoCorto(campos.setup) ?? previa?.setup;
+    const estrategia = campoCorto(campos.estrategia) ?? previa?.estrategia;
 
     const anotacion: AnotacionOperacion = {
-      nota: validarNota(campos.nota, 'nota'),
-      reglasVioladas: reglas,
+      nota,
+      reglasVioladas: campos.reglasVioladas ? reglas : (previa?.reglasVioladas ?? []),
       creadaEn: previa?.creadaEn ?? ahora,
       editadaEn: previa ? ahora : undefined,
-      ...(campoCorto(campos.emocion) ? { emocion: campoCorto(campos.emocion) } : {}),
-      ...(campoCorto(campos.setup) ? { setup: campoCorto(campos.setup) } : {}),
-      ...(campoCorto(campos.estrategia) ? { estrategia: campoCorto(campos.estrategia) } : {}),
+      ...(emocion ? { emocion } : {}),
+      ...(emociones?.length ? { emociones } : {}),
+      ...(setup ? { setup } : {}),
+      ...(estrategia ? { estrategia } : {}),
     };
 
     const datos = await this.leerAnotaciones();
@@ -806,10 +870,84 @@ export class BitacoraTrader {
       ...(psicologiaFinal ? { psicologia: psicologiaFinal } : {}),
       ...(errores.length ? { errores: errores.slice(-MAXIMO_ERRORES_DIA) } : {}),
       ...(planFinal !== undefined ? { planRespetado: planFinal } : {}),
+      ...(previa?.checkins?.length ? { checkins: previa.checkins } : {}),
     };
     datos.dias[fecha] = entrada;
     await this.escribirAnotaciones(datos);
     return { fecha, ...entrada };
+  }
+
+  /**
+   * Check-in de sesión: cómo llega la persona a operar (inicio) o cómo se va
+   * (cierre). No necesita MT5: es lo que la persona dice de sí misma.
+   */
+  async registrarCheckin(
+    fecha: string,
+    campos: { momento?: unknown; emocion?: unknown; intensidad?: unknown; energia?: unknown; nota?: unknown },
+  ): Promise<CheckinSesion & { fecha: string }> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new Error('Fecha inválida: usá AAAA-MM-DD.');
+    const ahora = new Date().toISOString();
+    const checkin = validarCheckin(campos, ahora);
+    if (checkin.nota) checkin.nota = validarNota(checkin.nota, 'nota del check-in');
+    const datos = await this.leerAnotaciones();
+    const previa = datos.dias[fecha];
+    datos.dias[fecha] = {
+      ...(previa ?? { creadaEn: ahora }),
+      ...(previa ? { editadaEn: ahora } : {}),
+      checkins: [...(previa?.checkins ?? []), checkin].slice(-MAXIMO_CHECKINS_DIA),
+    };
+    await this.escribirAnotaciones(datos);
+    return { fecha, ...checkin };
+  }
+
+  /**
+   * La lectura de psicotrading de un rango: patrones que muestra el historial,
+   * resultados por emoción anotada y los check-ins de sesión.
+   *
+   * Los números salen de la misma sincronización que el calendario: si MT5 no
+   * contesta se usa el diario guardado y se dice; si nunca se sincronizó, el
+   * error se propaga — nunca "sin patrones" por un terminal caído.
+   */
+  async psicologia(desde: string, hasta: string, opciones: OpcionesPatrones = {}): Promise<ResumenPsicotrading> {
+    const { operaciones, espejo, datos, fallo } = await this.sincronizar(desde, hasta);
+    const delRango = operaciones
+      .filter((o) => o.fecha >= desde && o.fecha <= hasta)
+      .map((o) => {
+        const anotacion = datos.operaciones[o.positionId];
+        return anotacion ? { ...o, anotacion } : o;
+      });
+    const emociones = estadisticaPorEmocion(delRango);
+    const conEmocion = delRango.filter(
+      (o) => o.anotacion?.emociones?.length || o.anotacion?.emocion,
+    ).length;
+    const checkins = Object.entries(datos.dias)
+      .filter(([fecha]) => fecha >= desde && fecha <= hasta)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .flatMap(([fecha, dia]) => (dia.checkins ?? []).map((c) => ({ fecha, ...c })));
+
+    const advertencias: string[] = [];
+    if (delRango.length < MUESTRA_MINIMA_PATRONES) {
+      advertencias.push(
+        `Son ${delRango.length} operaciones: con menos de ${MUESTRA_MINIMA_PATRONES} un patrón puede ser casualidad.`,
+      );
+    }
+    if (delRango.length && !conEmocion) {
+      advertencias.push('Ninguna operación del rango tiene emoción anotada: la tabla por emoción queda vacía.');
+    }
+
+    return {
+      desde,
+      hasta,
+      operaciones: delRango.length,
+      conEmocion,
+      patrones: detectarPatrones(delRango, opciones),
+      emociones,
+      checkins,
+      advertencias,
+      limites: LIMITES_PSICOTRADING,
+      momentoLectura: espejo.sincronizadoEn,
+      ...(fallo ? { desactualizado: true, motivoLectura: fallo } : {}),
+    };
   }
 
   /** Anotaciones guardadas, para diagnóstico y pruebas. */

@@ -321,11 +321,59 @@ export const HERRAMIENTAS_LIVE = [
               description:
                 'Sólo con fecha: errores concretos a corregir, uno por item, en orden. Van a la sección de errores recurrentes del panel.',
             },
+            intensidad: {
+              type: 'NUMBER',
+              description: 'Con positionId y una emoción de la lista: 1 (apenas) a 5 (dominó la decisión).',
+            },
+            momento: {
+              type: 'STRING',
+              enum: ['antes', 'durante', 'despues'],
+              description: 'Con positionId: en qué momento de la operación se sintió la emoción.',
+            },
             planRespetado: {
               type: 'BOOLEAN',
               description: 'Sólo con fecha: si ese día se respetó el plan de trading.',
             },
           },
+          additionalProperties: false,
+        },
+      },
+      {
+        name: 'trader_psicotrading',
+        description:
+          'Psicotrading: lo que el historial de MT5 muestra del comportamiento y cómo salieron las operaciones según la emoción anotada. Detecta subir el lote tras una pérdida, volver a entrar enseguida tras perder (revancha), saltar de símbolo tras perder, rachas de 3 o más pérdidas, ganadoras cerradas antes del TP y, si se da el horario del plan, operar fuera de horario. Trae también los check-ins de sesión. Leé las advertencias y los límites en voz alta: con pocas operaciones un patrón puede ser casualidad, y mover el stop no se puede detectar desde el historial. Sólo lee.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            dias: { type: 'NUMBER', description: 'Días hacia atrás; 30 por defecto.' },
+            desde: { type: 'STRING', description: 'Inicio AAAA-MM-DD; si falta se calcula desde "dias".' },
+            hasta: { type: 'STRING', description: 'Fin AAAA-MM-DD; hoy por defecto.' },
+            horarioDesde: { type: 'STRING', description: 'Inicio del horario del plan, HH:MM hora del bróker.' },
+            horarioHasta: { type: 'STRING', description: 'Fin del horario del plan, HH:MM hora del bróker.' },
+          },
+          required: [],
+          additionalProperties: false,
+        },
+      },
+      {
+        name: 'trader_checkin_emocional',
+        description:
+          'Registra cómo llega la persona a operar (momento=inicio) o cómo se va (momento=cierre): una emoción de la lista con intensidad 1 a 5, y opcionalmente energía 1 a 5 y una nota. Preguntale antes; no lo completes por tu cuenta. Sólo guarda en el equipo: no toca MT5.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            momento: { type: 'STRING', enum: ['inicio', 'cierre'], description: 'inicio antes de operar, cierre al terminar.' },
+            emocion: {
+              type: 'STRING',
+              enum: ['calma', 'confianza', 'euforia', 'miedo', 'ansiedad', 'frustracion', 'impaciencia', 'venganza', 'aburrimiento', 'duda'],
+              description: 'Cómo se siente.',
+            },
+            intensidad: { type: 'NUMBER', description: '1 (apenas) a 5 (domina).' },
+            energia: { type: 'NUMBER', description: '1 (agotado) a 5 (descansado).' },
+            nota: { type: 'STRING', description: 'Lo que la persona quiera agregar, con sus palabras.' },
+            fecha: { type: 'STRING', description: 'AAAA-MM-DD; hoy por defecto.' },
+          },
+          required: ['momento', 'emocion', 'intensidad'],
           additionalProperties: false,
         },
       },

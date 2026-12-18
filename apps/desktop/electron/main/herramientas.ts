@@ -215,6 +215,16 @@ async function ejecutarUna(
         output = JSON.stringify(await servicios.trader.bitacoraAnotar(args));
         break;
       }
+      case 'trader_psicotrading': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.psicotradingLeer(args));
+        break;
+      }
+      case 'trader_checkin_emocional': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.psicotradingCheckin(args));
+        break;
+      }
       case 'trader_cambiar_simbolo': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(
