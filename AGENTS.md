@@ -23,6 +23,18 @@ Cursor y otros) encuentren igual el mismo contexto.
    por diseño de Windows. `CLAUDE.md` tiene la tabla de los cinco métodos ya
    probados y la solución que sí anda.
 
+## Sincronización entre sesiones (PC y nube)
+
+Varias sesiones trabajan sobre este repo a la vez. Regla de Sergio: local y
+GitHub nunca quedan desfasados, y nadie pisa el trabajo de otro.
+
+- Al empezar: `git fetch` y traer lo último de la rama de trabajo antes de tocar
+  nada.
+- Después de cada cambio que funcione: commit y push enseguida, sin force-push.
+- Si al traer hay choques, frenar y avisar; no resolver a ciegas.
+- Al terminar: actualizar `TRASPASO.md` con lo que cambió.
+- `main` no se toca sin OK de Sergio.
+
 ## Objetivo del producto
 
 El usuario final no configura nada: instala, aprieta Conectar y funciona.

@@ -1,4 +1,4 @@
-import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { promisify } from 'node:util';
@@ -146,8 +146,17 @@ export class Mt5Local {
   }
 
   cerrar(): void {
-    this.proceso?.kill();
+    const proceso = this.proceso;
     this.proceso = null;
+    if (!proceso || proceso.exitCode !== null) return;
+    if (process.platform === 'win32' && proceso.pid) {
+      // /T: el .exe de PyInstaller es un lanzador con el puente de verdad como
+      // hijo. kill() mata sólo al lanzador y deja el puente vivo, con el puerto
+      // tomado y su .exe trabado para el próximo instalador.
+      const { status } = spawnSync('taskkill', ['/PID', String(proceso.pid), '/T', '/F'], { windowsHide: true });
+      if (status === 0) return;
+    }
+    proceso.kill();
   }
 
   private async estadoSeguro(): Promise<EstadoMt5 | null> {
