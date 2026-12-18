@@ -42,6 +42,31 @@ export async function ubicacionPaqueteTradingView(): Promise<string | null> {
 }
 
 /**
+ * Deja que las apps aisladas de Windows LEAN la copia (nunca escribirla).
+ *
+ * El Electron de TradingView 3.5.1 aborta al arrancar si su carpeta tiene un
+ * permiso de AppContainer y no el de ALL APPLICATION PACKAGES (S-1-15-2-1).
+ * La copia hereda ese permiso de AppData\\Local en las PCs donde otra app lo
+ * agregó. Sólo va sobre la copia: los permisos de WindowsApps no se tocan.
+ */
+export async function permitirLecturaAislada(carpeta: string): Promise<void> {
+  try {
+    await ejecutarArchivo('icacls.exe', [carpeta, '/grant', '*S-1-15-2-1:(OI)(CI)(RX)'], { windowsHide: true });
+  } catch (error) {
+    // No frena: en la mayoría de las PCs no hace falta. Si hacía falta,
+    // TradingView se cierra y `conectarTradingViewDesktop` muestra el motivo.
+    process.stderr.write(`[tradingview] icacls falló: ${error instanceof Error ? error.message : String(error)}\n`);
+  }
+}
+
+/** Saca del log de TradingView la línea que explica por qué se cerró. */
+export function motivoDeSalida(log: string): string {
+  const lineas = log.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const fatal = lineas.filter((l) => /FATAL/.test(l)).at(-1) ?? lineas.at(-1);
+  return fatal?.replace(/^\[[^\]]*\]\s*/, '') ?? 'sin detalle';
+}
+
+/**
  * Deja una copia ejecutable del paquete y devuelve la ruta del exe.
  * Recopia sólo si cambió la versión instalada, para no repetir 400 MB en cada arranque.
  */
@@ -52,7 +77,10 @@ export async function asegurarCopiaLocal(rutaPaquete: string): Promise<string> {
 
   if (existsSync(exe) && existsSync(marcador)) {
     try {
-      if (readFileSync(marcador, 'utf8').trim() === rutaPaquete) return exe;
+      if (readFileSync(marcador, 'utf8').trim() === rutaPaquete) {
+        await permitirLecturaAislada(destino);
+        return exe;
+      }
     } catch {}
   }
 
@@ -73,5 +101,6 @@ export async function asegurarCopiaLocal(rutaPaquete: string): Promise<string> {
     throw new Error('La copia local de TradingView quedó incompleta.');
   }
   writeFileSync(marcador, rutaPaquete, 'utf8');
+  await permitirLecturaAislada(destino);
   return exe;
 }

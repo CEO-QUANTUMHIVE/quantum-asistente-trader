@@ -100,6 +100,13 @@ nunca carga — es el error que más confunde, porque el puerto 9222 responde.
 
 No toques `icacls` sobre WindowsApps: falla y puede romper el servicing del paquete.
 
+**TradingView 3.5.1 aborta si la carpeta de la copia tiene un permiso de
+AppContainer y no el de `ALL APPLICATION PACKAGES`** (código 3, `FATAL:
+install_dir_access`). La copia lo hereda de `AppData\Local` en algunas PCs.
+`permitirLecturaAislada()` da sólo lectura a `S-1-15-2-1` sobre la copia antes de
+cada lanzamiento. Si TradingView se cierra solo, la app muestra el motivo, y la
+salida queda en `%LOCALAPPDATA%\QuantumTrader\tradingview.log`.
+
 **Un lanzamiento fresco (copia local sin perfil de usuario persistido)
 aterriza en "Nueva pestaña" vacía, sin ningún chart.** `window.TradingViewApi`
 no existe hasta que algo navega esa pestaña a un gráfico real — verificado en
@@ -275,7 +282,7 @@ que no le exijas al usuario tenerlo abierto. Alcanza con que esté instalado.
 - Para bucles con `setTimeout`, usá `vi.useFakeTimers()` +
   `advanceTimersByTimeAsync`, si no el test tarda lo que tarda el bucle.
 
-Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-18): **292 pasan,
+Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-18): **295 pasan,
 11 se saltean, 0 fallan**. Motor (`pytest` en `apps/motor-voz`): **118 pasan**.
 El fallo que hubo antes en `electron/main/live/sesion-motor-voz.test.ts`
 (`FakeRoom is not a constructor`) ya no reproduce -- verificado el 2026-08-17
