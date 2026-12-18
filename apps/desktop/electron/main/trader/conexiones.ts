@@ -1,7 +1,7 @@
-import { execFile, spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import WebSocket from 'ws';
 import type { ConexionTrader, EstadoConexionesTrader } from '../../canales.js';
@@ -10,7 +10,7 @@ import type { Mt5Local } from './mt5-local.js';
 import type { Mt5Mcp } from './mt5-mcp.js';
 import type { PareoMcp } from '../../canales.js';
 import { buscarTerminalesMt5, esRutaDeActualizacion } from './buscar-terminales-mt5.js';
-import { ARGUMENTOS_CDP, asegurarCopiaLocal, ubicacionPaqueteTradingView } from './tradingview-copia-local.js';
+import { ARGUMENTOS_CDP, asegurarCopiaLocal, carpetaCopiaLocal, motivoDeSalida, ubicacionPaqueteTradingView } from './tradingview-copia-local.js';
 
 const ejecutarArchivo = promisify(execFile);
 const CHART_POR_DEFECTO = 'https://www.tradingview.com/chart/';
@@ -18,7 +18,7 @@ const CHART_POR_DEFECTO = 'https://www.tradingview.com/chart/';
 type Dependencias = {
   navegador: NavegadorQuantum;
   fetchImpl?: typeof fetch;
-  iniciarProceso?: (archivo: string, args: string[]) => void;
+  iniciarProceso?: (archivo: string, args: string[]) => Pick<ChildProcess, 'exitCode'> | void;
   listarProcesos?: () => Promise<string>;
   detectarTerminalMt5?: () => Promise<string | null>;
   buscarTerminalesMt5Instalados?: () => Promise<string[]>;
@@ -132,7 +132,30 @@ async function prepararEjecutableTradingView(ruta: string): Promise<string> {
   return asegurarCopiaLocal(paquete);
 }
 
-async function lanzarTradingViewConDebugPort(ruta: string, deps: Dependencias): Promise<void> {
+function logTradingView(): string {
+  return join(dirname(carpetaCopiaLocal()), 'tradingview.log');
+}
+
+/** Lanza suelto, con la salida a un archivo: así se sabe por qué se cerró. */
+function iniciarSuelto(archivo: string, args: string[]): ChildProcess {
+  const log = logTradingView();
+  mkdirSync(dirname(log), { recursive: true });
+  const salida = openSync(log, 'w');
+  try {
+    const proceso = spawn(archivo, args, { detached: true, stdio: ['ignore', salida, salida] });
+    // Sin oyente, un 'error' de spawn congela la app entera (CLAUDE.md, trampa 7).
+    proceso.on('error', (error) => appendFileSync(log, `${error.message}\n`));
+    proceso.unref();
+    return proceso;
+  } finally {
+    closeSync(salida);
+  }
+}
+
+async function lanzarTradingViewConDebugPort(
+  ruta: string,
+  deps: Dependencias,
+): Promise<Pick<ChildProcess, 'exitCode'> | void> {
   // Matar procesos existentes primero
   try {
     await ejecutarArchivo('taskkill.exe', ['/F', '/IM', 'TradingView.exe']);
@@ -142,10 +165,7 @@ async function lanzarTradingViewConDebugPort(ruta: string, deps: Dependencias): 
   const preparar = deps.prepararEjecutableTradingView ?? prepararEjecutableTradingView;
   const ejecutable = await preparar(ruta);
 
-  const iniciar = deps.iniciarProceso ?? ((archivo: string, args: string[]) => {
-    spawn(archivo, args, { detached: true, stdio: 'ignore' }).unref();
-  });
-  iniciar(ejecutable, ARGUMENTOS_CDP);
+  return (deps.iniciarProceso ?? iniciarSuelto)(ejecutable, ARGUMENTOS_CDP);
 }
 
 function esperar(ms: number): Promise<void> {
@@ -247,9 +267,16 @@ export class ConexionesTrader {
     }
 
     try {
-      await lanzarTradingViewConDebugPort(ejecutable, this.deps);
-      if (await this.esperarConexion()) return this.actual();
+      const proceso = await lanzarTradingViewConDebugPort(ejecutable, this.deps);
+      const seCerro = () => Boolean(proceso) && typeof proceso?.exitCode === 'number';
+      if (await this.esperarConexion(seCerro)) return this.actual();
 
+      if (seCerro()) {
+        const motivo = existsSync(logTradingView())
+          ? motivoDeSalida(readFileSync(logTradingView(), 'utf8'))
+          : 'sin detalle';
+        throw new Error(`TradingView se cerró al arrancar: ${motivo}`);
+      }
       // Sin sesion previa: aterrizo en una pestaña nueva vacia. Navego esa
       // pestaña a un grafico por defecto y espero de nuevo antes de rendirme.
       const abrirGrafico = this.deps.abrirGraficoPorDefecto ?? abrirGraficoPorDefectoReal;
@@ -260,7 +287,7 @@ export class ConexionesTrader {
       this.estado.tradingViewDesktop = {
         estado: 'requiere_accion',
         titulo: 'TradingView Desktop',
-        detalle: 'TradingView ya estaba abierto sin el canal local. Cerralo por completo y tocá Conectar otra vez.',
+        detalle: 'TradingView abrió pero el gráfico no respondió a tiempo. Tocá Conectar otra vez.',
       };
     } catch (error) {
       this.estado.tradingViewDesktop = {
@@ -413,8 +440,8 @@ export class ConexionesTrader {
   }
 
   /** Espera hasta 15s a que el canal local quede disponible y actualiza el estado si lo logra. */
-  private async esperarConexion(): Promise<boolean> {
-    for (let intento = 0; intento < 15; intento += 1) {
+  private async esperarConexion(seCerro: () => boolean = () => false): Promise<boolean> {
+    for (let intento = 0; intento < 15 && !seCerro(); intento += 1) {
       await esperar(1000);
       if (await this.cdpDisponible()) {
         this.estado.tradingViewDesktop = {

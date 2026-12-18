@@ -40,18 +40,18 @@ empaquetada, hablándole por su ventana. El detalle de código está en
 | Bitácora, leer cierres | Anda (PC), con un error | Misma cantidad de operaciones que MT5; el total es bruto, no descuenta comisiones ni swap |
 | Bitácora, aviso al cerrar | Sin probar en vivo | Hace falta cerrar una operación |
 | Bitácora, al abrir | Falta | Sólo registra las que abre el asistente |
-| TradingView: analizar y dibujar | **Falla la conexión** (PC) | Ver abajo |
+| TradingView: conectar, analizar y dibujar | Anda (PC), con un error | Precio e indicadores coinciden con un cálculo aparte; dibujó y borró una línea. Llamó "mínimo del día" a uno de tres días antes. Los otros dibujos, sin probar en vivo |
 | MT5: abrir orden | Sin probar en vivo | La prueba la hace Sergio: la cuenta es de FTMO |
 | MT5: cerrar, mover SL/TP | Falta la herramienta | El puente ya tiene `/close` y `/modify` |
 | MT5: crear EAs, backtesting | No existe | El MCP lo bloquea a propósito (`mt5-mcp.ts`) |
 | Psicotrading | Casi no existe | Sólo un campo de emoción en texto libre |
 
-**TradingView no conecta en esta PC.** La versión 3.5.1 aborta al arrancar desde
-la copia local: su Electron rechaza una carpeta con un permiso de AppContainer y
-sin el de `ALL APPLICATION PACKAGES`. Ese permiso se hereda de `AppData\Local`.
-El error propone un `icacls` de lectura sobre la copia; no se aplicó, porque
-cambiar permisos lo decide Sergio. Además, la app muestra "ya estaba abierto
-sin el canal local", que es falso: hay que mostrar el motivo real.
+**TradingView 3.5.1** abortaba al arrancar por los permisos de la carpeta copiada.
+Sergio aprobó dar lectura a las apps aisladas sobre esa copia y la app ya lo hace
+sola (trampa 2 de `CLAUDE.md`).
+
+**RAM:** con la app y TradingView abiertos la PC bajó a 275 MB libres y la ventana
+tardó más de un minuto en responder. Después se recuperó sola.
 
 ## Ramas
 
