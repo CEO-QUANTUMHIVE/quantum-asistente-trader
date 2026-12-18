@@ -135,10 +135,6 @@ class Config:
     # Memoria persistente en Postgres (Neon). Vacio = el agente arranca sin
     # memoria (cada sesion empieza limpia, como antes de este cambio).
     database_url: str
-    # Vision por herramienta (ver vision.py). Vacio = apagada: el agente
-    # sigue como antes. El modelo va siempre en el .env, nunca en el codigo.
-    vision_model: str = ""
-    vision_timeout_s: float = 20.0
 
 
 def cargar(entorno: dict[str, str] | None = None) -> Config:
@@ -243,8 +239,6 @@ def cargar(entorno: dict[str, str] | None = None) -> Config:
         azure_api_key=e.get("AZURE_OPENAI_API_KEY", ""),
         sin_voz=sin_voz,
         database_url=(e.get("DATABASE_URL") or "").strip(),
-        vision_model=(e.get("VISION_MODEL") or "").strip(),
-        vision_timeout_s=float(e.get("VISION_TIMEOUT_S") or "20"),
     )
 
 
