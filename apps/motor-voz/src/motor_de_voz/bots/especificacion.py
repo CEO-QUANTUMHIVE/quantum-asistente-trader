@@ -1,0 +1,158 @@
+"""La definicion de un bot: que mira, cuando entra y como sale.
+
+Se valida todo aca, antes de generar codigo o correr un backtest: un EA con
+un stop en cero o un periodo negativo no es un bot, es un accidente.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+TIPOS = ("cruce_medias", "rsi", "ruptura")
+LADOS = ("compra", "venta", "ambos")
+TIPOS_MEDIA = ("sma", "ema")
+
+# Temporalidad -> (constante de MQL5, resolucion de TradingView)
+TEMPORALIDADES: dict[str, tuple[str, str]] = {
+    "M1": ("PERIOD_M1", "1"),
+    "M5": ("PERIOD_M5", "5"),
+    "M15": ("PERIOD_M15", "15"),
+    "M30": ("PERIOD_M30", "30"),
+    "H1": ("PERIOD_H1", "60"),
+    "H4": ("PERIOD_H4", "240"),
+    "D1": ("PERIOD_D1", "1D"),
+}
+
+_NOMBRE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,39}$")
+_SIMBOLO = re.compile(r"^[A-Za-z0-9._#-]{1,30}$")
+
+
+class EspecificacionInvalida(ValueError):
+    """La estrategia no se puede convertir en bot. El mensaje dice por que."""
+
+
+@dataclass(frozen=True)
+class Especificacion:
+    nombre: str
+    simbolo: str
+    temporalidad: str
+    tipo: str
+    lado: str = "ambos"
+    lote: float = 0.01
+    stop_puntos: int = 300
+    tp_puntos: int = 600
+    # cruce_medias
+    media_rapida: int = 9
+    media_lenta: int = 21
+    tipo_media: str = "ema"
+    # rsi
+    rsi_periodo: int = 14
+    rsi_sobreventa: float = 30.0
+    rsi_sobrecompra: float = 70.0
+    # ruptura
+    ruptura_velas: int = 20
+    magic: int = 8142026
+    extras: dict[str, Any] = field(default_factory=dict, compare=False)
+
+    @property
+    def periodo_mql5(self) -> str:
+        return TEMPORALIDADES[self.temporalidad][0]
+
+    @property
+    def resolucion_tradingview(self) -> str:
+        return TEMPORALIDADES[self.temporalidad][1]
+
+    def describir(self) -> str:
+        lados = {"compra": "solo compras", "venta": "solo ventas", "ambos": "compras y ventas"}[self.lado]
+        if self.tipo == "cruce_medias":
+            regla = (
+                f"cruce de {self.tipo_media.upper()} {self.media_rapida} sobre "
+                f"{self.tipo_media.upper()} {self.media_lenta}"
+            )
+        elif self.tipo == "rsi":
+            regla = (
+                f"RSI {self.rsi_periodo} saliendo de sobreventa {self.rsi_sobreventa:g} "
+                f"(compra) o de sobrecompra {self.rsi_sobrecompra:g} (venta)"
+            )
+        else:
+            regla = f"cierre fuera del rango de las ultimas {self.ruptura_velas} velas"
+        return (
+            f"{self.nombre}: {self.simbolo} {self.temporalidad}, {regla}, {lados}, "
+            f"lote {self.lote:g}, SL {self.stop_puntos} pts, TP {self.tp_puntos} pts"
+        )
+
+
+def _entero(valor: Any, nombre: str, minimo: int, maximo: int) -> int:
+    try:
+        numero = int(valor)
+    except (TypeError, ValueError):
+        raise EspecificacionInvalida(f"{nombre} tiene que ser un numero entero.") from None
+    if float(valor) != numero:
+        raise EspecificacionInvalida(f"{nombre} tiene que ser un numero entero.")
+    if not minimo <= numero <= maximo:
+        raise EspecificacionInvalida(f"{nombre} tiene que estar entre {minimo} y {maximo}.")
+    return numero
+
+
+def _real(valor: Any, nombre: str, minimo: float, maximo: float) -> float:
+    try:
+        numero = float(valor)
+    except (TypeError, ValueError):
+        raise EspecificacionInvalida(f"{nombre} tiene que ser un numero.") from None
+    if not minimo <= numero <= maximo:
+        raise EspecificacionInvalida(f"{nombre} tiene que estar entre {minimo:g} y {maximo:g}.")
+    return numero
+
+
+def validar(datos: dict[str, Any]) -> Especificacion:
+    """Arma una Especificacion o tira EspecificacionInvalida con el motivo."""
+    nombre = str(datos.get("nombre") or "").strip()
+    if not _NOMBRE.match(nombre):
+        raise EspecificacionInvalida(
+            "nombre: letras, numeros y guion bajo, empezando con letra, hasta 40 (ej. CruceUS30_H1)."
+        )
+    simbolo = str(datos.get("simbolo") or "").strip()
+    if not _SIMBOLO.match(simbolo):
+        raise EspecificacionInvalida("simbolo invalido (ej. US30, EURUSD, US30.cash).")
+    temporalidad = str(datos.get("temporalidad") or "").strip().upper()
+    if temporalidad not in TEMPORALIDADES:
+        raise EspecificacionInvalida(f"temporalidad: una de {', '.join(TEMPORALIDADES)}.")
+    tipo = str(datos.get("tipo") or "").strip().lower()
+    if tipo not in TIPOS:
+        raise EspecificacionInvalida(f"tipo: uno de {', '.join(TIPOS)}.")
+    lado = str(datos.get("lado") or "ambos").strip().lower()
+    if lado not in LADOS:
+        raise EspecificacionInvalida(f"lado: uno de {', '.join(LADOS)}.")
+    tipo_media = str(datos.get("tipo_media") or "ema").strip().lower()
+    if tipo_media not in TIPOS_MEDIA:
+        raise EspecificacionInvalida("tipo_media: sma o ema.")
+
+    def valor(clave: str, defecto: Any) -> Any:
+        dato = datos.get(clave)
+        return defecto if dato is None else dato
+
+    especificacion = Especificacion(
+        nombre=nombre,
+        simbolo=simbolo,
+        temporalidad=temporalidad,
+        tipo=tipo,
+        lado=lado,
+        lote=_real(valor("lote", 0.01), "lote", 0.01, 100.0),
+        stop_puntos=_entero(valor("stop_puntos", 300), "stop_puntos", 1, 1_000_000),
+        tp_puntos=_entero(valor("tp_puntos", 600), "tp_puntos", 1, 1_000_000),
+        media_rapida=_entero(valor("media_rapida", 9), "media_rapida", 1, 1000),
+        media_lenta=_entero(valor("media_lenta", 21), "media_lenta", 2, 1000),
+        tipo_media=tipo_media,
+        rsi_periodo=_entero(valor("rsi_periodo", 14), "rsi_periodo", 2, 500),
+        rsi_sobreventa=_real(valor("rsi_sobreventa", 30), "rsi_sobreventa", 1, 99),
+        rsi_sobrecompra=_real(valor("rsi_sobrecompra", 70), "rsi_sobrecompra", 1, 99),
+        ruptura_velas=_entero(valor("ruptura_velas", 20), "ruptura_velas", 2, 1000),
+        magic=_entero(valor("magic", 8142026), "magic", 1, 2_147_483_647),
+    )
+    if tipo == "cruce_medias" and especificacion.media_rapida >= especificacion.media_lenta:
+        raise EspecificacionInvalida("media_rapida tiene que ser menor que media_lenta.")
+    if tipo == "rsi" and especificacion.rsi_sobreventa >= especificacion.rsi_sobrecompra:
+        raise EspecificacionInvalida("rsi_sobreventa tiene que ser menor que rsi_sobrecompra.")
+    return especificacion
