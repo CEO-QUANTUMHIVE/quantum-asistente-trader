@@ -1,6 +1,7 @@
 import { execFile, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { basename } from 'node:path';
 import { promisify } from 'node:util';
 
 const ejecutarArchivo = promisify(execFile);
@@ -150,11 +151,16 @@ export class Mt5Local {
     this.proceso = null;
     if (!proceso || proceso.exitCode !== null) return;
     if (process.platform === 'win32' && proceso.pid) {
-      // /T: el .exe de PyInstaller es un lanzador con el puente de verdad como
-      // hijo. kill() mata sólo al lanzador y deja el puente vivo, con el puerto
-      // tomado y su .exe trabado para el próximo instalador.
-      const { status } = spawnSync('taskkill', ['/PID', String(proceso.pid), '/T', '/F'], { windowsHide: true });
-      if (status === 0) return;
+      // El .exe de PyInstaller es un lanzador con el puente de verdad como hijo:
+      // kill() mata sólo al lanzador y deja el puente vivo, con el puerto tomado
+      // y su .exe trabado para el próximo instalador. Se busca al hijo por
+      // nombre y NO con `taskkill /T`: el terminal MT5 que levanta el puente
+      // también cuelga de ese árbol, y cerrar la app no puede cerrarlo.
+      spawnSync('powershell.exe', [
+        '-NoProfile', '-NonInteractive', '-Command',
+        `Get-CimInstance Win32_Process -Filter "ParentProcessId=${proceso.pid} AND Name='${basename(this.deps.ejecutable)}'"`
+          + ' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }',
+      ], { windowsHide: true, timeout: 8_000 });
     }
     proceso.kill();
   }

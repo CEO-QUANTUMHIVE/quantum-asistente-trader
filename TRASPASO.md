@@ -18,7 +18,40 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 - **Instalador** 0.6.2 armado en `apps/desktop/release/`, sin publicar. Se probó
   `win-unpacked`, no la instalación con el `.exe`.
 
-Falta: llevar a `main` (con el OK de Sergio) y las fallas abiertas de abajo.
+- **Puente MT5**: ya no queda vivo al cerrar la app, y MT5 sigue abierto
+  (comprobado en la PC). No usar `taskkill /T` ahí: el terminal es hijo del
+  puente y se cierra con él. Eso pasa en el commit `ca8142e`.
+
+El instalador 0.6.2 es anterior al arreglo del puente: se rearma después de la
+prueba de Sergio.
+
+## Inventario de funciones, 18/12/2026
+
+Pedido de Sergio: todo probado antes de que lo pruebe él. "PC" es la app
+empaquetada, hablándole por su ventana. El detalle de código está en
+`REVISION_NUBE.md`, en la rama `quantumcore/revision-nube`.
+
+| Función | Estado | Qué se probó |
+|---|---|---|
+| Memoria vectorial | Anda (PC) | Guardó un hábito y lo usó en otra sesión, con otras palabras |
+| Botón Aprender (sin botón no guarda) | Hecho en `revision-nube`, sin probar en PC | En esta rama todavía guarda sin el botón |
+| Conectar MT5 y leer la cuenta | Anda (PC) | El saldo coincide con MT5 directo |
+| Visión con Qwen | **Falla con los números** (PC) | Acertó símbolo y temporalidad, pero dio precios que no están en las últimas 200 velas H1 del símbolo, y llamó TradingView a MT5 |
+| Bitácora, leer cierres | Anda (PC), con un error | Misma cantidad de operaciones que MT5; el total es bruto, no descuenta comisiones ni swap |
+| Bitácora, aviso al cerrar | Sin probar en vivo | Hace falta cerrar una operación |
+| Bitácora, al abrir | Falta | Sólo registra las que abre el asistente |
+| TradingView: analizar y dibujar | **Falla la conexión** (PC) | Ver abajo |
+| MT5: abrir orden | Sin probar en vivo | La prueba la hace Sergio: la cuenta es de FTMO |
+| MT5: cerrar, mover SL/TP | Falta la herramienta | El puente ya tiene `/close` y `/modify` |
+| MT5: crear EAs, backtesting | No existe | El MCP lo bloquea a propósito (`mt5-mcp.ts`) |
+| Psicotrading | Casi no existe | Sólo un campo de emoción en texto libre |
+
+**TradingView no conecta en esta PC.** La versión 3.5.1 aborta al arrancar desde
+la copia local: su Electron rechaza una carpeta con un permiso de AppContainer y
+sin el de `ALL APPLICATION PACKAGES`. Ese permiso se hereda de `AppData\Local`.
+El error propone un `icacls` de lectura sobre la copia; no se aplicó, porque
+cambiar permisos lo decide Sergio. Además, la app muestra "ya estaba abierto
+sin el canal local", que es falso: hay que mostrar el motivo real.
 
 ## Ramas
 
@@ -91,10 +124,7 @@ de afuera usa sólo fastembed y pgvector. No se pudo confirmar a cuál se refier
 3. **Poca RAM:** 60 `MemoryError` el 18/12 a las 11:51 UTC, con 1,3 GB libres de
    7,9. Más tarde, con la app cerrada, seguía en 1,2 GB libres.
 
-4. **El puente MT5 queda vivo al cerrar la app:** `Mt5Local.cerrar()` mata el
-   lanzador de PyInstaller y no a su hijo. Se limpia recién en la próxima
-   conexión. `motor-local.ts` ya lo resuelve con `taskkill /T`.
-5. **Dice que guarda un recuerdo "sólo si lo confirmás"** cuando el filtro ya lo
+4. **Dice que guarda un recuerdo "sólo si lo confirmás"** cuando el filtro ya lo
    guardó solo.
 
 Se vieron y no se arreglaron. El saludo tardó 14,4, 7,3 y 8,0 s.
