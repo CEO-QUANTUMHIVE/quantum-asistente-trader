@@ -30,13 +30,12 @@ MEMORIA_APAGADA = (
 def que_guardar(rol: str, aprendiendo: bool) -> tuple[bool, bool]:
     """(aprender recuerdo, registrar el mensaje en Neon) para un mensaje.
 
-    Sin el boton Aprender no se guarda nada. Con el boton se registra la
-    charla y se aprende solo de lo que dice el usuario: lo que dijo el
-    agente no es fuente (ver recuerdos.py).
+    La charla (usuario y agente) se registra siempre en Neon, con o sin el
+    boton: lo pidio Sergio el 18/12/2026. Lo que depende del boton es
+    aprender: sin el, ningun recuerdo nuevo. Con el, se aprende solo de lo
+    que dice el usuario: lo que dijo el agente no es fuente (ver recuerdos.py).
     """
-    if not aprendiendo:
-        return (False, False)
-    return (rol == "user", rol in {"user", "assistant"})
+    return (aprendiendo and rol == "user", rol in {"user", "assistant"})
 
 
 class ModoAprendizaje:

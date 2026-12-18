@@ -182,7 +182,7 @@ hasta `908309e`.
 
 | Pieza | Commit | Tests |
 | --- | --- | --- |
-| Botón Aprender: memoria **sólo** con el botón prendido | `f224530` | 3 Python + 5 desktop |
+| Botón Aprender: memoria **sólo** con el botón prendido; la charla se registra siempre en Neon | `f224530` y el commit siguiente | 3 Python + 5 desktop |
 | EAs y backtesting: lógica | `02582cf` | 33 (`test_bots.py`) |
 | EAs y backtesting: herramientas del modelo | `2a9baf9` | 9 (`test_bots_herramientas.py`) |
 | Psicotrading | `f2ca713` | 23 (`psicotrading.test.ts`) |

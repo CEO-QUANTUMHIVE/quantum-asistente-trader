@@ -558,9 +558,9 @@ async def entrypoint(ctx: JobContext) -> None:
             if not (rol and contenido.strip()):
                 return
 
-            # Solo se guarda con el boton Aprender prendido (ver
-            # `aprendizaje.que_guardar`): sin el boton, ni recuerdos ni
-            # registro de la charla. Se aprende solo de lo que dice el usuario.
+            # La charla se registra siempre; aprender (recuerdos nuevos) solo
+            # con el boton Aprender prendido, y solo de lo que dice el usuario.
+            # Ver `aprendizaje.que_guardar`.
             aprender, registrar = aprendizaje.que_guardar(str(rol), modo_aprendizaje.activo)
             if rol == "assistant":
                 ultima_respuesta = contenido

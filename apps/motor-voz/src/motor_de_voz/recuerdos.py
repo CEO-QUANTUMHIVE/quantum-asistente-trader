@@ -14,8 +14,9 @@ su categoria y cuantas veces se confirmo. Las reglas que la hacen "racional":
   se consulta a MT5 cada vez. `interpretar` lo rechaza aunque el modelo lo
   proponga.
 - Las estrategias no entran aca: van por su tabla (trader_guardar_estrategia).
-- Solo se aprende con el boton Aprender prendido; sin el boton no se guarda
-  nada (ver `aprendizaje.que_guardar`).
+- Solo se aprende con el boton Aprender prendido; sin el boton no entra
+  ningun recuerdo nuevo, aunque la charla se siga registrando (ver
+  `aprendizaje.que_guardar`).
 - Lo nuevo que contradice algo viejo lo reemplaza, y lo viejo queda vencido
   (no se borra). Lo que repite algo ya sabido lo confirma, no lo duplica.
 
