@@ -51,6 +51,7 @@ from motor_de_voz import (
     recuerdos,
     superherramientas,
     vectores,
+    vision,
 )
 from motor_de_voz.config import cargar
 from motor_de_voz.transformaciones import normalizar_para_voz
@@ -477,6 +478,20 @@ async def entrypoint(ctx: JobContext) -> None:
                 )
             )
 
+    # Vision por herramienta (vision.py): el LLM de voz no ve, asi que en vez
+    # de pegarle la foto a cada mensaje se le da mirar_grafico.
+    ve_por_herramienta = bool(config.vision_model) and config.herramientas_trader
+    if ve_por_herramienta:
+        prompt = f"{prompt}\n\n{vision.INSTRUCCIONES}"
+        tools.append(
+            vision.herramienta(
+                vision.ConfigVision(
+                    config.vision_model, config.groq_api_key, config.vision_timeout_s
+                ),
+                obtener_cuadro,
+            )
+        )
+
     modo_aprendizaje = aprendizaje.ModoAprendizaje()
 
     @ctx.room.local_participant.register_rpc_method("quantum.agente.modo")
@@ -519,7 +534,9 @@ async def entrypoint(ctx: JobContext) -> None:
         prompt,
         config.saludo,
         tools,
-        imagen_actual=obtener_cuadro if config.herramientas_trader else None,
+        imagen_actual=(
+            obtener_cuadro if config.herramientas_trader and not ve_por_herramienta else None
+        ),
         modo_aprendizaje=modo_aprendizaje,
     )
     if banco is not None:
