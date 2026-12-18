@@ -18,6 +18,7 @@ import asyncio
 import json
 import logging
 import os
+import pathlib
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -52,6 +53,7 @@ from motor_de_voz import (
     superherramientas,
     vectores,
 )
+from motor_de_voz.bots import herramientas as bots_herramientas
 from motor_de_voz.config import cargar
 from motor_de_voz.transformaciones import normalizar_para_voz
 
@@ -474,6 +476,13 @@ async def entrypoint(ctx: JobContext) -> None:
                 superherramientas.registrar(
                     ctx.room.local_participant,
                     participante.identity,
+                )
+            )
+            tools.extend(
+                bots_herramientas.registrar(
+                    ctx.room.local_participant,
+                    participante.identity,
+                    config.carpeta_eas or str(pathlib.Path.home() / "QuantumTrader" / "EAs"),
                 )
             )
 
