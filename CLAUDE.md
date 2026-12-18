@@ -42,6 +42,18 @@ Objetivo del producto: **el usuario final no configura nada**. Instala, aprieta
 Conectar y funciona. Cualquier cambio que agregue un paso manual para el usuario
 va en contra del producto.
 
+## Sincronización entre sesiones (PC y nube)
+
+Varias sesiones trabajan sobre este repo a la vez. Regla de Sergio: local y
+GitHub nunca quedan desfasados, y nadie pisa el trabajo de otro.
+
+- Al empezar: `git fetch` y traer lo último de la rama de trabajo antes de tocar
+  nada.
+- Después de cada cambio que funcione: commit y push enseguida, sin force-push.
+- Si al traer hay choques, frenar y avisar; no resolver a ciegas.
+- Al terminar: actualizar `TRASPASO.md` con lo que cambió.
+- `main` no se toca sin OK de Sergio.
+
 ## Trampas ya resueltas — no volver a pisarlas
 
 ### 1. El puente MT5 se compila aparte y puede quedar viejo
@@ -224,6 +236,18 @@ Automation (`System.Windows.Automation`).
 - Si la app parece viva pero el proceso principal no hace nada (un `exit` que
   no llega, IPC que no contesta), mirá primero el título de su ventana.
 
+### 8. `cmd /c` con comillas, lanzado desde Node, falla siempre
+
+`execFile('cmd.exe', ['/c', 'dir /s /b "C:\\Program Files\\..."'])` escapa las
+comillas internas como `\"` y `cmd` no las entiende. Así buscaba la app los MT5
+instalados: con un `2>nul` y un `catch {}` encima, decía "No encontré MetaTrader
+5 instalado" con cuatro instalados, y sólo conectaba si MT5 ya estaba abierto.
+Los tests no lo veían porque todos inyectaban el buscador.
+
+- `trader/buscar-terminales-mt5.ts` lee las carpetas con Node y elige primero el
+  terminal usado último. Su test usa archivos de verdad, no lo inyectes.
+- Para listar archivos, `fs`; no una shell.
+
 ## MetaTrader 5: permisos
 
 `operacionPermitida` combina dos banderas distintas. Cuando da `false`, medí cuál
@@ -251,8 +275,8 @@ que no le exijas al usuario tenerlo abierto. Alcanza con que esté instalado.
 - Para bucles con `setTimeout`, usá `vi.useFakeTimers()` +
   `advanceTimersByTimeAsync`, si no el test tarda lo que tarda el bucle.
 
-Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-16): **283 pasan,
-11 se saltean, 0 fallan**. Motor (`pytest` en `apps/motor-voz`): **117 pasan**.
+Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-18): **291 pasan,
+11 se saltean, 0 fallan**. Motor (`pytest` en `apps/motor-voz`): **118 pasan**.
 El fallo que hubo antes en `electron/main/live/sesion-motor-voz.test.ts`
 (`FakeRoom is not a constructor`) ya no reproduce -- verificado el 2026-08-17
 corriendo la suite completa. Si vuelve a aparecer, no asumas que es el mismo

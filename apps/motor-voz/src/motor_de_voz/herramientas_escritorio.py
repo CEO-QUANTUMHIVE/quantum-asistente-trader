@@ -486,12 +486,24 @@ async def _ejecutar(
         return respuesta
     except RpcError as error:
         tipo = "RPC_TIMEOUT" if error.code in _TIMEOUTS_RPC else "RPC_ERROR"
+        mensaje = error.message
+        if error.code == RpcError.ErrorCode.UNSUPPORTED_METHOD:
+            # Ya paso con trader_estado_mt5: "Method not supported at
+            # destination" no dice QUIEN es el destino. Es el primer
+            # participante de la sala, y si no registro METODO_RPC no es la
+            # app de escritorio (un script de prueba, otro cliente) o es una
+            # version vieja de la app. Con la identidad en el mensaje se ve.
+            mensaje = (
+                f"{error.message} -- el participante '{destino}' no registro "
+                f"{METODO_RPC}: no es la app de escritorio o es una version vieja."
+            )
         logger.warning(
-            "rpc fallo | trace_id=%s tool=%s tipo=%s motivo=%s",
+            "rpc fallo | trace_id=%s tool=%s tipo=%s destino=%s motivo=%s",
             trace_id,
             nombre,
             tipo,
-            error.message,
+            destino,
+            mensaje,
         )
         return json.dumps(
             {
@@ -499,7 +511,7 @@ async def _ejecutar(
                 "tipo": tipo,
                 "tool": nombre,
                 "trace_id": trace_id,
-                "mensaje": error.message,
+                "mensaje": mensaje,
             },
             ensure_ascii=False,
         )

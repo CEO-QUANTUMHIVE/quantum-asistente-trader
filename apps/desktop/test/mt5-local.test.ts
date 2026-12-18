@@ -1,3 +1,4 @@
+import { spawn, type ChildProcess } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Mt5Local } from '../electron/main/trader/mt5-local.js';
 
@@ -137,4 +138,34 @@ describe('Mt5Local', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     await asercion;
   });
+
+  // Con procesos de verdad: el puente empaquetado es un lanzador con un hijo, y
+  // matar sólo al lanzador dejaba al hijo vivo después de cerrar la app.
+  it.runIf(process.platform === 'win32')('al cerrar mata también al hijo del lanzador', async () => {
+    let hijo = 0;
+    const mt5 = new Mt5Local({
+      ejecutable: process.execPath,
+      // El lanzador es cmd y no node: node se lleva a sus hijos al morir, y el
+      // test pasaba igual sin el arreglo.
+      iniciarProceso: () => {
+        const lanzador: ChildProcess = spawn(
+          'cmd.exe',
+          ['/c', 'node', '-e', 'console.log(process.pid),setInterval(Date,1e3)'],
+          { stdio: 'pipe', windowsHide: true },
+        );
+        lanzador.stdout?.on('data', (d: Buffer) => { hijo = Number(d.toString()); });
+        return lanzador;
+      },
+      liberarPuerto: async () => {},
+      fetchImpl: vi.fn(async () => {
+        if (!hijo) throw new TypeError('fetch failed');
+        return Response.json({ cuentas: ['1'] });
+      }) as never,
+    });
+    await mt5.iniciar();
+    expect(() => process.kill(hijo, 0)).not.toThrow();
+
+    mt5.cerrar();
+    await vi.waitFor(() => expect(() => process.kill(hijo, 0)).toThrow(), { timeout: 3_000 });
+  }, 15_000);
 });

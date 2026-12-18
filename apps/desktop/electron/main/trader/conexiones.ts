@@ -9,6 +9,7 @@ import type { NavegadorQuantum } from '../navegador.js';
 import type { Mt5Local } from './mt5-local.js';
 import type { Mt5Mcp } from './mt5-mcp.js';
 import type { PareoMcp } from '../../canales.js';
+import { buscarTerminalesMt5, esRutaDeActualizacion } from './buscar-terminales-mt5.js';
 import { ARGUMENTOS_CDP, asegurarCopiaLocal, ubicacionPaqueteTradingView } from './tradingview-copia-local.js';
 
 const ejecutarArchivo = promisify(execFile);
@@ -151,35 +152,11 @@ function esperar(ms: number): Promise<void> {
   return new Promise((resolver) => setTimeout(resolver, ms));
 }
 
-/**
- * La copia ...liveupdate\terminal64.exe es transitoria: la crea la
- * auto-actualización de MT5 y la borra apenas termina. wmic puede devolver
- * esa ruta primero y, si se la pasamos a --path, el puente no logra enlazar.
- * Nunca es la ruta que queremos.
- */
-function esRutaDeActualizacion(ruta: string): boolean {
-  return /\\liveupdate\\/i.test(ruta);
-}
-
-async function buscarTerminalesMt5Instalados(): Promise<string[]> {
-  const terminales: string[] = [];
-  const programas = process.env['ProgramFiles'] ?? '';
-  const programasX86 = process.env['ProgramFiles(x86)'] ?? '';
-  const carpetas = [programas, programasX86].filter(Boolean);
-
-  for (const carpeta of carpetas) {
-    try {
-      const { stdout } = await ejecutarArchivo('cmd.exe', [
-        '/c', `dir /s /b "${carpeta}\\terminal64.exe" 2>nul`,
-      ]);
-      const rutas = stdout
-        .split(/\r?\n/)
-        .map((r) => r.trim())
-        .filter((r) => r && !esRutaDeActualizacion(r) && existsSync(r));
-      terminales.push(...rutas);
-    } catch {}
-  }
-  return [...new Set(terminales)];
+function buscarTerminalesMt5Instalados(): Promise<string[]> {
+  return buscarTerminalesMt5(
+    [process.env['ProgramFiles'], process.env['ProgramFiles(x86)']].filter((c): c is string => Boolean(c)),
+    join(process.env['APPDATA'] ?? '', 'MetaQuotes', 'Terminal'),
+  );
 }
 
 async function detectarTerminalMt5Corriendo(): Promise<string | null> {

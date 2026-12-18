@@ -318,7 +318,7 @@ async function conectar(): Promise<void> {
 
   if (sesion !== null) await sesion.desconectar();
 
-  sesion = new SesionLive(configuracion());
+  sesion = new SesionLive({ ...configuracion(), ejecutarHerramienta: ejecutarHerramientaPedida });
 
   sesion.on('estado', (s) => {
     process.stdout.write(`[voz:estado] ${s}\n`);
@@ -407,6 +407,36 @@ function soltarFreno(): void {
 // ---------------------------------------------------------------------------
 // IPC
 // ---------------------------------------------------------------------------
+
+/**
+ * Ejecuta una herramienta pedida por el agente de voz, venga del orbe (IPC)
+ * o de la sesion del proceso main (`SesionLive`, por RPC de LiveKit). Un solo
+ * camino para los dos, asi el freno y los errores tipados valen igual.
+ */
+async function ejecutarHerramientaPedida(nombre: unknown, args: unknown): Promise<string> {
+  const argumentos =
+    args !== null && typeof args === 'object' && !Array.isArray(args)
+      ? (args as Record<string, unknown>)
+      : {};
+  const traceId = typeof argumentos['_trace_id'] === 'string' ? argumentos['_trace_id'] : '';
+  const nombreTexto = typeof nombre === 'string' ? nombre : '';
+  const errorTipado = (tipo: 'ELECTRON_ERROR' | 'VALIDATION_ERROR', mensaje: string) =>
+    JSON.stringify({ ok: false, tipo, tool: nombreTexto, trace_id: traceId, mensaje });
+
+  if (estado.frenado) return errorTipado('ELECTRON_ERROR', 'El asistente esta frenado.');
+  if (typeof nombre !== 'string' || !nombre.trim()) {
+    return errorTipado('VALIDATION_ERROR', 'Falta el nombre de la herramienta.');
+  }
+  const [respuesta] = await ejecutarHerramientas(
+    [{ id: randomUUID(), name: nombre, args: argumentos }],
+    navegador,
+    serviciosHerramientas(),
+  );
+  if (!respuesta) return errorTipado('ELECTRON_ERROR', 'La herramienta no produjo respuesta.');
+  return 'output' in respuesta.response
+    ? respuesta.response.output
+    : JSON.stringify(respuesta.response.error);
+}
 
 function registrarIpc(): void {
   ipcMain.handle(CANALES.salir, () => {
@@ -566,30 +596,9 @@ function registrarIpc(): void {
     return { token: datos.token, url: datos.url };
   });
 
-  ipcMain.handle(CANALES.herramienta, async (_evento, nombre: unknown, args: unknown) => {
-    const argumentos =
-      args !== null && typeof args === 'object' && !Array.isArray(args)
-        ? (args as Record<string, unknown>)
-        : {};
-    const traceId = typeof argumentos['_trace_id'] === 'string' ? argumentos['_trace_id'] : '';
-    const nombreTexto = typeof nombre === 'string' ? nombre : '';
-    const errorTipado = (tipo: 'ELECTRON_ERROR' | 'VALIDATION_ERROR', mensaje: string) =>
-      JSON.stringify({ ok: false, tipo, tool: nombreTexto, trace_id: traceId, mensaje });
-
-    if (estado.frenado) return errorTipado('ELECTRON_ERROR', 'El asistente esta frenado.');
-    if (typeof nombre !== 'string' || !nombre.trim()) {
-      return errorTipado('VALIDATION_ERROR', 'Falta el nombre de la herramienta.');
-    }
-    const [respuesta] = await ejecutarHerramientas(
-      [{ id: randomUUID(), name: nombre, args: argumentos }],
-      navegador,
-      serviciosHerramientas(),
-    );
-    if (!respuesta) return errorTipado('ELECTRON_ERROR', 'La herramienta no produjo respuesta.');
-    return 'output' in respuesta.response
-      ? respuesta.response.output
-      : JSON.stringify(respuesta.response.error);
-  });
+  ipcMain.handle(CANALES.herramienta, (_evento, nombre: unknown, args: unknown) =>
+    ejecutarHerramientaPedida(nombre, args),
+  );
 
   // Este canal sólo lo pide el orbe al prender el micrófono: conecta (o
   // reusa) la sesión de voz y siempre saluda, haya hecho falta reconectar o
