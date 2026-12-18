@@ -171,3 +171,103 @@ Ordenado por lo que más bloquea que Sergio pueda probar:
 4. **Vigía de aperturas** y que la bitácora registre la apertura (sección 4).
 5. **Psicotrading** (sección 7): diseño primero. Es el bloque más grande.
 6. **EAs y backtesting en MT5** (sección 6): requiere abrir permisos de archivos que hoy están cerrados a propósito. Es una decisión de seguridad antes que de código.
+
+---
+
+## Hecho en la nube después de la revisión (18/12/2026)
+
+Todo con tests en Linux. **Nada probado en la PC ni por voz.** Commits en
+`quantumcore/revision-nube`, mergeada con `quantumcore/ajustes-mt5-orbe-voz`
+hasta `908309e`.
+
+| Pieza | Commit | Tests |
+| --- | --- | --- |
+| Botón Aprender: memoria **sólo** con el botón prendido | `f224530` | 3 Python + 5 desktop |
+| EAs y backtesting: lógica | `02582cf` | 33 (`test_bots.py`) |
+| EAs y backtesting: herramientas del modelo | `2a9baf9` | 9 (`test_bots_herramientas.py`) |
+| Psicotrading | `f2ca713` | 23 (`psicotrading.test.ts`) |
+
+Estado de las suites tras el último merge (`59d146d`):
+
+| Suite | Resultado |
+| --- | --- |
+| desktop | 301 pasan, 12 omitidos, 2 fallan por el entorno |
+| motor-voz | 163 pasan |
+| typecheck | limpio |
+| chequeo de sincronía de herramientas | limpio |
+
+Las 2 fallas del desktop son del entorno, no del código:
+
+- `analisis-previo` necesita el binario de Electron, que acá no se instala.
+- `buscar-terminales-mt5` (commit de la PC): la regex busca `\liveupdate\` con
+  barra invertida y en Linux la ruta va con `/`. En Windows pasa.
+
+### EAs y backtesting (`apps/motor-voz/src/motor_de_voz/bots/`)
+
+- **Qué es:** tres estrategias simples (cruce de medias, RSI, ruptura de rango)
+  descritas por una especificación validada. La misma regla de señal la usan el
+  backtest y el EA generado.
+- **`trader_generar_ea`** escribe el `.mq5` en `EAS_DIR` (vacío =
+  `~/QuantumTrader/EAs`). **No usa el MCP de MT5**, así que la traba de archivos de
+  `mt5-mcp.ts` sigue cerrada. Lo escribe el motor de voz, que en esta rama corre
+  en la PC. Si el motor corriera en el servidor, el archivo quedaría allá.
+- **Qué falta para usarlo** (lo hace la persona): copiar el `.mq5` a
+  `MQL5/Experts`, compilar en MetaEditor y probarlo en el probador de MT5.
+- **Seguro del EA:** sólo arranca en cuentas demo (`InpSoloDemo`), salvo dentro
+  del probador.
+- **`trader_backtest`** corre sobre las velas del gráfico **activo** de
+  TradingView (`trader_obtener_ohlcv`, máximo 500):
+  - Avisa si el símbolo o la temporalidad del gráfico no coinciden con la
+    estrategia.
+  - Es una aproximación: sin ticks, sin comisiones, entra en la apertura de la
+    vela siguiente. Si una vela toca el SL y el TP, cuenta el SL.
+  - Lo que manda es el probador de MT5.
+- **Para la PC:**
+  1. Compilar en MetaEditor un `.mq5` generado: **nunca se compiló**, acá no hay
+     MetaEditor.
+  2. Correrlo en el probador de estrategias.
+  3. Comparar contra `trader_backtest` sobre el mismo símbolo y la misma
+     temporalidad.
+
+### Psicotrading (`apps/desktop/electron/main/trader/psicotrading.ts`)
+
+- **Emociones con forma:**
+  - Lista cerrada: calma, confianza, euforia, miedo, ansiedad, frustracion,
+    impaciencia, venganza, aburrimiento, duda.
+  - Intensidad de 1 a 5 y momento (antes, durante, después).
+  - Entra por `trader_bitacora_anotar` (parámetros nuevos `intensidad` y
+    `momento`). El texto libre de `emocion` se sigue guardando, y si coincide
+    con un sinónimo conocido cuenta igual.
+- **Check-in de sesión:** `trader_checkin_emocional`, con momento inicio o
+  cierre, emoción, intensidad, energía y nota. Se guarda con el día y no lo
+  borra una anotación posterior del día.
+- **`trader_psicotrading`** devuelve:
+  - Los patrones del historial de MT5: lote mayor tras una pérdida, revancha
+    (entrar dentro de 15 minutos de una pérdida), cambio de símbolo dentro de la
+    hora de una pérdida, rachas de 3 o más pérdidas, ganadoras cerradas antes de
+    su TP y, si se pasa el horario del plan, operar fuera de horario.
+  - Los resultados por emoción y los check-ins.
+  - Advertencias, por ejemplo con menos de 20 operaciones.
+  - Límites.
+- **Lo que no detecta:** mover el stop. El historial de MT5 sólo trae el stop
+  final, y la respuesta lo dice. Para detectarlo hay que registrar el stop al
+  abrir: es la bitácora automática al abrir, que es de la PC.
+- **Fuera de alcance acá:** el panel no muestra nada de esto todavía. Sólo lo ve
+  el asistente.
+- **Para la PC:**
+  1. Correr `trader_psicotrading` contra la cuenta real.
+  2. Mirar si los patrones marcados son ciertos, mirando las operaciones que
+     lista.
+
+### Pendiente que vi y dejé para la PC
+
+- **Bitácora bruta** (lo marcó el inventario de `TRASPASO.md`). Para descontar
+  comisiones y swap hace falta saber qué campos manda
+  `get_trading_history_positions`, y el MCP es el de MetaTrader. No hay ninguna
+  fila real en el repo.
+  - Antes de tocar `normalizarHistorial`, volcar una fila real (por ejemplo,
+    con `bitacora-en-vivo.test.ts`).
+  - Si no los manda, decirlo en el panel en vez de mostrar el bruto como neto.
+- **"Ya estaba abierto sin el canal local"** cuando TradingView no conecta: el
+  inventario dice que el mensaje es falso. Es la regla 4 de `CLAUDE.md`: hay que
+  propagar el motivo real. Es código de conexión, por eso no lo toqué.
