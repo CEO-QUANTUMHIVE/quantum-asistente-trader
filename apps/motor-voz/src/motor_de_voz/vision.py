@@ -13,8 +13,9 @@ que ya recibe el agente (`obtener_cuadro` en `agente.py`). No hace falta nada
 nuevo en la app de escritorio.
 
 Regla de negocio: la vision describe CONTEXTO (tendencia, estructura, zonas).
-Los precios exactos salen de MT5 (`trader_estado_mt5`). Si no coinciden,
-manda MT5. Eso se le dice a los dos modelos: a Qwen para que no lea precios,
+Los precios exactos salen de MT5. OJO: hoy `trader_estado_mt5` NO trae
+precios (solo cuenta y conexion); por eso la instruccion dice "si ninguna
+herramienta de MT5 te devolvio el precio, deci que no lo tenes". Eso se le dice a los dos modelos: a Qwen para que no lea precios,
 y al de voz en `INSTRUCCIONES` y en cada respuesta de la herramienta.
 
 La parte que habla con Groq (`describir`) recibe el envio inyectado, asi el
@@ -55,10 +56,11 @@ configuracion NO te llegan imagenes adjuntas en los mensajes. Para mirar el
 grafico usa la herramienta mirar_grafico, pasandole lo que la persona quiere
 saber. Usala cada vez que te pidan mirar, analizar o describir el grafico o
 la pantalla, aunque lo hayas mirado antes: cada llamada es una foto nueva.
-Lo que devuelve es contexto (tendencia, estructura, zonas), NO precios. Para
-precios, posiciones y ordenes usa trader_estado_mt5; si la vision y MT5 no
-coinciden, manda MT5 y decilo. Si mirar_grafico devuelve ok=false, deci el
-motivo y no describas el grafico.
+Lo que devuelve es contexto (tendencia, estructura, zonas), NO precios. Los
+precios exactos salen solo de MT5: si en este turno ninguna herramienta de
+MT5 te devolvio el precio, deci que no tenes el precio exacto y no lo saques
+de la imagen. Si la vision y MT5 no coinciden, manda MT5 y decilo. Si
+mirar_grafico devuelve ok=false, deci el motivo y no describas el grafico.
 """.strip()
 
 _PENSAMIENTO = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
@@ -211,8 +213,9 @@ def herramienta(
                 "modelo": cfg.modelo,
                 "ms": ms,
                 "descripcion": texto,
-                "nota": "Contexto visual, no precios. Los precios salen de "
-                "trader_estado_mt5; si no coinciden, manda MT5.",
+                "nota": "Contexto visual, no precios. Los precios exactos salen "
+                "solo de MT5; si no tenes el precio de MT5, decilo. Si no "
+                "coinciden, manda MT5.",
             },
             ensure_ascii=False,
         )
