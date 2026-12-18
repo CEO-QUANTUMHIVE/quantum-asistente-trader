@@ -252,7 +252,7 @@ que no le exijas al usuario tenerlo abierto. Alcanza con que esté instalado.
   `advanceTimersByTimeAsync`, si no el test tarda lo que tarda el bucle.
 
 Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-16): **283 pasan,
-11 se saltean, 0 fallan**. Motor (`pytest` en `apps/motor-voz`): **115 pasan**.
+11 se saltean, 0 fallan**. Motor (`pytest` en `apps/motor-voz`): **117 pasan**.
 El fallo que hubo antes en `electron/main/live/sesion-motor-voz.test.ts`
 (`FakeRoom is not a constructor`) ya no reproduce -- verificado el 2026-08-17
 corriendo la suite completa. Si vuelve a aparecer, no asumas que es el mismo
@@ -467,6 +467,14 @@ de Neon (pgvector, 384 dimensiones), con estas reglas:
 - Lo repetido se confirma, lo que cambió reemplaza al viejo y lo deja vencido.
   No se borra nada.
 - En Modo Aprendizaje no aprende de la charla: las estrategias van por su tabla.
+- Los 40 más confirmados van siempre en el prompt; la búsqueda por turno sólo
+  corre si hay más. Medido el 2026-12-18 con 26 preguntas y 40 recuerdos
+  inventados: con todos delante el modelo usó el que iba en 20, con la búsqueda
+  en 17 y sin memoria en 6. No bajes ese número para ahorrar tokens.
+- La búsqueda (`Banco.relacionados`) suma parecido del vector y palabras en
+  común. El vector solo no alcanza: "mala racha" contra "pierde dos operaciones
+  seguidas" da 0,23. `Banco.parecidos` sigue siendo vector puro, porque decide
+  si dos recuerdos son el mismo.
 - Los vectores los calcula `vectores.py` en la PC (fastembed,
   `paraphrase-multilingual-MiniLM-L12-v2`, 235 MB que se bajan solos la
   primera vez a `%LOCALAPPDATA%\QuantumTrader\motor-voz\modelos`). Hasta que

@@ -29,6 +29,7 @@ import json
 import logging
 import math
 import re
+import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -42,8 +43,14 @@ CATEGORIAS = ("perfil", "preferencia", "habito", "error_reconocido")
 UMBRAL_MISMO = 0.90
 # Menos parecido que esto no tiene que ver con lo que se pregunta.
 UMBRAL_RELACIONADO = 0.45
-# Cuantos recuerdos van fijos en el prompt al arrancar.
-FIJOS_EN_PROMPT = 15
+# Lo que suma cada palabra compartida (hasta dos). El modelo de vectores es
+# chico y solo encontraba 11 de 26 preguntas reales; con esto, 14, y trae algun recuerdo de mas (13 contra 10).
+PUNTOS_POR_PALABRA = 0.12
+# Cuantos recuerdos van fijos en el prompt al arrancar. Con 40 delante, qwen3.6
+# uso el que correspondia en 20 de 26 preguntas; con la busqueda sola, en 17
+# (medido el 2026-12-18). Cuestan unos 400 tokens y no demoran la respuesta. La
+# busqueda por turno queda para quien junta mas de 40.
+FIJOS_EN_PROMPT = 40
 # Mensajes mas cortos que esto ("si", "dale", "ahora ves?") no dicen nada de
 # la persona: no se gasta un pedido al modelo en ellos.
 PALABRAS_MINIMAS = 4
@@ -82,6 +89,23 @@ def _coseno(a: list[float], b: list[float]) -> float:
     return num / den if den else 0.0
 
 
+_PALABRAS_VACIAS = frozenset(
+    "algo aunque cada como cuando cuanto cuanta cual desde despues donde ella ellos entonces entre esta este estan "
+    "estas estos estoy hace hacer hacia hasta hago igual luego mucho mucha muchos muchas nada para pero poco "
+    "porque pues quiero siempre sobre solo suele tambien tanto tanta tantos tengo tiene todo toda todos usuario "
+    "prefiere reconoce".split()
+)
+
+
+def _raices(texto: str) -> set[str]:
+    """Las palabras con contenido, sin acentos y cortadas a 5 letras.
+
+    El corte junta "operacion" con "operaciones" sin cargar un diccionario.
+    """
+    plano = unicodedata.normalize("NFKD", texto.lower()).encode("ascii", "ignore").decode("ascii")
+    return {p[:5] for p in re.findall(r"[a-z0-9]{4,}", plano) if p not in _PALABRAS_VACIAS}
+
+
 class Banco:
     """Los recuerdos vivos de un usuario, en memoria del proceso.
 
@@ -107,6 +131,22 @@ class Banco:
         puntajes = [(r, _coseno(vector, r.vector)) for r in self._vivos.values()]
         puntajes = [p for p in puntajes if p[1] >= minimo]
         return sorted(puntajes, key=lambda p: -p[1])[:k]
+
+    def relacionados(self, texto: str, vector: list[float], k: int = 5) -> list[tuple[Recuerdo, float]]:
+        """Los que tienen que ver con un mensaje: parecido del vector mas palabras en comun.
+
+        Solo para buscar en la charla. `parecidos` sigue siendo el vector puro,
+        que es lo que decide si dos recuerdos son el mismo.
+        """
+        raices = {r.id: _raices(r.texto) for r in self._vivos.values()}
+        # Una palabra que esta en muchos recuerdos ("opera") no distingue ninguno.
+        tope = max(2, len(raices) // 5)
+        del_mensaje = {p for p in _raices(texto) if sum(p in rs for rs in raices.values()) <= tope}
+        puntajes = [
+            (r, parecido + PUNTOS_POR_PALABRA * min(2, len(del_mensaje & raices[r.id])))
+            for r, parecido in self.parecidos(vector, k=len(raices), minimo=-1.0)
+        ]
+        return sorted((p for p in puntajes if p[1] >= UMBRAL_RELACIONADO), key=lambda p: -p[1])[:k]
 
     def agregar(self, recuerdo: Recuerdo) -> None:
         self._vivos[recuerdo.id] = recuerdo

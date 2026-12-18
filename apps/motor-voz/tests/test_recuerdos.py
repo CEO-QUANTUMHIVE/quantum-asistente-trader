@@ -190,3 +190,17 @@ def test_la_nota_del_turno_trae_los_recuerdos_relacionados():
     assert "Opera el Dow" in nota
     sin = notas_del_turno.armar(hablada=False, pantalla_posible=False, hay_imagen=False)
     assert "Recuerdos" not in sin
+
+
+def test_una_palabra_en_comun_rescata_lo_que_el_vector_no_alcanza():
+    banco = recuerdos.Banco(
+        [_r(1, "Sale a caminar después de perder", [1.0, 0.0]), _r(2, "Escucha música clásica", [0.0, 1.0])]
+    )
+    vector = [0.35, 0.94]  # parecido al 1: 0.35, debajo del umbral
+    assert [r.id for r, _ in banco.parecidos(vector)] == [2]
+    assert 1 in [r.id for r, _ in banco.relacionados("me voy a CAMINAR un rato, despues de perdér", vector)]
+
+
+def test_la_palabra_que_esta_en_todos_no_suma():
+    banco = recuerdos.Banco([_r(i, f"Opera cosa{i}", [0.4, 0.917]) for i in range(1, 7)])
+    assert banco.relacionados("que opera hoy", [1.0, 0.0]) == []
