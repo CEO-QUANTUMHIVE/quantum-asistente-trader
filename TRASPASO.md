@@ -6,18 +6,27 @@ escribas acá datos privados.
 
 ## Lo primero que hay que resolver
 
-1. La mejora de memoria quedó commiteada en la rama de trabajo. Falta
-   **probarla desde la ventana de la app** y **actualizar el instalador**.
-2. El bundle de la rama de la nube no está en la PC. Sin él no se puede seguir
-   hacia `main`.
+La rama de la nube ya está unida y probada desde la ventana de la app
+(18/12/2026, usuario `prueba-claude`):
+
+- **`trader_estado_mt5`**: contesta `rpc ok`; el saldo coincidió con el que da
+  MT5 directo. Los fallos viejos del log eran todos de la sonda.
+- **Conectar MT5** no encontraba los terminales instalados si MT5 estaba
+  cerrado. Arreglado (trampa 8 de `CLAUDE.md`).
+- **Memoria**: aprendió un hábito, y en una sesión nueva lo usó ante una pregunta
+  con otras palabras.
+- **Instalador** 0.6.2 armado en `apps/desktop/release/`, sin publicar. Se probó
+  `win-unpacked`, no la instalación con el `.exe`.
+
+Falta: llevar a `main` (con el OK de Sergio) y las fallas abiertas de abajo.
 
 ## Ramas
 
 | Rama | Estado |
 |---|---|
-| `quantumcore/ajustes-mt5-orbe-voz` | La de trabajo. `fa578e5` más este traspaso y la mejora de memoria, subida a origin. Incluye `ff18967` (memoria, pregunta al cerrar operaciones, saludo más rápido) y dos arreglos de build que ya estaban en origin. |
-| `feat/vision-qwen-mt5` | Hecha en una sesión de la nube. **No está en origin** (a esa sesión GitHub le dio 403) **ni en esta PC**. Son 3 commits sobre `1134ea8`, sin `ff18967`. Viaja en `entrega/feat-vision-qwen-mt5.bundle`, que se baja del chat de esa sesión. |
-| `main` | `1134ea8`, sin tocar. Está 55 commits detrás de `fa578e5` (más los de hoy) y no tiene nada propio: entra por fast-forward. |
+| `quantumcore/ajustes-mt5-orbe-voz` | La de trabajo. Incluye la rama de la nube y la memoria nueva. |
+| `feat/vision-qwen-mt5-sobre-ajustes` | La de la nube, en origin (`f2bd9a0`). Ya está entera en la de trabajo. El bundle no hace falta. |
+| `main` | `1134ea8`, sin tocar. Entra por fast-forward. |
 
 Hay un worktree más, `contexto-trader`, en la rama `quantumcore/contexto-federado-ceos`.
 
@@ -25,8 +34,7 @@ Hay un worktree más, `contexto-trader`, en la rama `quantumcore/contexto-federa
 
 40 recuerdos fijos en el prompt y búsqueda mixta (vector más palabras). Toca
 `agente.py`, `recuerdos.py` y `tests/test_recuerdos.py` (en `apps/motor-voz`);
-la explicación está en `CLAUDE.md`. Pasan los 117 tests del motor. La app
-instalada en esta PC ya tiene los dos archivos nuevos; el instalador no.
+la explicación está en `CLAUDE.md`. Pasan los 117 tests del motor.
 
 ### Sin commit en la carpeta de trabajo
 
@@ -83,7 +91,13 @@ de afuera usa sólo fastembed y pgvector. No se pudo confirmar a cuál se refier
 3. **Poca RAM:** 60 `MemoryError` el 18/12 a las 11:51 UTC, con 1,3 GB libres de
    7,9. Más tarde, con la app cerrada, seguía en 1,2 GB libres.
 
-Las tres se vieron y no se arreglaron. El saludo tardó 14,4, 7,3 y 8,0 s.
+4. **El puente MT5 queda vivo al cerrar la app:** `Mt5Local.cerrar()` mata el
+   lanzador de PyInstaller y no a su hijo. Se limpia recién en la próxima
+   conexión. `motor-local.ts` ya lo resuelve con `taskkill /T`.
+5. **Dice que guarda un recuerdo "sólo si lo confirmás"** cuando el filtro ya lo
+   guardó solo.
+
+Se vieron y no se arreglaron. El saludo tardó 14,4, 7,3 y 8,0 s.
 
 Ojo al leer logs: los `rpc fallo ... Method not supported at destination` de las
 salas de `prueba-claude` son de la sonda, que no registra las herramientas del
@@ -106,23 +120,8 @@ Para no repetirlo: en `quantumcore-limpio`, commits y checkouts con
 
 ## Pendiente para llevar el Trader a main
 
-1. Probar la mejora de memoria desde la ventana de la app. Toca `agente.py`,
-   igual que la rama de la nube.
-2. Conseguir el bundle y traer la rama:
-   `git fetch <bundle> feat/vision-qwen-mt5:feat/vision-qwen-mt5`
-3. Rebasarla sobre `quantumcore/ajustes-mt5-orbe-voz`. Se espera un choque en
-   `agente.py`.
-4. Probar: tests de escritorio y motor, la visión con una captura real
-   (`VISION_SMOKE_IMAGEN=<captura>` y `pytest -m smoke tests/test_vision.py -s`),
-   y la app con MT5 abierto (`trader_estado_mt5`).
-   - `VISION_MODEL=qwen/qwen3.8-27b` ya está en el `.env` local del motor; falta
-     en el de la app instalada. El modelo leyó bien un gráfico sintético en 3,1 s.
-5. Unir y recién ahí llevar a `main` y subir. Sergio lo autorizó **después** de
-   unir y probar la rama de la nube. También se le ofreció ir a `main` sin esa
-   rama y no contestó. Sin force-push.
-6. Actualizar los worktrees de la federación. Los que tienen conflictos o cambios
+1. OK de Sergio, y fast-forward de `main`. Sin force-push.
+2. Actualizar los worktrees de la federación. Los que tienen conflictos o cambios
    sin commit no se tocan; la tabla está en `CONTEXTO-FEDERADO.md`.
 
-Aparte, **falta actualizar el instalador**: los de `apps/desktop/release/` son
-anteriores a este código (el último es el 0.6.1, del 16/12). Llevan claves
-reales, así que no se publican.
+Los instaladores llevan claves reales: no se publican.
