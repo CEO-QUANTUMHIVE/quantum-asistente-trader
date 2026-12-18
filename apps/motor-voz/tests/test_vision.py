@@ -113,7 +113,7 @@ async def test_con_pantalla_manda_el_cuadro_achicado_y_avisa_que_manda_mt5() -> 
     assert resultado["descripcion"] == "Tendencia bajista en 15m."
     assert resultado["modelo"] == "qwen/qwen3.8-27b"
     assert isinstance(resultado["ms"], int)
-    assert "MT5" in resultado["nota"]
+    assert "trader_estado_mt5" in resultado["nota"]
     imagen = _imagen_del_pedido(envio.pedidos[0])
     assert imagen.format == "JPEG"
     assert imagen.size == (1280, 720)
