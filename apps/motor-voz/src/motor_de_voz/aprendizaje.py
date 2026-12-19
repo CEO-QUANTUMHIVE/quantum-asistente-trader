@@ -14,8 +14,23 @@ INSTRUCCION_MODO_APRENDIZAJE = (
     "MODO APRENDIZAJE ACTIVO. Cargá la habilidad modo_aprendizaje antes de "
     "responder y seguí ese procedimiento mientras la persona enseña su estrategia. "
     "Con este modo prendido, lo que la persona cuente de sí misma se guarda en tu "
-    "memoria y podés usar trader_recordar y trader_guardar_estrategia."
+    "memoria y podés usar trader_recordar y trader_guardar_estrategia. "
+    "También ves la pantalla compartida: usala para entender lo que la persona "
+    "dibuja o señala (líneas, zonas, patrones, flechas). Los números (precios, "
+    "niveles, valores de indicadores) sacalos siempre de las herramientas de MT5 "
+    "y TradingView, nunca de la imagen."
 )
+
+# Diseno de Sergio (19/12/2026): la vision va unida al boton Aprender.
+# Prendido = modo ensenanza: modelo con vision y captura de pantalla en cada
+# turno, para leer lo que se dibuja. Apagado = modelo comun, sin capturas: todo
+# sale de los datos de MT5 y TradingView. Corrige de paso que la vision
+# inventara precios leyendolos mal de la imagen.
+
+
+def usa_vision(aprendiendo: bool) -> bool:
+    """Si este turno va con captura de pantalla y modelo de vision."""
+    return aprendiendo
 
 # Regla de producto (Sergio, 2026-12-18): "con el boton de Aprender guarda en
 # la memoria y sin el boton no guarda". Antes era al reves: sin el boton se

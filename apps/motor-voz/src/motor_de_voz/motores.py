@@ -23,6 +23,7 @@ motores corre lo decide `MOTOR` en la configuracion, no este archivo.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 # Los tres van arriba, a nivel de modulo, aunque _gemini/_openai los usen
@@ -143,6 +144,40 @@ _LLM_PIPELINE = {
     "groq": proveedor_llm.crear,
     "bedrock": proveedor_llm_bedrock.crear,
 }
+
+
+def modelo_de_vision(config: Config) -> tuple[str, str] | None:
+    """(proveedor, modelo) del modo ensenanza, o None si es el mismo LLM de texto.
+
+    Solo para el motor pipeline: gemini y openai son voz a voz y no tienen un
+    LLM aparte que cambiar.
+    """
+    if config.motor != "pipeline":
+        return None
+    proveedor = config.vision_proveedor or config.llm_proveedor
+    texto = config.bedrock_model if config.llm_proveedor == "bedrock" else config.llm_model
+    modelo = config.vision_modelo or (texto if proveedor == config.llm_proveedor else "")
+    if not modelo:
+        raise MotorNoDisponible(
+            f"VISION_LLM_PROVEEDOR '{proveedor}' necesita VISION_LLM_MODEL: no se usa el modelo de texto de otro proveedor."
+        )
+    if (proveedor, modelo) == (config.llm_proveedor, texto):
+        return None
+    if proveedor not in _LLM_PIPELINE:
+        raise MotorNoDisponible(
+            f"VISION_LLM_PROVEEDOR '{proveedor}' desconocido. Validos: {', '.join(_LLM_PIPELINE)}."
+        )
+    return proveedor, modelo
+
+
+def llm_de_vision(config: Config) -> Any | None:
+    """El LLM del modo ensenanza, o None si es el mismo que el de texto."""
+    elegido = modelo_de_vision(config)
+    if elegido is None:
+        return None
+    proveedor, modelo = elegido
+    campo = "bedrock_model" if proveedor == "bedrock" else "llm_model"
+    return _LLM_PIPELINE[proveedor](replace(config, llm_proveedor=proveedor, **{campo: modelo}))
 
 
 def _pipeline(config: Config, voice_id_override: str = "") -> dict[str, Any]:

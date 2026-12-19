@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from motor_de_voz import aprendizaje
 from motor_de_voz.aprendizaje import INSTRUCCION_MODO_APRENDIZAJE, ModoAprendizaje
 
 
@@ -68,3 +69,15 @@ def test_la_instruccion_del_modo_habilita_la_memoria() -> None:
     from motor_de_voz.aprendizaje import INSTRUCCION_MODO_APRENDIZAJE
 
     assert "trader_recordar" in INSTRUCCION_MODO_APRENDIZAJE
+
+
+# --- Vision unida al boton Aprender (19/12/2026) ------------------------------
+
+
+def test_la_vision_va_solo_con_aprender():
+    assert aprendizaje.usa_vision(True) is True
+    assert aprendizaje.usa_vision(False) is False
+
+
+def test_en_modo_ensenanza_los_numeros_salen_de_las_herramientas():
+    assert "nunca de la imagen" in aprendizaje.INSTRUCCION_MODO_APRENDIZAJE

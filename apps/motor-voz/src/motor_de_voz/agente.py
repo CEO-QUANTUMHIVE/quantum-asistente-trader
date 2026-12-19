@@ -31,6 +31,7 @@ from livekit.agents import (
     JobContext,
     JobExecutorType,
     MetricsCollectedEvent,
+    NOT_GIVEN,
     ModelSettings,
     SpeechCreatedEvent,
     UserInputTranscribedEvent,
@@ -78,6 +79,7 @@ class Agente(Agent):
         imagen_actual: Callable[[], Awaitable[rtc.VideoFrame | None]] | None = None,
         modo_aprendizaje: aprendizaje.ModoAprendizaje | None = None,
         chat_ctx: llm.ChatContext | None = None,
+        llm_vision: llm.LLM | None = None,
     ) -> None:
         kwargs: dict = {"instructions": instructions, "tools": tools or []}
         if chat_ctx is not None:
@@ -86,6 +88,9 @@ class Agente(Agent):
         self._saludo = saludo
         self._imagen_actual = imagen_actual
         self._modo_aprendizaje = modo_aprendizaje
+        # El modelo del modo ensenanza (ver `motores.llm_de_vision`). None =
+        # el mismo LLM de la sesion, con o sin vision.
+        self._llm_vision = llm_vision
         self.foto = imagen.FotoDelTurno()
         # La memoria filtrada (ver `recuerdos.py`). `fijos` ya van en el
         # prompt; por turno se suman los que se parecen al mensaje.
@@ -137,10 +142,39 @@ class Agente(Agent):
             chat_ctx,
             hablada=self.session.output.audio_enabled,
             pantalla_posible=self._imagen_actual is not None,
+            vision=self._con_vision(),
             recuerdos=self._relacionados,
             temas=self._temas_turno,
         )
+        if self._llm_vision is not None and self._con_vision():
+            return self._llm_node_con(self._llm_vision, chat_ctx, tools, model_settings)
         return Agent.default.llm_node(self, chat_ctx, tools, model_settings)
+
+    def _con_vision(self) -> bool:
+        """Modo ensenanza: el boton Aprender prende la vision (ver `aprendizaje.usa_vision`)."""
+        return self._modo_aprendizaje is not None and aprendizaje.usa_vision(self._modo_aprendizaje.activo)
+
+    async def _llm_node_con(
+        self,
+        modelo: llm.LLM,
+        chat_ctx: llm.ChatContext,
+        tools: list[llm.Tool],
+        model_settings: ModelSettings,
+    ):
+        """Lo mismo que `Agent.default.llm_node`, con otro LLM.
+
+        Se elige al armar cada respuesta: prender o apagar Aprender cambia el
+        modelo desde el turno siguiente, sin cortar la sesion.
+        """
+        tool_choice = model_settings.tool_choice if model_settings else NOT_GIVEN
+        async with modelo.chat(
+            chat_ctx=chat_ctx,
+            tools=tools,
+            tool_choice=tool_choice,
+            conn_options=self.session.conn_options.llm_conn_options,
+        ) as stream:
+            async for chunk in stream:
+                yield chunk
 
     async def buscar_recuerdos(self, mensaje: llm.ChatMessage) -> None:
         """Lo de la memoria que va en este turno: recuerdos y temas.
@@ -187,8 +221,11 @@ class Agente(Agent):
     async def mirar_si_lo_piden(self, mensaje: llm.ChatMessage) -> None:
         """Le adjunta al mensaje el cuadro actual de la ventana compartida.
 
-        **Mientras haya pantalla compartida se adjunta siempre**, no cuando
-        una lista de palabras adivina que la persona queria que mire.
+        **Solo en modo ensenanza (boton Aprender prendido)**, y ahi siempre
+        que haya pantalla compartida, no cuando una lista de palabras adivina
+        que la persona queria que mire. Fuera de ese modo no va ninguna
+        captura: precios, velas y dibujos salen de las herramientas de MT5 y
+        TradingView (diseno de Sergio, 19/12/2026).
 
         Esa lista existio y no funcionaba, porque no puede funcionar: "que
         vez" con z, "marcame las veces que se salio de las bandas", "hay
@@ -222,7 +259,8 @@ class Agente(Agent):
         await self.buscar_recuerdos(mensaje)
         if self._modo_aprendizaje is not None:
             self._modo_aprendizaje.inyectar_en(mensaje)
-        if self._imagen_actual is None:
+        # Sin modo ensenanza no se manda la pantalla: todo sale de los datos.
+        if self._imagen_actual is None or not self._con_vision():
             return
         cuadro = await self._imagen_actual()
         if cuadro is None:
@@ -553,6 +591,7 @@ async def entrypoint(ctx: JobContext) -> None:
         tools,
         imagen_actual=obtener_cuadro if config.herramientas_trader else None,
         modo_aprendizaje=modo_aprendizaje,
+        llm_vision=motores.llm_de_vision(config),
     )
     if banco is not None:
         agente.banco = banco

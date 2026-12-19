@@ -402,3 +402,36 @@ limpio.
   textuales de verdad. Para la PC: revisar en el log cuántos `descarto un tema
   sin cita del usuario` aparecen en una charla real. Si son casi todos, hay
   que ajustar el prompt, no bajar la validación.
+
+## Visión unida al botón Aprender (19/12/2026)
+
+Diseño de Sergio: el botón Aprender prendido es el **modo enseñanza**, con un
+modelo que tiene visión y una captura de pantalla en cada turno, para leer lo
+que se dibuja. Apagado, se usa el modelo común sin capturas, y todo sale de los
+datos de MT5 y TradingView.
+
+| | Aprender apagado | Aprender prendido |
+| --- | --- | --- |
+| Captura de pantalla | no se manda | en cada turno, si se comparte |
+| Modelo | el LLM de texto (`GROQ_LLM_MODEL` / `LLM_PROVEEDOR`) | `VISION_LLM_PROVEEDOR` + `VISION_LLM_MODEL` |
+| Precios y niveles | de las herramientas | de las herramientas, nunca de la imagen |
+| Nota del turno | `SIN_VISION`: no ves, usá las herramientas; para mostrar algo, prendé Aprender | si no se comparte, pide compartir |
+
+- El cambio de modelo vale desde el turno siguiente, sin cortar la sesión
+  (`Agente.llm_node` → `_llm_node_con`).
+- **El modelo de visión es configurable:** proveedor y modelo, hoy `groq` o
+  `bedrock`. Si se dejan vacíos, el mismo LLM de texto recibe la captura en
+  modo enseñanza. No puse ningún modelo de visión por defecto porque no
+  verifiqué desde acá cuál de Groq acepta imágenes: lo elige la PC en el
+  `.env`.
+- **Con los motores voz a voz (gemini, openai)** no hay un LLM aparte que
+  cambiar. Ahí solo cambia la captura, que va únicamente con Aprender.
+- **Tests:**
+  - `tests/test_modo_vision.py`: 14 tests, que cubren la resolución del modelo,
+    la nota del turno, la captura según el botón y el LLM elegido en
+    `llm_node`;
+  - 2 tests más en `test_aprendizaje.py`;
+  - prueba negativa: con `usa_vision` siempre verdadero, fallan 3;
+  - suite completa: 195 pasan.
+- **Sin probar (PC):** una sesión real con el botón prendido y apagado, y un
+  modelo de visión real en `VISION_LLM_MODEL`.

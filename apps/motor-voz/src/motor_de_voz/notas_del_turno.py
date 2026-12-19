@@ -34,9 +34,9 @@ ENCABEZADO = "[Nota del sistema para este turno. No la menciones ni la repitas.]
 
 DATOS = (
     "Saldo, posiciones, precios y si MT5 o TradingView están conectados: decilo "
-    "solo si lo devolvió una herramienta o si se lee en la imagen de este turno. "
-    "Si no lo tenés, llamá la herramienta antes de contestar. Nunca lo inventes "
-    "ni lo supongas."
+    "solo si lo devolvió una herramienta. Si no lo tenés, llamá la herramienta "
+    "antes de contestar. Nunca lo inventes, no lo supongas y no lo leas de una "
+    "imagen: una captura puede estar vieja o mal leída."
 )
 
 VOZ = (
@@ -54,11 +54,20 @@ SIN_PANTALLA = (
 )
 
 
+SIN_VISION = (
+    "Modo normal: no ves la pantalla. Precios, velas, indicadores, posiciones y "
+    "lo dibujado en el gráfico los leés con las herramientas de MT5 y TradingView. "
+    "Si te quieren mostrar o enseñar algo en el gráfico, deciles que prendan el "
+    "botón Aprender: con él ves la pantalla."
+)
+
+
 def armar(
     *,
     hablada: bool,
     pantalla_posible: bool,
     hay_imagen: bool,
+    vision: bool = True,
     recuerdos: list[str] | None = None,
     temas: list[str] | None = None,
 ) -> str:
@@ -66,6 +75,9 @@ def armar(
 
     `pantalla_posible` es si este agente puede recibir pantalla (tiene las
     herramientas de trader). Sin eso no tiene sentido hablar de la pantalla.
+
+    `vision` es si el modo ensenanza (boton Aprender) esta prendido: solo ahi
+    se manda la pantalla. Apagado, el modelo trabaja con los datos.
 
     `recuerdos` son los de la memoria filtrada que se parecen a este mensaje y
     no estan ya en el prompt (ver `recuerdos.py`).
@@ -76,7 +88,9 @@ def armar(
     partes = [ENCABEZADO, DATOS]
     if hablada:
         partes.append(VOZ)
-    if pantalla_posible and not hay_imagen:
+    if pantalla_posible and not vision:
+        partes.append(SIN_VISION)
+    elif pantalla_posible and not hay_imagen:
         partes.append(SIN_PANTALLA)
     if recuerdos:
         partes.append(
@@ -97,6 +111,7 @@ def pegar_en(
     *,
     hablada: bool,
     pantalla_posible: bool,
+    vision: bool = True,
     recuerdos: list[str] | None = None,
     temas: list[str] | None = None,
 ) -> Any:
@@ -118,6 +133,7 @@ def pegar_en(
         hablada=hablada,
         pantalla_posible=pantalla_posible,
         hay_imagen=hay_imagen,
+        vision=vision,
         recuerdos=recuerdos,
         temas=temas,
     )
