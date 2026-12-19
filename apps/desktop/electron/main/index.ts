@@ -40,13 +40,14 @@ import {
 import { NavegadorQuantum } from './navegador.js';
 import { crearOrbe, crearCentroControl, expandirOrbe, moverOrbeA } from './ventanas.js';
 import { InspectorWindows } from './windows-uia.js';
-import { MemoriaTrader } from './trader/memoria.js';
+import { MemoriaTrader, nombreSeguro } from './trader/memoria.js';
 import { EventosTrader } from './trader/eventos.js';
 import { BitacoraTrader, normalizarHistorial } from './trader/bitacora.js';
 import { VigiaCierres } from './trader/vigia-cierres.js';
 import { ClienteMcpTrader } from './trader/mcp.js';
 import { ClaveMt5 } from './trader/clave-mt5.js';
 import { Mt5Mcp } from './trader/mt5-mcp.js';
+import { AlmacenLimites } from './trader/limites-estrategia.js';
 import { ServicioTrader, type ModoTrading } from './trader/servicio.js';
 import { ConexionesTrader } from './trader/conexiones.js';
 import { TradingViewDesktop } from './trader/tradingview-desktop.js';
@@ -921,7 +922,10 @@ app.whenReady().then(() => {
     },
     (desde, hasta) => mt5Local!.costos(desde, hasta),
   );
-  servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader, mt5Mcp, bitacoraTrader);
+  const almacenLimites = new AlmacenLimites(
+    join(app.getPath('userData'), 'memoria-trader', `limites-${nombreSeguro(usuario)}.json`),
+  );
+  servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader, mt5Mcp, bitacoraTrader, almacenLimites);
   conexionesTrader = new ConexionesTrader({ navegador, mt5Local, mt5Mcp });
   const conexiones = conexionesTrader;
   botsMt5 = new BotsMt5({

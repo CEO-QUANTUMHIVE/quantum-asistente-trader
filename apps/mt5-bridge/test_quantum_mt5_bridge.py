@@ -286,3 +286,36 @@ def test_las_autorizaciones_tambien_piden_el_token_local(tmp_path):
     finally:
         servidor.shutdown()
         servidor.server_close()
+
+
+def test_riesgo_cuenta_lo_del_dia_del_servidor(tmp_path):
+    dia = 20_000 * 86_400
+    mt5 = Mt5Falso()
+    mt5.account_info = lambda: SimpleNamespace(
+        login=1001, server="Quantum-Demo", currency="USD", trade_mode=0,
+        trade_allowed=True, balance=10_000.0, equity=9_900.0,
+    )
+    mt5.symbol_info = lambda _s: SimpleNamespace(
+        visible=True, name="US30.cash", point=0.01, digits=2, volume_min=0.01,
+        volume_max=100, volume_step=0.01, trade_stops_level=0, spread=5,
+        trade_tick_value=0.01, trade_tick_size=0.01,
+    )
+    mt5.symbol_info_tick = lambda _s: SimpleNamespace(ask=40_001.0, bid=40_000.0, time=dia + 3_600)
+    trato = lambda tiempo, entrada, ganancia: SimpleNamespace(
+        time=tiempo, entry=entrada, profit=ganancia, commission=-2.0, swap=0.0, fee=0.0,
+    )
+    mt5.history_deals_get = lambda _d, _h: [
+        trato(dia - 100, 0, 0.0),      # entrada de ayer: no cuenta
+        trato(dia + 10, 1, -150.0),    # salida de hoy
+        trato(dia + 20, 0, 0.0),       # entrada de hoy
+    ]
+    mt5.positions_get = lambda ticket=None: [SimpleNamespace(ticket=5)]
+    adaptador = AdaptadorMt5(mt5, ruta_autorizaciones=str(tmp_path / "a.json"))
+
+    datos = adaptador.riesgo({"simbolo": "US30"})
+
+    assert datos["balance"] == 10_000.0 and datos["equity"] == 9_900.0
+    assert datos["resultadoCerradoHoy"] == -154.0
+    assert datos["operacionesHoy"] == 1
+    assert datos["simbolo"]["simbolo"] == "US30.cash"
+    assert datos["ask"] == 40_001.0

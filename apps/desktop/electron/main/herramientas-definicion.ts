@@ -7,6 +7,34 @@
 
 import type { ErrorHerramientaJson } from './errores-rpc.js';
 
+/** Límites de riesgo de una estrategia: los hace cumplir `limites-estrategia.ts` antes de cada orden. */
+const LIMITES_ESTRATEGIA = {
+  type: 'OBJECT',
+  description: 'Gestion de riesgo que definio la persona. Solo lo que dijo: lo que falta no limita. Porcentajes del saldo.',
+  properties: {
+    riesgoPorOperacionPct: { type: 'NUMBER' },
+    perdidaDiariaMaxPct: { type: 'NUMBER' },
+    drawdownMaxPct: { type: 'NUMBER' },
+    balanceReferencia: { type: 'NUMBER', description: 'Saldo inicial de la cuenta para medir el drawdown (fondeo).' },
+    loteMaximo: { type: 'NUMBER' },
+    operacionesMaxDia: { type: 'NUMBER' },
+    stopLossObligatorio: { type: 'BOOLEAN' },
+    ratioMinimo: { type: 'NUMBER', description: 'Beneficio sobre riesgo minimo: 2 es 1 a 2.' },
+    horario: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          desde: { type: 'STRING', description: 'HH:MM' },
+          hasta: { type: 'STRING', description: 'HH:MM' },
+          zona: { type: 'STRING', description: 'Zona IANA, ej. America/New_York' },
+        },
+        required: ['desde', 'hasta'],
+      },
+    },
+  },
+} as const;
+
 export const APLICACIONES_PERMITIDAS = [
   'navegador',
   'explorador',
@@ -830,6 +858,16 @@ export const HERRAMIENTAS_LIVE = [
         },
       },
       {
+        name: 'trader_activar_estrategia',
+        description:
+          'Elige la estrategia guardada cuyos limites de riesgo el codigo hace cumplir antes de cada orden: activos, horario, lote maximo, riesgo por operacion, perdida diaria, drawdown, stop obligatorio y beneficio/riesgo minimo. Con nombre vacio la desactiva y las ordenes salen sin limites: decilo. Devuelve la estrategia activa y sus limites.',
+        parameters: {
+          type: 'OBJECT',
+          properties: { nombre: { type: 'STRING', description: 'Nombre exacto de la estrategia guardada. Vacio la desactiva.' } },
+          required: ['nombre'],
+        },
+      },
+      {
         name: 'trader_cerrar_posicion',
         description:
           'Cierra una posicion abierta en MetaTrader 5, entera o una parte, en la cuenta abierta (demo o real), sin cartel de confirmacion. positionId es el ticket que da get_trading_open_positions o trader_estado_mt5; cantidad (lotes) es opcional y sin ella cierra todo. Solo esta cerrada si vuelve ejecutada=true; si no, deci el retcode y que no se cerro.',
@@ -918,6 +956,12 @@ export const HERRAMIENTAS_LIVE = [
                 stop: { type: 'STRING', description: 'Vacío si la persona no lo indicó.' },
                 objetivo: { type: 'STRING', description: 'Vacío si la persona no lo indicó.' },
               },
+            },
+            limites: LIMITES_ESTRATEGIA,
+            limitesPorActivo: {
+              type: 'ARRAY',
+              description: 'Lo que cambia en un activo: activo y los mismos campos de limites.',
+              items: { ...LIMITES_ESTRATEGIA, properties: { activo: { type: 'STRING' }, ...LIMITES_ESTRATEGIA.properties }, required: ['activo'] },
             },
             ejemplos: {
               type: 'ARRAY',

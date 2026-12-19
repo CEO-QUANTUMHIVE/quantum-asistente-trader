@@ -25,6 +25,26 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/bloqueantes-ordenes-mt5`, 19/12/2026
+
+Pedido de Sergio: que opere solo, en demo y en real, sin filtro entre las dos,
+y que los límites salgan de la estrategia de cada trader, no del código.
+
+- `trader_mt5` (lectura) ya no abre órdenes: se sacaron `trade_send_*` de la lista.
+- El cartel y la vista previa dicen DEMO o REAL según la cuenta abierta en MT5.
+- `trader_cerrar_posicion` y `trader_modificar_posicion`, por el puente, sin cartel.
+- Límites por estrategia (`trader/limites-estrategia.ts`): se guardan en
+  `trader_guardar_estrategia` (`limites`, `limitesPorActivo`) y se activan con
+  `trader_activar_estrategia`. Preparar y confirmar miden la orden contra la
+  cuenta con la ruta nueva `/riesgo` del puente. Sin datos de MT5, un límite
+  puesto frena la orden.
+- **Hay que recompilar el puente** (`apps\mt5-bridge\CONSTRUIR.cmd`): el `.py`
+  tiene `/riesgo` y el `.exe` versionado no. El chequeo del build lo va a frenar.
+- Sin probar en vivo: nada de esta rama. Los tests de la app no se corrieron
+  (no había dependencias instaladas); los del puente sí (21 pasan).
+- No cubre: los bots (EAs) ni el replicador, que mandan al puente sin pasar por
+  los límites.
+
 ## Bots, 19/12/2026
 
 Probado en la PC por el chat de la app, con MetaTrader de verdad:

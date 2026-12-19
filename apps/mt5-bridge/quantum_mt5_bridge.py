@@ -158,6 +158,45 @@ class AdaptadorMt5:
             }
         return {"cuenta": str(estado["cuentaActiva"]), "resultados": salida}
 
+    def riesgo(self, datos: dict[str, Any]) -> dict[str, Any]:
+        """Lo que hace falta para hacer cumplir los límites de una estrategia.
+
+        Saldo, equity, resultado y operaciones del día del bróker, y el precio y
+        el valor del punto del símbolo. "Hoy" es el día del servidor: se corta
+        con la hora del último tick, que MT5 da en hora del servidor, igual que
+        la de los tratos. Así no importa la zona horaria de la PC.
+        """
+        estado = self.estado()
+        cuenta = self.mt5.account_info()
+        simbolo = self.simbolo({"simbolo": datos.get("simbolo", "")})
+        tick = self.mt5.symbol_info_tick(simbolo["simbolo"])
+        if tick is None:
+            raise RuntimeError(f"No pude obtener el precio actual de {simbolo['simbolo']}.")
+        ahora_servidor = int(getattr(tick, "time", 0) or 0)
+        inicio_dia = ahora_servidor - ahora_servidor % 86_400
+        tratos = self.mt5.history_deals_get(datetime.now() - timedelta(days=3), datetime.now() + timedelta(days=2))
+        abiertas = self.mt5.positions_get()
+        if tratos is None or abiertas is None:
+            raise RuntimeError(f"MT5 no devolvió el historial: {self.mt5.last_error()}")
+        de_hoy = [t for t in tratos if int(t.time) >= inicio_dia]
+        # entry 0 es entrada; 1, 2 y 3 son salida, reversa y cierre por opuesta.
+        cerrado_hoy = sum(t.profit + t.commission + t.swap + t.fee for t in de_hoy if t.entry != 0)
+        # La comisión de entrada también es plata del día, aunque la posición siga abierta.
+        cerrado_hoy += sum(t.commission + t.fee for t in de_hoy if t.entry == 0)
+        return {
+            "cuenta": estado["cuentaActiva"],
+            "demo": estado["demo"],
+            "balance": float(cuenta.balance),
+            "equity": float(cuenta.equity),
+            "resultadoCerradoHoy": round(cerrado_hoy, 2),
+            "operacionesHoy": sum(1 for t in de_hoy if t.entry == 0),
+            "posicionesAbiertas": len(abiertas),
+            "horaServidor": ahora_servidor,
+            "simbolo": simbolo,
+            "bid": float(tick.bid),
+            "ask": float(tick.ask),
+        }
+
     def enviar(self, datos: dict[str, Any]) -> dict[str, Any]:
         estado = self.estado()
         self._exigir_permiso_operar(estado, datos)
@@ -382,6 +421,8 @@ def crear_manejador(adaptador: AdaptadorMt5, token: str):
                 self._ejecutar(lambda: adaptador.resultados(datos))
             elif self.path == "/simbolo":
                 self._ejecutar(lambda: adaptador.simbolo(datos))
+            elif self.path == "/riesgo":
+                self._ejecutar(lambda: adaptador.riesgo(datos))
             elif self.path == "/order":
                 self._ejecutar(lambda: adaptador.enviar(datos))
             elif self.path == "/close":

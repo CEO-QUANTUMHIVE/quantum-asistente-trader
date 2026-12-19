@@ -123,6 +123,63 @@ def _pares_a_objeto(pares: Any) -> dict[str, Any]:
     return objeto
 
 
+class VentanaHorariaModel(BaseModel):
+    """Ventana en que la estrategia deja abrir: "09:30" a "11:00" en una zona IANA."""
+
+    model_config = ConfigDict(extra="forbid")
+    desde: str
+    hasta: str
+    zona: str = ""
+
+
+class LimitesEstrategiaModel(BaseModel):
+    """Limites de riesgo que el codigo hace cumplir antes de cada orden.
+
+    Todos opcionales: el que la persona no dijo no se pone, y entonces no
+    limita. Los porcentajes son del saldo de la cuenta.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    riesgo_por_operacion_pct: float | None = None
+    perdida_diaria_max_pct: float | None = None
+    drawdown_max_pct: float | None = None
+    balance_referencia: float | None = None
+    lote_maximo: float | None = None
+    operaciones_max_dia: float | None = None
+    stop_loss_obligatorio: bool | None = None
+    ratio_minimo: float | None = None
+    horario: list[VentanaHorariaModel] | None = None
+
+
+class LimitesPorActivoModel(LimitesEstrategiaModel):
+    activo: str
+
+
+def _limites_a_objeto(limites: Any) -> dict[str, Any]:
+    """Pasa los limites a las claves que espera Electron, sin los vacios."""
+    if limites is None:
+        return {}
+    datos = limites if isinstance(limites, dict) else limites.model_dump()
+    claves = {
+        "activo": "activo",
+        "riesgo_por_operacion_pct": "riesgoPorOperacionPct",
+        "perdida_diaria_max_pct": "perdidaDiariaMaxPct",
+        "drawdown_max_pct": "drawdownMaxPct",
+        "balance_referencia": "balanceReferencia",
+        "lote_maximo": "loteMaximo",
+        "operaciones_max_dia": "operacionesMaxDia",
+        "stop_loss_obligatorio": "stopLossObligatorio",
+        "ratio_minimo": "ratioMinimo",
+        "horario": "horario",
+    }
+    salida: dict[str, Any] = {}
+    for clave, valor in datos.items():
+        if valor in (None, "", []) or clave not in claves:
+            continue
+        salida[claves[clave]] = valor
+    return salida
+
+
 class IndicadorEstrategiaModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
     nombre: str
@@ -279,6 +336,10 @@ MAPA HONESTO DE MT5 (que hay y que no hay):
 - trader_cerrar_posicion cierra una posicion (entera o una parte) y
   trader_modificar_posicion mueve su stop loss o take profit, en la cuenta
   abierta, sin cartel. Solo quedo hecho si vuelve ejecutada=true.
+- LIMITES DE LA ESTRATEGIA: el codigo mide cada orden contra la estrategia
+  activa (trader_activar_estrategia) antes de mandarla. Si la frena, deci cada
+  motivo tal como vino; no la achiques ni la cambies para pasarla sin que la
+  persona lo pida. Sin estrategia activa la orden sale sin limites: decilo.
 - Si trader_mt5 responde que falta la clave del MCP, pasale ese texto tal cual al
   usuario: ya existe un cartel en el panel con el paso a paso para pegarla una
   sola vez.
@@ -1327,7 +1388,10 @@ def para(
         description=(
             "Guarda una estrategia estructurada solo despues de la confirmacion expresa de la persona. "
             "El nombre es obligatorio y lo elige la persona. Los campos no dichos van vacios o null; nunca se inventan. "
-            "Cada indicador lleva sus parametros como LISTA de pares clave/valor (ej. clave periodo con valor 14), no como objeto."
+            "Cada indicador lleva sus parametros como LISTA de pares clave/valor (ej. clave periodo con valor 14), no como objeto. "
+            "limites lleva la gestion de riesgo que la persona definio (porcentajes del saldo, lote, horario); "
+            "limites_por_activo, lo que cambia en un activo. Solo lo que la persona dijo: lo que falta no limita. "
+            "Para que el codigo los haga cumplir, activala con trader_activar_estrategia."
         )
     )
     async def trader_guardar_estrategia(
@@ -1340,6 +1404,8 @@ def para(
         salida: SalidaEstrategiaModel | None = None,
         ejemplos: list[EjemploEstrategiaModel] | None = None,
         notas: str = "",
+        limites: LimitesEstrategiaModel | None = None,
+        limites_por_activo: list[LimitesPorActivoModel] | None = None,
     ) -> str:
         return await _ejecutar(
             participante,
@@ -1363,8 +1429,21 @@ def para(
                 "salida": salida.model_dump() if salida else {"stop": None, "objetivo": None},
                 "ejemplos": [e.model_dump() for e in (ejemplos or [])],
                 "notas": notas,
+                "limites": _limites_a_objeto(limites),
+                "limitesPorActivo": [_limites_a_objeto(r) for r in (limites_por_activo or [])],
             },
         )
+
+    @llm.function_tool(
+        description=(
+            "Elige la estrategia guardada (trader_guardar_estrategia) cuyos limites de riesgo el codigo "
+            "hace cumplir antes de cada orden: activos, horario, lote maximo, riesgo por operacion, "
+            "perdida diaria, drawdown, stop obligatorio y beneficio/riesgo minimo. Con nombre vacio la "
+            "desactiva y las ordenes salen sin limites: decilo. Devuelve la estrategia activa y sus limites."
+        )
+    )
+    async def trader_activar_estrategia(nombre: str) -> str:
+        return await _ejecutar(participante, destino, "trader_activar_estrategia", {"nombre": nombre})
 
     @llm.function_tool(
         description="Carga conocimiento de trading bajo demanda. Temas: psicologia, disciplina, gestion_riesgo, estructura_mercado, accion_precio, indicadores, sesiones, errores_comunes, multi_temporalidad, volumen, glosario. Usar cuando el usuario pregunta sobre un concepto o cuando necesitas fundamentar un analisis."
@@ -1457,6 +1536,9 @@ def para(
                 trader_crear_alerta,
                 trader_preparar_orden,
                 trader_confirmar_orden,
+                trader_cerrar_posicion,
+                trader_modificar_posicion,
+                trader_activar_estrategia,
                 trader_consultar_memoria,
                 trader_recordar,
                 trader_guardar_estrategia,

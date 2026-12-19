@@ -146,6 +146,19 @@ export class MemoriaTrader {
   }
 
   /** Busca entradas por categoría específica. */
+  /** La última versión guardada de una estrategia, por nombre (sin mayúsculas). */
+  async estrategia(nombre: string): Promise<EntradaMemoriaTrader | null> {
+    const buscado = nombre.trim().toLowerCase();
+    if (!buscado) return null;
+    const entradas = await this.leer();
+    for (let i = entradas.length - 1; i >= 0; i -= 1) {
+      const entrada = entradas[i]!;
+      const suyo = String(entrada.datos?.['nombre'] ?? '').trim().toLowerCase();
+      if (entrada.categoria === 'estrategia' && suyo === buscado) return entrada;
+    }
+    return null;
+  }
+
   async buscarPorCategoria(categoria: CategoriaMemoria, limite = 20): Promise<EntradaMemoriaTrader[]> {
     const entradas = await this.leer();
     return entradas

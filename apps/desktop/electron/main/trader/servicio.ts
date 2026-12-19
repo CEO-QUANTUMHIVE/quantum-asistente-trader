@@ -4,6 +4,14 @@ import { CATEGORIAS_MEMORIA, type CategoriaMemoria, type MemoriaTrader } from '.
 import type { ClienteMcpTrader } from './mcp.js';
 import type { TradingViewDesktop } from './tradingview-desktop.js';
 import type { Mt5Local } from './mt5-local.js';
+import {
+  configuracionDeEstrategia,
+  evaluarLimites,
+  normalizarLimites,
+  type AlmacenLimites,
+  type DatosCuenta,
+  type Evaluacion,
+} from './limites-estrategia.js';
 import type { Mt5Mcp } from './mt5-mcp.js';
 import type { NavegadorQuantum } from '../navegador.js';
 import { como, ErrorMt5, ErrorTradingView, ErrorValidacion } from '../errores-rpc.js';
@@ -42,6 +50,12 @@ function idPosicion(valor: unknown): string {
   const texto = String(valor ?? '').trim();
   if (!/^[1-9]\d{0,19}$/.test(texto)) throw new ErrorValidacion('Falta el positionId (ticket) de la posicion.');
   return texto;
+}
+
+function resumenLimites(evaluacion: Evaluacion): Record<string, unknown> {
+  return evaluacion.estrategia
+    ? { estrategia: evaluacion.estrategia, cumple: evaluacion.permitida, medido: evaluacion.medido }
+    : { estrategia: null, aviso: 'Sin estrategia activa: no se controlo ningun limite.' };
 }
 
 /** TRADE_RETCODE_DONE: el bróker ejecutó el pedido. Cualquier otro código, no. */
@@ -122,6 +136,8 @@ export class ServicioTrader {
     private readonly mt5Mcp?: Mt5Mcp,
     /** Bitácora: los números salen del historial de MT5, las anotaciones de acá. */
     private readonly bitacora?: BitacoraTrader,
+    /** Estrategia activa y saldos de referencia: de acá salen los límites que se hacen cumplir. */
+    private readonly almacenLimites?: AlmacenLimites,
   ) {}
 
   /** Nunca frena ni hace fallar la accion real que lo dispara. */
@@ -1031,7 +1047,7 @@ export class ServicioTrader {
     );
   }
 
-  async prepararOrden(args: Record<string, unknown>): Promise<OrdenPreparada & { modo: ModoTrading; cuenta?: string; vistaPrevia: unknown }> {
+  async prepararOrden(args: Record<string, unknown>): Promise<OrdenPreparada & { modo: ModoTrading; cuenta?: string; limites: unknown; vistaPrevia: unknown }> {
     const simbolo = String(args['simbolo'] ?? '').trim().toUpperCase();
     if (!/^[A-Z0-9._:/-]{1,30}$/.test(simbolo)) throw new ErrorValidacion('Simbolo invalido.');
     const lado = args['lado'];
@@ -1061,6 +1077,12 @@ export class ServicioTrader {
       takeProfit,
       creadaEn: new Date().toISOString(),
     };
+    const limites = await this.evaluarLimitesDeOrden(orden);
+    if (!limites.permitida) {
+      throw new ErrorValidacion(
+        `La estrategia "${limites.estrategia}" no deja mandar esta orden: ${limites.violaciones.join(' ')}`,
+      );
+    }
     const pedido = { ...orden, modo: this.modo };
     const usaMt5 = Boolean(this.mt5Local && await this.mt5Local.disponible());
     const vistaPrevia = usaMt5 && this.mt5Local
@@ -1069,13 +1091,20 @@ export class ServicioTrader {
     this.ordenes.set(orden.id, orden);
     // Con MT5, lo que vale es la cuenta abierta (demo o real), no el modo.
     const cuenta = usaMt5 ? (await this.cuentaMt5()).etiqueta : undefined;
-    return { ...orden, modo: this.modo, ...(cuenta ? { cuenta } : {}), vistaPrevia };
+    return { ...orden, modo: this.modo, ...(cuenta ? { cuenta } : {}), limites: resumenLimites(limites), vistaPrevia };
   }
 
   async confirmarOrden(id: string): Promise<unknown> {
     const orden = this.ordenes.get(id);
     if (!orden) throw new ErrorValidacion('La orden preparada no existe o vencio.');
 
+    // Entre preparar y confirmar pudo cerrarse otra operación o pasar la hora:
+    // se vuelve a medir con la cuenta de ahora.
+    const limites = await this.evaluarLimitesDeOrden(orden);
+    if (!limites.permitida) {
+      this.ordenes.delete(id);
+      return { estado: 'bloqueada_por_estrategia', id, estrategia: limites.estrategia, violaciones: limites.violaciones };
+    }
     // La etiqueta sale de la cuenta abierta en MT5, no del modo compilado:
     // con modo 'paper' el puente igual manda a la cuenta que esté abierta, y
     // el cartel decía PAPER sobre una cuenta real (19/12/2026).
@@ -1205,6 +1234,77 @@ export class ServicioTrader {
     }
   }
 
+  /**
+   * Elige la estrategia cuyos límites se hacen cumplir. Vacío la desactiva.
+   * Tiene que estar guardada con trader_guardar_estrategia en este equipo.
+   */
+  async activarEstrategia(args: Record<string, unknown>): Promise<unknown> {
+    if (!this.almacenLimites) throw new ErrorValidacion('Los limites de estrategia no estan disponibles en esta version.');
+    const nombre = String(args['nombre'] ?? '').trim();
+    if (!nombre) {
+      await this.almacenLimites.activar(null);
+      return { estrategiaActiva: null, aviso: 'Sin estrategia activa: las ordenes salen sin limites de estrategia.' };
+    }
+    const entrada = await this.memoria.estrategia(nombre);
+    if (!entrada) throw new ErrorValidacion(`No hay una estrategia guardada con el nombre "${nombre}".`);
+    const nombreGuardado = String(entrada.datos?.['nombre'] ?? nombre);
+    await this.almacenLimites.activar(nombreGuardado);
+    const config = configuracionDeEstrategia(entrada.datos);
+    const sinLimites = Object.keys(config.limites).length === 0 && config.porActivo.length === 0;
+    return {
+      estrategiaActiva: nombreGuardado,
+      activos: config.activos,
+      limites: config.limites,
+      limitesPorActivo: config.porActivo,
+      ...(sinLimites ? { aviso: 'La estrategia no tiene limites de riesgo guardados: solo se controlan sus activos.' } : {}),
+    };
+  }
+
+  /** Mide la orden contra la estrategia activa, con la cuenta real del terminal. */
+  private async evaluarLimitesDeOrden(orden: OrdenPreparada): Promise<Evaluacion> {
+    const ahora = new Date();
+    const nombre = this.almacenLimites ? await this.almacenLimites.estrategiaActiva() : null;
+    const base = { simbolo: orden.simbolo, lado: orden.lado, cantidad: orden.cantidad, precio: orden.precio, stopLoss: orden.stopLoss, takeProfit: orden.takeProfit };
+    if (!nombre) return evaluarLimites({ estrategia: null, config: null, orden: base, cuenta: null, ahora });
+    const entrada = await this.memoria.estrategia(nombre);
+    if (!entrada) {
+      return {
+        permitida: false,
+        estrategia: nombre,
+        violaciones: [`La estrategia activa "${nombre}" ya no esta guardada en este equipo. Activa otra o desactivala.`],
+        medido: {},
+      };
+    }
+    let cuenta: DatosCuenta | null = null;
+    let balanceReferencia: number | undefined;
+    if (this.mt5Local && await this.mt5Local.disponible()) {
+      try {
+        const datos = await this.mt5Local.riesgo(orden.simbolo);
+        cuenta = {
+          balance: datos.balance,
+          equity: datos.equity,
+          resultadoCerradoHoy: datos.resultadoCerradoHoy,
+          operacionesHoy: datos.operacionesHoy,
+          valorPunto: datos.simbolo.valorPunto,
+          punto: datos.simbolo.punto,
+          bid: datos.bid,
+          ask: datos.ask,
+        };
+        balanceReferencia = await this.almacenLimites!.referencia(datos.cuenta, datos.balance);
+      } catch {
+        cuenta = null; // sin datos, los límites que los necesitan frenan la orden
+      }
+    }
+    return evaluarLimites({
+      estrategia: nombre,
+      config: configuracionDeEstrategia(entrada.datos),
+      orden: base,
+      cuenta,
+      balanceReferencia,
+      ahora,
+    });
+  }
+
   async recordar(args: Record<string, unknown>): Promise<unknown> {
     const categoria = args['categoria'];
     if (!CATEGORIAS_MEMORIA.includes(categoria as CategoriaMemoria)) {
@@ -1223,6 +1323,9 @@ export class ServicioTrader {
     }
 
     const datos: Record<string, unknown> = { ...args, nombre };
+    // Los límites se guardan limpios: lo que no es un número positivo no limita.
+    datos['limites'] = normalizarLimites(args['limites']);
+    datos['limitesPorActivo'] = configuracionDeEstrategia({ limitesPorActivo: args['limitesPorActivo'] }).porActivo;
     const activos = Array.isArray(args['activos']) ? args['activos'].map(String) : [];
     const temporalidad = String(args['temporalidad'] ?? '').trim();
     const etiquetas = [nombre, ...activos, temporalidad].filter(Boolean);

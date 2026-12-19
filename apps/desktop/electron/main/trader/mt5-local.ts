@@ -32,6 +32,21 @@ async function liberarPuertoPorDefecto(puerto: number): Promise<void> {
   await new Promise((resolver) => setTimeout(resolver, 400));
 }
 
+/** Lo que devuelve el puente en `/riesgo`. "Hoy" es el día del servidor del bróker. */
+export interface RiesgoMt5 {
+  cuenta: string;
+  demo: boolean;
+  balance: number;
+  equity: number;
+  resultadoCerradoHoy: number;
+  operacionesHoy: number;
+  posicionesAbiertas: number;
+  horaServidor: number;
+  simbolo: SimboloMt5;
+  bid: number;
+  ask: number;
+}
+
 export type EstadoMt5 = {
   cuentas: string[];
   cuentaActiva?: string;
@@ -187,6 +202,11 @@ export class Mt5Local {
    */
   async enviarOrden(datos: Record<string, unknown>): Promise<unknown> {
     return this.pedir('/order', datos);
+  }
+
+  /** Saldo, equity, resultado y operaciones del día, y precio y valor del punto del símbolo. */
+  async riesgo(simbolo: string): Promise<RiesgoMt5> {
+    return this.pedir<RiesgoMt5>('/riesgo', { simbolo });
   }
 
   /** Cierra una posición entera o una parte (`cantidad` en lotes). */
