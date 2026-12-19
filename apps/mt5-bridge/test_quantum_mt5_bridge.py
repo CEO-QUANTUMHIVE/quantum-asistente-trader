@@ -309,7 +309,7 @@ def test_riesgo_cuenta_lo_del_dia_del_servidor(tmp_path):
         trato(dia + 10, 1, -150.0),    # salida de hoy
         trato(dia + 20, 0, 0.0),       # entrada de hoy
     ]
-    mt5.positions_get = lambda ticket=None: [SimpleNamespace(ticket=5)]
+    mt5.positions_get = lambda ticket=None: [SimpleNamespace(ticket=5, symbol="US30.cash", magic=81000001, volume=0.5, profit=-20.0, swap=-1.0)]
     adaptador = AdaptadorMt5(mt5, ruta_autorizaciones=str(tmp_path / "a.json"))
 
     datos = adaptador.riesgo({"simbolo": "US30"})
@@ -319,3 +319,11 @@ def test_riesgo_cuenta_lo_del_dia_del_servidor(tmp_path):
     assert datos["operacionesHoy"] == 1
     assert datos["simbolo"]["simbolo"] == "US30.cash"
     assert datos["ask"] == 40_001.0
+    assert datos["posiciones"] == [
+        {"ticket": 5, "simbolo": "US30.cash", "magico": 81000001, "volumen": 0.5, "flotante": -21.0}
+    ]
+    assert datos["diaServidor"] == "2024-10-04"
+
+    sin_simbolo = adaptador.riesgo({})
+    assert sin_simbolo["simbolo"] is None and sin_simbolo["ask"] is None
+    assert sin_simbolo["resultadoCerradoHoy"] == -154.0

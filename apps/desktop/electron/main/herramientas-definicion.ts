@@ -850,7 +850,7 @@ export const HERRAMIENTAS_LIVE = [
       {
         name: 'trader_confirmar_orden',
         description:
-          'Abre el dialogo nativo de Windows y, solo si la persona aprieta confirmar, envia la orden que preparo trader_preparar_orden. Hasta que no vuelva un resultado con la orden enviada la orden NO salio: nunca la des por hecha. Con MT5 conectado sale a la cuenta que este abierta en MetaTrader, demo o real (una real tiene que estar autorizada una vez desde el panel); el cartel dice cual es. Sin MT5 se envia por TradingView.',
+          'Envia la orden que preparo trader_preparar_orden, sin cartel de confirmacion, a la cuenta abierta en MetaTrader (demo o real; el campo cuenta dice cual). Antes la mide contra los limites de la estrategia activa y el guardian de la cuenta: si vuelve estado bloqueada_por_estrategia NO salio, y hay que decir cada motivo. Solo salio si vuelve ejecutada=true. Sin MT5 se envia por TradingView.',
         parameters: {
           type: 'OBJECT',
           properties: { id: { type: 'STRING', description: 'Id devuelto por trader_preparar_orden.' } },

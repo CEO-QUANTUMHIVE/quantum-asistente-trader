@@ -153,6 +153,32 @@ describe('el seguidor', () => {
     expect(fetchImpl.cuerpos[0].cuerpo).toMatchObject({ sl: 3995, tp: 4120 });
   });
 
+  it('mover sólo el sl no le saca el tp a la posición', async () => {
+    const fetchImpl = fetchFalso();
+
+    await seguidor({}, fetchImpl).instancia.ejecutar({
+      ...ORDEN,
+      accion: 'mover_sl',
+      positionId: '77',
+      movimiento: { sl: 3995 },
+    });
+
+    expect(fetchImpl.cuerpos[0].cuerpo).toMatchObject({ sl: 3995 });
+    expect(fetchImpl.cuerpos[0].cuerpo).not.toHaveProperty('tp');
+  });
+
+  it('si la estrategia de esta cuenta no deja la orden, no la manda', async () => {
+    const fetchImpl = fetchFalso();
+    const verificarOrden = vi.fn(async () => ['Lote 0.5 mayor que el máximo de la estrategia (0.2).']);
+
+    const resultado = await seguidor({ verificarOrden }, fetchImpl).instancia.ejecutar(ORDEN);
+
+    expect(resultado.ok).toBe(false);
+    expect(resultado.detalle).toMatch(/máximo de la estrategia/);
+    expect(fetchImpl.cuerpos).toHaveLength(0);
+    expect(verificarOrden).toHaveBeenCalledWith(expect.objectContaining({ simbolo: 'XAUUSD', stopLoss: 3990 }));
+  });
+
   it('un error del puente se devuelve como fallo, con el mensaje tal cual', async () => {
     const fetchImpl = fetchFalso(409, { error: 'MT5 no está abierto en esta máquina.' });
 

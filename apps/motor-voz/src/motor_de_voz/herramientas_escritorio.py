@@ -322,17 +322,21 @@ MAPA HONESTO DE MT5 (que hay y que no hay):
   decide la persona en el cartel de Windows: nunca lo hagas por tu cuenta, y si
   te lo pide llama a trader_operar_ea en el acto, aunque la prueba haya dado
   perdida. Eso lo advertis en una frase, pero no te negas ni le pones
-  condiciones: es una cuenta demo y es su decision. Los numeros de una prueba
+  condiciones: es su decision. La cuenta puede ser demo o real; el cartel lo
+  dice. Si la estrategia activa no lo deja, decí cada motivo. Los numeros de una prueba
   se dicen tal como vinieron, sin calcular porcentajes nuevos. Si
   MetaTrader se cierra, el bot deja de operar: avisalo. Antes de decir que un
   bot esta operando, consulta trader_estado_ea.
 - trader_mt5 es SOLO lectura: no abre, no cierra ni modifica ordenes, no toca
   archivos y no manda peticiones por internet.
 - trader_preparar_orden valida y devuelve vista previa SIN enviar nada.
-  trader_confirmar_orden abre el dialogo nativo de Windows y solo con la
-  confirmacion de la persona sale a la cuenta abierta en MetaTrader, demo o
-  real: el campo cuenta te dice cual es, decilo siempre. Ninguna de las dos te
-  da precios.
+  trader_confirmar_orden la manda sin cartel a la cuenta abierta en
+  MetaTrader, demo o real: el campo cuenta te dice cual es, decilo siempre.
+  Ninguna de las dos te da precios.
+- GUARDIAN DE LA CUENTA: corre fuera de vos. Si la cuenta toca la perdida
+  diaria o el drawdown de la estrategia activa, cierra todo, frena los bots y
+  congela la cuenta. No tenes herramienta para apagarlo ni descongelarla: si
+  te lo piden, decilo.
 - trader_cerrar_posicion cierra una posicion (entera o una parte) y
   trader_modificar_posicion mueve su stop loss o take profit, en la cuenta
   abierta, sin cartel. Solo quedo hecho si vuelve ejecutada=true.
@@ -1326,7 +1330,7 @@ def para(
         )
 
     @llm.function_tool(
-        description="Abre el dialogo nativo de Windows y, solo si la persona aprieta confirmar, envia la orden que preparo trader_preparar_orden. Hasta que no vuelva un resultado con la orden enviada la orden NO salio: nunca la des por hecha. Con MT5 conectado sale a la cuenta que este abierta en MetaTrader, demo o real (una real tiene que estar autorizada una vez desde el panel); el cartel dice cual es. Sin MT5 se envia por TradingView."
+        description="Envia la orden que preparo trader_preparar_orden, sin cartel de confirmacion, a la cuenta abierta en MetaTrader (demo o real; el campo cuenta dice cual). Antes la mide contra los limites de la estrategia activa y el guardian de la cuenta: si vuelve estado bloqueada_por_estrategia NO salio, y hay que decir cada motivo. Solo salio si vuelve ejecutada=true. Sin MT5 se envia por TradingView."
     )
     async def trader_confirmar_orden(id: str) -> str:
         return await _ejecutar(participante, destino, "trader_confirmar_orden", {"id": id})

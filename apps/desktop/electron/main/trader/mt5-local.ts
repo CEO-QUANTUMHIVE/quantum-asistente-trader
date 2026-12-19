@@ -41,10 +41,14 @@ export interface RiesgoMt5 {
   resultadoCerradoHoy: number;
   operacionesHoy: number;
   posicionesAbiertas: number;
+  posiciones: Array<{ ticket: number; simbolo: string; magico: number; volumen: number; flotante: number }>;
   horaServidor: number;
-  simbolo: SimboloMt5;
-  bid: number;
-  ask: number;
+  /** AAAA-MM-DD del servidor del bróker. */
+  diaServidor: string;
+  /** null si se pidió sin símbolo (el guardián mira la cuenta entera). */
+  simbolo: SimboloMt5 | null;
+  bid: number | null;
+  ask: number | null;
 }
 
 export type EstadoMt5 = {

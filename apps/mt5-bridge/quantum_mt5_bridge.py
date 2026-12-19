@@ -6,7 +6,7 @@ import argparse
 import json
 import os
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -168,11 +168,14 @@ class AdaptadorMt5:
         """
         estado = self.estado()
         cuenta = self.mt5.account_info()
-        simbolo = self.simbolo({"simbolo": datos.get("simbolo", "")})
-        tick = self.mt5.symbol_info_tick(simbolo["simbolo"])
-        if tick is None:
+        pedido = str(datos.get("simbolo", "") or "").strip()
+        simbolo = self.simbolo({"simbolo": pedido}) if pedido else None
+        tick = self.mt5.symbol_info_tick(simbolo["simbolo"]) if simbolo else None
+        if simbolo and tick is None:
             raise RuntimeError(f"No pude obtener el precio actual de {simbolo['simbolo']}.")
-        ahora_servidor = int(getattr(tick, "time", 0) or 0)
+        # Sin símbolo (el guardián mira la cuenta entera) la hora del servidor
+        # sale de la información del terminal.
+        ahora_servidor = int(getattr(tick, "time", 0) or 0) if tick else self._hora_servidor()
         inicio_dia = ahora_servidor - ahora_servidor % 86_400
         tratos = self.mt5.history_deals_get(datetime.now() - timedelta(days=3), datetime.now() + timedelta(days=2))
         abiertas = self.mt5.positions_get()
@@ -191,11 +194,35 @@ class AdaptadorMt5:
             "resultadoCerradoHoy": round(cerrado_hoy, 2),
             "operacionesHoy": sum(1 for t in de_hoy if t.entry == 0),
             "posicionesAbiertas": len(abiertas),
+            "posiciones": [
+                {
+                    "ticket": int(p.ticket),
+                    "simbolo": str(getattr(p, "symbol", "")),
+                    "magico": int(getattr(p, "magic", 0) or 0),
+                    "volumen": float(getattr(p, "volume", 0) or 0),
+                    "flotante": round(float(getattr(p, "profit", 0) or 0) + float(getattr(p, "swap", 0) or 0), 2),
+                }
+                for p in abiertas
+            ],
             "horaServidor": ahora_servidor,
+            "diaServidor": datetime.fromtimestamp(inicio_dia, timezone.utc).strftime("%Y-%m-%d"),
             "simbolo": simbolo,
-            "bid": float(tick.bid),
-            "ask": float(tick.ask),
+            "bid": float(tick.bid) if tick else None,
+            "ask": float(tick.ask) if tick else None,
         }
+
+    def _hora_servidor(self) -> int:
+        """La hora del servidor del bróker, en segundos, sin depender de un símbolo."""
+        for nombre in ("EURUSD", "US30", "XAUUSD"):
+            tick = self.mt5.symbol_info_tick(nombre)
+            if tick is not None and getattr(tick, "time", 0):
+                return int(tick.time)
+        for simbolo in self.mt5.symbols_get() or ():
+            if getattr(simbolo, "visible", False):
+                tick = self.mt5.symbol_info_tick(simbolo.name)
+                if tick is not None and getattr(tick, "time", 0):
+                    return int(tick.time)
+        raise RuntimeError("No pude saber la hora del servidor: no hay ningún símbolo con precio.")
 
     def enviar(self, datos: dict[str, Any]) -> dict[str, Any]:
         estado = self.estado()

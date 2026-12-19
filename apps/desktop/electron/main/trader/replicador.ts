@@ -87,6 +87,18 @@ export type DependenciasSeguidor = {
   datosSimbolo?: (simbolo: string) => Promise<DatosSimbolo>;
   /** El saldo de la cuenta que está abierta en este terminal. */
   saldoCuenta?: () => Promise<number>;
+  /**
+   * Mide la orden contra la estrategia activa y el guardián de esta máquina.
+   * Devuelve los motivos por los que no puede salir (vacío si puede).
+   */
+  verificarOrden?: (orden: {
+    simbolo: string;
+    lado: 'compra' | 'venta';
+    cantidad: number;
+    precio?: number;
+    stopLoss?: number;
+    takeProfit?: number;
+  }) => Promise<string[]>;
   fetchImpl?: typeof fetch;
 };
 
@@ -171,12 +183,17 @@ export class Seguidor {
 
     if (orden.accion === 'mover_sl') {
       if (!orden.positionId) throw new Error('La orden vino sin la posición a mover.');
+      // Sólo lo que vino: el puente toma un sl o tp vacío como "sacar el
+      // stop", y mandar null sacaba el stop que no se pidió tocar.
+      const sl = orden.movimiento?.sl;
+      const tp = orden.movimiento?.tp;
+      if (sl == null && tp == null) throw new Error('La orden vino sin stop ni objetivo a mover.');
       return {
         ...base,
         positionId: orden.positionId,
         simbolo: orden.simbolo,
-        sl: orden.movimiento?.sl ?? null,
-        tp: orden.movimiento?.tp ?? null,
+        ...(sl != null ? { sl } : {}),
+        ...(tp != null ? { tp } : {}),
       };
     }
 
@@ -190,6 +207,17 @@ export class Seguidor {
     if (!regla) throw new Error('Esta cuenta no tiene regla de tamaño cargada.');
     const lote = await this.tamanoPara(orden, regla);
     if (lote <= 0) throw new Error('Esta cuenta no tiene regla de tamaño cargada.');
+    if (this.dependencias.verificarOrden) {
+      const motivos = await this.dependencias.verificarOrden({
+        simbolo: orden.simbolo,
+        lado: orden.lado,
+        cantidad: lote,
+        ...(orden.tipoOrden && orden.tipoOrden !== 'mercado' && orden.precio ? { precio: orden.precio } : {}),
+        ...(orden.sl ? { stopLoss: orden.sl } : {}),
+        ...(orden.tp ? { takeProfit: orden.tp } : {}),
+      });
+      if (motivos.length > 0) throw new Error(`La estrategia de esta cuenta no la deja: ${motivos.join(' ')}`);
+    }
     return {
       ...base,
       simbolo: orden.simbolo,

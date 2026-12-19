@@ -301,10 +301,62 @@ export function evaluarLimites(args: {
   return { permitida: violaciones.length === 0, estrategia, violaciones, medido };
 }
 
+export interface EstadoCuentaGuardian {
+  balance: number;
+  equity: number;
+  resultadoCerradoHoy: number;
+}
+
+/**
+ * Lo que mira el guardián cada pocos segundos: si la cuenta ya pasó la pérdida
+ * diaria o el piso del drawdown de la estrategia activa. Sin esos dos límites
+ * no hay nada que vigilar. Pura, para probarla sin terminal.
+ */
+export function motivoParaFrenar(
+  limites: LimitesEstrategia,
+  cuenta: EstadoCuentaGuardian,
+  balanceReferencia: number | undefined,
+): { motivo: string; permanente: boolean } | null {
+  if (limites.drawdownMaxPct !== undefined) {
+    const referencia = limites.balanceReferencia ?? balanceReferencia;
+    if (referencia !== undefined) {
+      const piso = referencia * (1 - limites.drawdownMaxPct / 100);
+      if (cuenta.equity <= piso + 1e-9) {
+        return {
+          motivo: `La equity (${redondear(cuenta.equity)}) llegó al piso del drawdown de ${limites.drawdownMaxPct}% (${redondear(piso)}).`,
+          permanente: true,
+        };
+      }
+    }
+  }
+  if (limites.perdidaDiariaMaxPct !== undefined) {
+    const inicioDia = cuenta.balance - cuenta.resultadoCerradoHoy;
+    const resultadoDia = cuenta.equity - inicioDia;
+    const tope = (limites.perdidaDiariaMaxPct / 100) * inicioDia;
+    if (resultadoDia <= -tope + 1e-9) {
+      return {
+        motivo: `La pérdida del día (${redondear(resultadoDia)}) llegó al límite de ${limites.perdidaDiariaMaxPct}% (${redondear(tope)}).`,
+        permanente: false,
+      };
+    }
+  }
+  return null;
+}
+
+interface Congelamiento {
+  /** Día del servidor del bróker, AAAA-MM-DD: el congelamiento vence al cambiar. */
+  dia: string;
+  motivo: string;
+  /** Si fue por drawdown no vence con el día: la cuenta quedó bajo el piso. */
+  permanente?: boolean;
+}
+
 interface DatosAlmacen {
   estrategiaActiva: string | null;
   /** Primer saldo visto de cada cuenta, para el drawdown cuando la estrategia no da uno. */
   referencias: Record<string, number>;
+  /** Cuentas que el guardián frenó, por login. Ninguna herramienta del modelo lo borra. */
+  congeladas: Record<string, Congelamiento>;
 }
 
 /** La estrategia activa y los saldos de referencia, en un archivo por trader. */
@@ -321,9 +373,10 @@ export class AlmacenLimites {
       return {
         estrategiaActiva: typeof datos.estrategiaActiva === 'string' ? datos.estrategiaActiva : null,
         referencias: datos.referencias && typeof datos.referencias === 'object' ? datos.referencias : {},
+        congeladas: datos.congeladas && typeof datos.congeladas === 'object' ? datos.congeladas : {},
       };
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { estrategiaActiva: null, referencias: {} };
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { estrategiaActiva: null, referencias: {}, congeladas: {} };
       throw error;
     }
   }
@@ -342,6 +395,22 @@ export class AlmacenLimites {
   async activar(nombre: string | null): Promise<void> {
     const datos = await this.leer();
     await this.escribir({ ...datos, estrategiaActiva: nombre });
+  }
+
+  /** El guardián frena la cuenta por el resto del día del bróker (o para siempre, si fue drawdown). */
+  async congelar(cuenta: string, dia: string, motivo: string, permanente = false): Promise<void> {
+    const datos = await this.leer();
+    await this.escribir({
+      ...datos,
+      congeladas: { ...datos.congeladas, [cuenta]: { dia, motivo, ...(permanente ? { permanente } : {}) } },
+    });
+  }
+
+  /** El motivo si la cuenta está frenada hoy; null si no. `dia` es el del servidor. */
+  async congelada(cuenta: string, dia: string): Promise<string | null> {
+    const registro = (await this.leer()).congeladas[cuenta];
+    if (!registro) return null;
+    return registro.permanente || registro.dia === dia ? registro.motivo : null;
   }
 
   /** Devuelve el saldo de referencia de la cuenta y, si no había, guarda el actual. */

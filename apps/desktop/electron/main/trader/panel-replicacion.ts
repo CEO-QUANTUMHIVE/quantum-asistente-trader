@@ -20,7 +20,7 @@ import type {
   ReglaTamano,
   ResultadoReplicacion,
 } from '../../canales.js';
-import { Seguidor } from './replicador.js';
+import { Seguidor, type DependenciasSeguidor } from './replicador.js';
 import { HubReplicacion, type CuentaInstancia } from './replicacion.js';
 
 /** Cuánto se espera a que contesten las máquinas antes de dar el número por bueno. */
@@ -47,6 +47,8 @@ export type OpcionesPanel = {
   puenteUrl: string;
   puenteClave: string;
   rutaReglas: string;
+  /** Límites de la estrategia activa y guardián de esta máquina. */
+  verificarOrden?: DependenciasSeguidor['verificarOrden'];
   fetchImpl?: typeof fetch;
   retrasar?: (ms: number) => Promise<void>;
 };
@@ -76,6 +78,7 @@ export class PanelReplicacion {
       // por defecto es 0, lo que deja a `riesgo_pct` en el lote mínimo.
       datosSimbolo: async () => ({ valorPuntoPorLote: 0, paso: 0.01, minimo: 0.01 }),
       saldoCuenta: async () => 0,
+      ...(opciones.verificarOrden ? { verificarOrden: opciones.verificarOrden } : {}),
     });
     this.hub = new HubReplicacion({
       url: opciones.motorUrl,

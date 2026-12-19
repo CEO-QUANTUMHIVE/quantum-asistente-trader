@@ -104,6 +104,11 @@ export interface DependenciasBots {
   /** El terminal64.exe en uso, o el último usado. */
   rutaTerminal: () => Promise<string | null>;
   confirmar: (pedido: Confirmacion) => Promise<boolean>;
+  /**
+   * Mide el bot contra la estrategia activa y el guardián antes de ponerlo:
+   * devuelve los motivos por los que no puede operar (vacío si puede).
+   */
+  verificarBot?: (bot: { simbolo: string; lote?: number; stopPuntos?: number; tpPuntos?: number }) => Promise<string[]>;
   /** %APPDATA%\MetaQuotes\Terminal */
   carpetaDatos: string;
   compilar?: (metaeditor: string, fuente: string, log: string) => Promise<void>;
@@ -405,7 +410,18 @@ export class BotsMt5 {
     const { experts } = await this.carpetas();
     const ficha = await this.ficha(experts, nombre);
     await this.exigirNingunoOperando(experts);
-    const cuenta = await this.cuentaDemo();
+    const cuenta = await this.cuentaOperable();
+    const motivos = this.deps.verificarBot
+      ? await this.deps.verificarBot({
+          simbolo: ficha.simbolo,
+          ...(ficha.lote !== undefined ? { lote: ficha.lote } : {}),
+          ...(ficha.stopPuntos !== undefined ? { stopPuntos: ficha.stopPuntos } : {}),
+          ...(ficha.tpPuntos !== undefined ? { tpPuntos: ficha.tpPuntos } : {}),
+        })
+      : [];
+    if (motivos.length > 0) {
+      throw new ErrorValidacion(`La estrategia activa no deja poner ${nombre}: ${motivos.join(' ')}`);
+    }
     return this.empezar({ nombre, tipo: 'operar', fase: 'esperando_confirmacion' }, async (trabajo) => {
       const test = ficha.ultimoTest;
       const esFtmo = /ftmo/i.test(String(cuenta.servidor));
@@ -413,7 +429,7 @@ export class BotsMt5 {
         titulo: 'Poner bot a operar',
         mensaje: `${nombre} va a abrir operaciones SOLO, sin volver a preguntarte.`,
         detalle: [
-          `Cuenta: ${cuenta.cuentaActiva} (DEMO) en ${cuenta.servidor}`,
+          `Cuenta: ${cuenta.cuentaActiva} (${cuenta.demo === true ? 'DEMO' : 'REAL, DINERO REAL'}) en ${cuenta.servidor}`,
           `Símbolo: ${ficha.simbolo}, ${ficha.temporalidad}`,
           ...(ficha.lote === undefined
             ? ['Lote, stop loss y take profit: los decide el EA. Puede no usar stop.']
@@ -627,17 +643,23 @@ export class BotsMt5 {
   private async enganchar(ficha: FichaBot, cuenta: string): Promise<unknown> {
     const { ruta, experts } = await this.carpetas();
     // Entre el cartel y el clic pudieron cambiar de cuenta en MetaTrader.
-    const ahora = await this.cuentaDemo();
+    const ahora = await this.cuentaOperable();
     if (String(ahora.cuentaActiva) !== cuenta) {
       throw new ErrorMt5(`Confirmaste la cuenta ${cuenta} y ahora está abierta la ${ahora.cuentaActiva}. No puse el bot.`);
     }
     // La cuenta va compilada y no en un .set: si MT5 no puede leer el .set
     // sigue con los valores por defecto y sólo lo dice en su log.
     const fuente = join(experts, `${ficha.nombre}.mq5`);
-    const codigo = (await leerTexto(fuente)).replace(/^(input long\s+InpCuenta\s*=\s*)\d+;/m, `$1${cuenta};`);
+    // La traba de cuenta sigue: el bot sólo opera en la cuenta en que se puso.
+    // La de demo se apaga en una cuenta real: Sergio pidió que opere en las dos
+    // (19/12/2026). Lo que lo frena es la estrategia activa y el guardián.
+    const soloDemo = ahora.demo === true ? 'true' : 'false';
+    const codigo = (await leerTexto(fuente))
+      .replace(/^(input long\s+InpCuenta\s*=\s*)\d+;/m, `$1${cuenta};`)
+      .replace(/^(input bool\s+InpSoloDemo\s*=\s*)(true|false);/m, `$1${soloDemo};`);
     const parametros = parametrosDe(codigo);
-    if (parametros['InpCuenta'] !== cuenta || parametros['InpSoloDemo'] !== 'true') {
-      throw new ErrorMt5('El bot no tiene la traba de cuenta demo. Volvé a generarlo.');
+    if (parametros['InpCuenta'] !== cuenta || parametros['InpSoloDemo'] !== soloDemo) {
+      throw new ErrorMt5('El bot no tiene la traba de cuenta. Volvé a generarlo.');
     }
     const errores = await this.compilar(fuente, codigo);
     if (errores.length > 0) throw new ErrorMt5(`No compiló: ${errores.join('; ')}`);
@@ -732,14 +754,27 @@ export class BotsMt5 {
     if (!conectado) throw new ErrorMt5(detalle);
   }
 
-  private async cuentaDemo(): Promise<EstadoMt5> {
+  /** La cuenta abierta, demo o real. Hace falta saber cuál es para la traba. */
+  private async cuentaOperable(): Promise<EstadoMt5> {
     const cuenta = await this.deps.puente.estado();
-    if (cuenta.demo !== true) {
-      throw new ErrorValidacion(
-        `La cuenta ${cuenta.cuentaActiva ?? ''} es de dinero real. En esta versión los bots sólo operan en cuentas demo.`,
-      );
-    }
+    if (!cuenta.cuentaActiva) throw new ErrorMt5('MetaTrader 5 no tiene una cuenta abierta.');
     return cuenta;
+  }
+
+  /** Frena todos los bots que estén operando en este terminal. Lo usa el guardián. */
+  async detenerTodos(): Promise<string[]> {
+    const { experts } = await this.carpetas();
+    const frenados: string[] = [];
+    for (const nombre of await this.nombres(experts)) {
+      if (!(await this.vivo(nombre))) continue;
+      try {
+        await this.detener({ nombre });
+        frenados.push(nombre);
+      } catch {
+        // Uno que no contesta no frena a los otros; el guardián igual cierra sus posiciones.
+      }
+    }
+    return frenados;
   }
 
   /** Las carpetas del terminal en uso; `origin.txt` dice de qué instalación es cada una. */

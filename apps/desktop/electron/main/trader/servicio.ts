@@ -1,4 +1,3 @@
-import { dialog } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { CATEGORIAS_MEMORIA, type CategoriaMemoria, type MemoriaTrader } from './memoria.js';
 import type { ClienteMcpTrader } from './mcp.js';
@@ -11,6 +10,7 @@ import {
   type AlmacenLimites,
   type DatosCuenta,
   type Evaluacion,
+  type LimitesEstrategia,
 } from './limites-estrategia.js';
 import type { Mt5Mcp } from './mt5-mcp.js';
 import type { NavegadorQuantum } from '../navegador.js';
@@ -1105,36 +1105,13 @@ export class ServicioTrader {
       this.ordenes.delete(id);
       return { estado: 'bloqueada_por_estrategia', id, estrategia: limites.estrategia, violaciones: limites.violaciones };
     }
-    // La etiqueta sale de la cuenta abierta en MT5, no del modo compilado:
-    // con modo 'paper' el puente igual manda a la cuenta que esté abierta, y
-    // el cartel decía PAPER sobre una cuenta real (19/12/2026).
+    // La cuenta (demo o real) sale de MT5, no del modo compilado: con modo
+    // 'paper' el puente igual manda a la cuenta que esté abierta.
     const usaMt5 = Boolean(this.mt5Local && await this.mt5Local.disponible());
     const cuenta = usaMt5 ? await this.cuentaMt5() : null;
-    const esReal = cuenta ? cuenta.tipo !== 'demo' : this.modo === 'real';
-    const detalle = [
-      cuenta
-        ? `Cuenta: ${cuenta.etiqueta}`
-        : `Modo: ${esReal ? 'REAL (DINERO REAL)' : 'PAPER (SIMULADO)'}`,
-      `${orden.lado.toUpperCase()} ${orden.cantidad} ${orden.simbolo}`,
-      `Tipo: ${orden.tipo}`,
-      orden.precio ? `Precio: ${orden.precio}` : null,
-      orden.stopLoss ? `Stop loss: ${orden.stopLoss}` : null,
-      orden.takeProfit ? `Take profit: ${orden.takeProfit}` : null,
-    ].filter(Boolean).join('\n');
-    const confirmacion = await dialog.showMessageBox({
-      type: esReal ? 'warning' : 'info',
-      title: esReal ? 'CONFIRMAR OPERACION REAL' : cuenta ? 'Confirmar operacion en DEMO' : 'Confirmar operacion simulada',
-      message: esReal
-        ? 'ATENCION: esta operacion usa DINERO REAL. Revisala cuidadosamente.'
-        : 'Quantum preparo esta operacion. Revisala antes de enviarla.',
-      detail: detalle,
-      buttons: ['Cancelar', esReal ? 'CONFIRMAR REAL' : cuenta ? 'Confirmar DEMO' : 'Confirmar PAPER'],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true,
-    });
-    if (confirmacion.response !== 1) return { estado: 'cancelada_por_usuario', id };
-
+    // Sin cartel: Sergio pidió que opere solo, en demo y en real, sin
+    // esperar su clic (19/12/2026). Lo que frena una orden son los límites de
+    // la estrategia activa y el guardián, medidos arriba.
     const pedido = { ...orden, modo: this.modo, confirmacionUsuario: true };
     const resultado = usaMt5 && this.mt5Local
       ? await como(this.mt5Local.enviarOrden(pedido), ErrorMt5)
@@ -1162,7 +1139,11 @@ export class ServicioTrader {
       stopLoss: orden.stopLoss,
       takeProfit: orden.takeProfit,
     });
-    return resultado;
+    return {
+      cuenta: cuenta?.etiqueta ?? (this.modo === 'real' ? 'REAL (sin MT5)' : 'PAPER (sin MT5)'),
+      ...(usaMt5 ? resumenEnvio(resultado) : { detalle: resultado }),
+      limites: resumenLimites(limites),
+    };
   }
 
   /**
@@ -1242,8 +1223,8 @@ export class ServicioTrader {
     if (!this.almacenLimites) throw new ErrorValidacion('Los limites de estrategia no estan disponibles en esta version.');
     const nombre = String(args['nombre'] ?? '').trim();
     if (!nombre) {
-      await this.almacenLimites.activar(null);
-      return { estrategiaActiva: null, aviso: 'Sin estrategia activa: las ordenes salen sin limites de estrategia.' };
+      // El modelo no puede dejar la cuenta sin límites: sólo cambiar de estrategia.
+      throw new ErrorValidacion('Hay que nombrar la estrategia a activar. Para operar sin limites, guarda y activa una estrategia sin limites.');
     }
     const entrada = await this.memoria.estrategia(nombre);
     if (!entrada) throw new ErrorValidacion(`No hay una estrategia guardada con el nombre "${nombre}".`);
@@ -1260,44 +1241,124 @@ export class ServicioTrader {
     };
   }
 
+  /** Para el replicador: los motivos por los que esta orden no puede salir en esta cuenta. */
+  async violacionesParaOrden(o: {
+    simbolo: string;
+    lado: 'compra' | 'venta';
+    cantidad: number;
+    precio?: number;
+    stopLoss?: number;
+    takeProfit?: number;
+  }): Promise<string[]> {
+    const orden: OrdenPreparada = { id: 'replica', tipo: 'mercado', creadaEn: new Date().toISOString(), ...o };
+    return (await this.evaluarLimitesDeOrden(orden)).violaciones;
+  }
+
+  /**
+   * Lo que impide poner un bot: la cuenta congelada por el guardián y, con
+   * estrategia activa, sus activos y su lote máximo. Si el bot trae lote y
+   * stop fijos, también el riesgo por operación, el stop obligatorio y la
+   * pérdida diaria. El horario no se mide acá: las operaciones las abre el EA
+   * cuando quiere; la pérdida diaria y el drawdown los vigila el guardián.
+   */
+  async violacionesParaBot(bot: { simbolo: string; lote?: number; stopPuntos?: number; tpPuntos?: number }): Promise<string[]> {
+    const conDatosFijos = bot.lote !== undefined && bot.stopPuntos !== undefined;
+    const orden: OrdenPreparada = {
+      id: 'bot',
+      simbolo: bot.simbolo,
+      lado: 'compra',
+      tipo: 'mercado',
+      cantidad: bot.lote ?? 0,
+      creadaEn: new Date().toISOString(),
+    };
+    if (conDatosFijos && this.mt5Local && await this.mt5Local.disponible()) {
+      try {
+        const datos = await this.mt5Local.riesgo(bot.simbolo);
+        if (datos.ask !== null && datos.simbolo) {
+          orden.stopLoss = datos.ask - bot.stopPuntos! * datos.simbolo.punto;
+          if (bot.tpPuntos !== undefined) orden.takeProfit = datos.ask + bot.tpPuntos * datos.simbolo.punto;
+        }
+      } catch {
+        // sin precio, los límites que lo necesitan lo dicen solos
+      }
+    }
+    const evaluacion = await this.evaluarLimitesDeOrden(orden, {
+      sinHorario: true,
+      sinOperacionesDelDia: true,
+      soloLoQueSeConoce: !conDatosFijos,
+    });
+    return evaluacion.violaciones;
+  }
+
   /** Mide la orden contra la estrategia activa, con la cuenta real del terminal. */
-  private async evaluarLimitesDeOrden(orden: OrdenPreparada): Promise<Evaluacion> {
+  private async evaluarLimitesDeOrden(
+    orden: OrdenPreparada,
+    opciones: { sinHorario?: boolean; sinOperacionesDelDia?: boolean; soloLoQueSeConoce?: boolean } = {},
+  ): Promise<Evaluacion> {
     const ahora = new Date();
     const nombre = this.almacenLimites ? await this.almacenLimites.estrategiaActiva() : null;
     const base = { simbolo: orden.simbolo, lado: orden.lado, cantidad: orden.cantidad, precio: orden.precio, stopLoss: orden.stopLoss, takeProfit: orden.takeProfit };
+    let cuenta: DatosCuenta | null = null;
+    let balanceReferencia: number | undefined;
+    if (this.almacenLimites && this.mt5Local && await this.mt5Local.disponible()) {
+      try {
+        const datos = await this.mt5Local.riesgo(orden.simbolo);
+        // El guardián congeló la cuenta: no sale nada, haya o no estrategia activa.
+        const congelada = await this.almacenLimites.congelada(datos.cuenta, datos.diaServidor);
+        if (congelada) {
+          return { permitida: false, estrategia: nombre ?? '(guardián)', violaciones: [`El guardián frenó la cuenta: ${congelada}`], medido: {} };
+        }
+        if (datos.simbolo && datos.bid !== null && datos.ask !== null) {
+          cuenta = {
+            balance: datos.balance,
+            equity: datos.equity,
+            resultadoCerradoHoy: datos.resultadoCerradoHoy,
+            operacionesHoy: datos.operacionesHoy,
+            valorPunto: datos.simbolo.valorPunto,
+            punto: datos.simbolo.punto,
+            bid: datos.bid,
+            ask: datos.ask,
+          };
+        }
+        balanceReferencia = await this.almacenLimites.referencia(datos.cuenta, datos.balance);
+      } catch {
+        cuenta = null; // sin datos, los límites que los necesitan frenan la orden
+      }
+    }
     if (!nombre) return evaluarLimites({ estrategia: null, config: null, orden: base, cuenta: null, ahora });
     const entrada = await this.memoria.estrategia(nombre);
     if (!entrada) {
       return {
         permitida: false,
         estrategia: nombre,
-        violaciones: [`La estrategia activa "${nombre}" ya no esta guardada en este equipo. Activa otra o desactivala.`],
+        violaciones: [`La estrategia activa "${nombre}" ya no esta guardada en este equipo. Activa otra.`],
         medido: {},
       };
     }
-    let cuenta: DatosCuenta | null = null;
-    let balanceReferencia: number | undefined;
-    if (this.mt5Local && await this.mt5Local.disponible()) {
-      try {
-        const datos = await this.mt5Local.riesgo(orden.simbolo);
-        cuenta = {
-          balance: datos.balance,
-          equity: datos.equity,
-          resultadoCerradoHoy: datos.resultadoCerradoHoy,
-          operacionesHoy: datos.operacionesHoy,
-          valorPunto: datos.simbolo.valorPunto,
-          punto: datos.simbolo.punto,
-          bid: datos.bid,
-          ask: datos.ask,
-        };
-        balanceReferencia = await this.almacenLimites!.referencia(datos.cuenta, datos.balance);
-      } catch {
-        cuenta = null; // sin datos, los límites que los necesitan frenan la orden
+    const config = configuracionDeEstrategia(entrada.datos);
+    const recortar = (l: LimitesEstrategia): LimitesEstrategia => {
+      const copia = { ...l };
+      if (opciones.sinHorario) delete copia.horario;
+      if (opciones.sinOperacionesDelDia) delete copia.operacionesMaxDia;
+      if (opciones.soloLoQueSeConoce) {
+        // Un EA que decide su propio lote y stop: lo de cada operación lo
+        // controla el guardián con la cuenta, no se puede medir antes.
+        delete copia.loteMaximo;
+        delete copia.riesgoPorOperacionPct;
+        delete copia.ratioMinimo;
+        delete copia.stopLossObligatorio;
+        delete copia.perdidaDiariaMaxPct;
+        delete copia.drawdownMaxPct;
       }
-    }
+      return copia;
+    };
     return evaluarLimites({
       estrategia: nombre,
-      config: configuracionDeEstrategia(entrada.datos),
+      config: {
+        activos: config.activos,
+        limites: recortar(config.limites),
+        porActivo: config.porActivo.map((r) => ({ ...recortar(r), activo: r.activo })),
+      },
       orden: base,
       cuenta,
       balanceReferencia,

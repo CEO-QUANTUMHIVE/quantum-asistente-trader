@@ -48,6 +48,7 @@ import { ClienteMcpTrader } from './trader/mcp.js';
 import { ClaveMt5 } from './trader/clave-mt5.js';
 import { Mt5Mcp } from './trader/mt5-mcp.js';
 import { AlmacenLimites } from './trader/limites-estrategia.js';
+import { GuardianCuenta } from './trader/guardian-cuenta.js';
 import { ServicioTrader, type ModoTrading } from './trader/servicio.js';
 import { ConexionesTrader } from './trader/conexiones.js';
 import { TradingViewDesktop } from './trader/tradingview-desktop.js';
@@ -151,6 +152,7 @@ const inspectorWindows = new InspectorWindows();
 let servicioTrader: ServicioTrader | null = null;
 let conexionesTrader: ConexionesTrader | null = null;
 let botsMt5: BotsMt5 | null = null;
+let guardianCuenta: GuardianCuenta | null = null;
 let mt5Local: Mt5Local | null = null;
 /** El motor de voz propio de esta PC, si el instalador lo trae. Sin él, se usa el remoto. */
 let motorLocal: MotorLocal | null = null;
@@ -936,6 +938,7 @@ app.whenReady().then(() => {
     },
     rutaTerminal: () => conexiones.rutaTerminalMt5(),
     carpetaDatos: join(app.getPath('appData'), 'MetaQuotes', 'Terminal'),
+    verificarBot: (bot) => servicioTrader!.violacionesParaBot(bot),
     confirmar: async (pedido) => {
       const { response } = await dialog.showMessageBox({
         type: pedido.advertencia ? 'warning' : 'info',
@@ -1006,8 +1009,24 @@ app.whenReady().then(() => {
     puenteUrl: mt5Local.url,
     puenteClave: mt5Local.clave,
     rutaReglas: join(app.getPath('userData'), 'reglas-replicacion.json'),
+    verificarOrden: (orden) => servicioTrader!.violacionesParaOrden(orden),
   });
   panelReplicacion.arrancar();
+
+  // El guardián de la cuenta: corre acá, fuera del modelo, y ninguna
+  // herramienta lo apaga. Usa los límites de la estrategia activa.
+  const botsParaGuardian = botsMt5;
+  guardianCuenta = new GuardianCuenta({
+    almacen: almacenLimites,
+    memoria: memoriaTrader,
+    puente: mt5Local,
+    ...(botsParaGuardian ? { detenerBots: async () => { await botsParaGuardian.detenerTodos(); } } : {}),
+    avisar: ({ cuenta, motivo, cerradas, fallidas }) => {
+      console.warn(`[guardian-cuenta] cuenta ${cuenta}: ${motivo} Cerradas ${cerradas}.${fallidas.length ? ` Sin cerrar: ${fallidas.join('; ')}` : ''}`);
+      void eventosTrader?.registrar('GUARDIAN_FRENO', { cuenta, motivo, cerradas, fallidas }).catch(() => {});
+    },
+  });
+  guardianCuenta.iniciar();
 
   registrarIpc();
   orbe = crearOrbe();
@@ -1127,6 +1146,7 @@ app.on('will-quit', () => {
   sesion?.desconectar();
   bandeja?.destroy();
   navegador.cerrar();
+  guardianCuenta?.detener();
   tradingViewDesktop.cerrar();
   panelReplicacion?.detener();
   vigiaCierres?.detener();

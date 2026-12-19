@@ -41,6 +41,7 @@ function crear(opciones: {
   compila?: boolean;
   cierra?: boolean;
   alLanzar?: (config: string) => void;
+  verificarBot?: (bot: { simbolo: string; lote?: number; stopPuntos?: number }) => Promise<string[]>;
 } = {}) {
   const carteles: Confirmacion[] = [];
   const pasos: string[] = [];
@@ -58,6 +59,7 @@ function crear(opciones: {
     conectar: async () => { pasos.push('conectar'); return { conectado: true, detalle: '' }; },
     rutaTerminal: async () => join(raiz, 'MT5', 'terminal64.exe'),
     confirmar: async (c) => { carteles.push(c); return opciones.acepta ?? true; },
+    ...(opciones.verificarBot ? { verificarBot: opciones.verificarBot } : {}),
     carpetaDatos: join(raiz, 'Terminal'),
     compilar: async (_m, fuente, log) => {
       if (opciones.compila === false) utf16(log, `${fuente}(12,5) : error 256: undeclared identifier 'x'\r\nResult: 1 errors`);
@@ -217,10 +219,21 @@ describe('operar', () => {
     expect(readFileSync(join(experts, 'Cruce.mq5'), 'utf8')).toContain('InpCuenta = 77;');
   });
 
-  it('en una cuenta real no llega ni a preguntar', async () => {
-    const { bots, carteles } = crear({ demo: false });
+  it('en una cuenta real opera y lo dice, con la traba de demo apagada', async () => {
+    const { bots, carteles } = crear({ demo: false, alLanzar: () => latido() });
     await bots.instalar(PEDIDO);
-    await expect(bots.operar({ nombre: 'Cruce' })).rejects.toThrow(/dinero real/);
+    await bots.operar({ nombre: 'Cruce' });
+    await terminar(bots);
+    expect(carteles[0]!.detalle).toMatch(/Cuenta: 77 \(REAL, DINERO REAL\)/);
+    const codigo = readFileSync(join(experts, 'Cruce.mq5'), 'utf8');
+    expect(codigo).toContain('InpCuenta = 77;');
+    expect(codigo).toMatch(/InpSoloDemo = false;/);
+  });
+
+  it('si la estrategia activa no lo deja, no llega ni a preguntar', async () => {
+    const { bots, carteles } = crear({ verificarBot: async () => ['EURUSD no está entre los activos de la estrategia (US30).'] });
+    await bots.instalar(PEDIDO);
+    await expect(bots.operar({ nombre: 'Cruce' })).rejects.toThrow(/no está entre los activos/);
     expect(carteles).toEqual([]);
   });
 

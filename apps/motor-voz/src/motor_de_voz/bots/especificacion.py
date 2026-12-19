@@ -7,6 +7,7 @@ un stop en cero o un periodo negativo no es un bot, es un accidente.
 from __future__ import annotations
 
 import re
+import zlib
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -33,6 +34,21 @@ class EspecificacionInvalida(ValueError):
     """La estrategia no se puede convertir en bot. El mensaje dice por que."""
 
 
+
+# Las órdenes que manda el asistente (puente MT5) llevan este número. Un bot
+# con el mismo se mezclaría con ellas en resultados y en el guardián.
+MAGICO_MANUAL = 8142026
+
+
+def magico_para(nombre: str) -> int:
+    """Número mágico propio y estable de cada bot, sacado de su nombre.
+
+    Antes todos los bots generados salían con 8142026: el segundo chocaba con
+    el primero y los dos con las órdenes manuales. 81.000.000 a 81.999.999 no
+    toca ese número.
+    """
+    return 81_000_000 + zlib.crc32(nombre.strip().lower().encode("utf-8")) % 1_000_000
+
 @dataclass(frozen=True)
 class Especificacion:
     nombre: str
@@ -53,7 +69,7 @@ class Especificacion:
     rsi_sobrecompra: float = 70.0
     # ruptura
     ruptura_velas: int = 20
-    magic: int = 8142026
+    magic: int = 0
     extras: dict[str, Any] = field(default_factory=dict, compare=False)
 
     @property
@@ -149,8 +165,12 @@ def validar(datos: dict[str, Any]) -> Especificacion:
         rsi_sobreventa=_real(valor("rsi_sobreventa", 30), "rsi_sobreventa", 1, 99),
         rsi_sobrecompra=_real(valor("rsi_sobrecompra", 70), "rsi_sobrecompra", 1, 99),
         ruptura_velas=_entero(valor("ruptura_velas", 20), "ruptura_velas", 2, 1000),
-        magic=_entero(valor("magic", 8142026), "magic", 1, 2_147_483_647),
+        magic=_entero(valor("magic", magico_para(nombre)), "magic", 1, 2_147_483_647),
     )
+    if especificacion.magic == MAGICO_MANUAL:
+        raise EspecificacionInvalida(
+            f"El número mágico {MAGICO_MANUAL} es de las órdenes que manda el asistente; elegí otro."
+        )
     if tipo == "cruce_medias" and especificacion.media_rapida >= especificacion.media_lenta:
         raise EspecificacionInvalida("media_rapida tiene que ser menor que media_lenta.")
     if tipo == "rsi" and especificacion.rsi_sobreventa >= especificacion.rsi_sobrecompra:

@@ -30,6 +30,7 @@ export const TIPOS_EVENTO_TRADER = [
   'EMOCION_REPORTADA',
   'PERDIDA',
   'GANANCIA',
+  'GUARDIAN_FRENO',
 ] as const;
 export type TipoEventoTrader = (typeof TIPOS_EVENTO_TRADER)[number];
 

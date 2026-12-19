@@ -282,8 +282,11 @@ Todo verificado en vivo el 2026-12-19, build 6410:
 - **El probador de FTMO cobra comisión cero** en US30; la cuenta cobra algo.
 - **Los ticks reales llenan el disco y bajan lento** (2,5 meses de US100: 80 MB y
   más de dos minutos). Con menos de 5 GB libres `probar` los rechaza.
-- Un bot se pone en cuentas demo solamente, y siempre con el cartel de Windows.
-  La confirmación está en el proceso principal, no en el prompt.
+- Un bot se pone en demo o en real (pedido de Sergio, 19/12/2026), con el cartel
+  de Windows al ponerlo. La traba de cuenta (`InpCuenta`) sigue; `InpSoloDemo`
+  se escribe según la cuenta. Antes de ponerlo se mide contra la estrategia
+  activa, y el guardián de la cuenta (`trader/guardian-cuenta.ts`) lo frena si
+  se toca la pérdida diaria o el drawdown.
 
 ### 10. "Lo estoy haciendo" y no pasa nada: Groq rechazó la llamada
 

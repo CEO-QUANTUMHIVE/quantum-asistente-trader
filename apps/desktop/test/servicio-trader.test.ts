@@ -318,23 +318,31 @@ describe('ServicioTrader con TradingView Desktop local', () => {
     });
   });
 
-  it('si la persona cancela el dialogo, no se guarda nada en la bitacora', async () => {
+  it('confirmar manda sin cartel de Windows y dice la cuenta', async () => {
     const electron = await import('electron');
-    (electron.dialog.showMessageBox as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ response: 0 });
+    const mostrar = electron.dialog.showMessageBox as ReturnType<typeof vi.fn>;
+    mostrar.mockClear();
 
     const { mcp, memoria, desktop } = dependencias();
-    const mt5 = { disponible: vi.fn(async () => true), prepararOrden: vi.fn(async () => ({})) };
+    const mt5 = {
+      disponible: vi.fn(async () => true),
+      estado: vi.fn(async () => ({ cuentas: ['55'], cuentaActiva: '55', servidor: 'Broker-Live', demo: false })),
+      prepararOrden: vi.fn(async () => ({})),
+      enviarOrden: vi.fn(async () => ({ resultado: { retcode: 10009 } })),
+    };
     const servicio = new ServicioTrader(
       mcp as never, memoria as never, 'paper', desktop as never, mt5 as never,
     );
 
-    const { id } = await servicio.prepararOrden({
+    const { id, cuenta } = await servicio.prepararOrden({
       simbolo: 'EURUSD', lado: 'venta', tipo: 'mercado', cantidad: 0.1,
     });
     const resultado = await servicio.confirmarOrden(id);
 
-    expect(resultado).toEqual({ estado: 'cancelada_por_usuario', id });
-    expect(memoria.registrarOperacion).not.toHaveBeenCalled();
+    expect(mostrar).not.toHaveBeenCalled();
+    expect(cuenta).toMatch(/^REAL/);
+    expect(resultado).toMatchObject({ ejecutada: true, cuenta: expect.stringMatching(/^REAL/) });
+    expect(mt5.enviarOrden).toHaveBeenCalledWith(expect.objectContaining({ confirmacionUsuario: true }));
   });
 
   it('guarda una estrategia con sus datos estructurados', async () => {
