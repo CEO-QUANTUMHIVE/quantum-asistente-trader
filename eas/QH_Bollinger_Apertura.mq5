@@ -12,7 +12,14 @@
 //|     arriba: venta; mecha abajo: compra).
 //|   - Bandas que se expanden = ruptura: se opera a favor de la banda
 //|     (mecha arriba: compra; mecha abajo: venta).
+//|   - Multi-temporalidad (agregado en la misma llamada): el mismo patron
+//|     (mecha fuera de la banda que rechaza la banda) en M1, M5, M15 y H1.
+//|     Cuantas mas temporalidades coinciden, mas probabilidad, y pesan mas
+//|     las mas altas. Banda expandida: a favor; contraida: en contra.
 //|   Todo con datos de MT5, sin vision.
+//|
+//| "Rechaza la banda" se toma como: la mecha sale y la vela cierra adentro
+//| de la banda (InpExigirRechazo). Es una lectura de sus palabras: a confirmar.
 //|
 //| Los inputs marcados [A CONFIRMAR] no los definio Sergio: tienen un valor
 //| por defecto para poder probar, no son parte de la estrategia.
@@ -25,7 +32,17 @@
 
 input int             InpPeriodoBB       = 30;        // confirmado
 input double          InpDesvioBB        = 3.0;       // confirmado
-input ENUM_TIMEFRAMES InpTemporalidad    = PERIOD_M5; // [A CONFIRMAR]
+input ENUM_TIMEFRAMES InpTemporalidad    = PERIOD_M5; // [A CONFIRMAR] la del ATR del stop/objetivo y del filtro de volatilidad
+input bool            InpExigirRechazo   = true;      // [A CONFIRMAR] la vela tiene que cerrar adentro de la banda
+input int             InpPesoM1          = 1;         // [A CONFIRMAR] pesos: 0 = no se mira esa temporalidad
+input int             InpPesoM5          = 2;
+input int             InpPesoM15         = 3;
+input int             InpPesoH1          = 4;
+input int             InpMinTemporalidades = 2;       // [A CONFIRMAR] cuantas tienen que coincidir
+input int             InpPuntajeMinimo   = 0;         // [A CONFIRMAR] suma de pesos minima; 0 = solo cuenta temporalidades
+input bool            InpCancelarSiHayContra = true;  // [A CONFIRMAR] si alguna temporalidad apunta al reves, no se opera
+input int             InpATRMinPuntos    = 0;         // [A CONFIRMAR] filtro de volatilidad: 0 = sin minimo
+input int             InpATRMaxPuntos    = 0;         // [A CONFIRMAR] 0 = sin maximo
 input int             InpAperturaHora    = 16;        // [A CONFIRMAR] hora del SERVIDOR de la apertura de NY (16:30 = 9:30 NY con GMT+2/+3)
 input int             InpAperturaMinuto  = 30;
 input int             InpVentanaMinutos  = 30;        // [A CONFIRMAR] cuanto despues de la apertura se busca la mecha
@@ -45,7 +62,50 @@ CTrade   trade;
 datetime ultimaVela = 0;
 datetime diaContado = 0;
 int      operacionesHoy = 0;
-int hBB = INVALID_HANDLE, hATR = INVALID_HANDLE;
+int hATR = INVALID_HANDLE;
+ENUM_TIMEFRAMES TFS[4] = {PERIOD_M1, PERIOD_M5, PERIOD_M15, PERIOD_H1};
+string          NOMBRES[4] = {"M1", "M5", "M15", "H1"};
+int             hBB[4] = {INVALID_HANDLE, INVALID_HANDLE, INVALID_HANDLE, INVALID_HANDLE};
+int             PESOS[4];
+
+// Patron en la ultima vela cerrada de una temporalidad.
+// Devuelve +1 (compra), -1 (venta) o 0 (sin patron); falso si faltan datos.
+bool Evaluar(int k, int &direccion, bool &expansion)
+{
+   direccion = 0;
+   expansion = false;
+   int n = InpVelasAncho + 1;
+   double medio[], sup[], inf[];
+   if(CopyBuffer(hBB[k], 0, 1, n, medio) != n || CopyBuffer(hBB[k], 1, 1, n, sup) != n ||
+      CopyBuffer(hBB[k], 2, 1, n, inf) != n)
+      return(false);
+   ArraySetAsSeries(medio, true);
+   ArraySetAsSeries(sup, true);
+   ArraySetAsSeries(inf, true);
+   double suma = 0.0;
+   for(int i = 1; i <= InpVelasAncho; i++)
+      suma += (sup[i] - inf[i]) / medio[i];
+   double anchoMedio = suma / InpVelasAncho;
+   if(anchoMedio <= 0.0 || medio[0] <= 0.0)
+      return(false);
+   expansion = ((sup[0] - inf[0]) / medio[0]) / anchoMedio >= InpFactorExpansion;
+
+   double maximo = iHigh(_Symbol, TFS[k], 1);
+   double minimo = iLow(_Symbol, TFS[k], 1);
+   double cierre = iClose(_Symbol, TFS[k], 1);
+   if(maximo <= 0.0 || minimo <= 0.0 || cierre <= 0.0)
+      return(false);
+   bool arriba = maximo > sup[0] && (!InpExigirRechazo || cierre <= sup[0]);
+   bool abajo  = minimo < inf[0] && (!InpExigirRechazo || cierre >= inf[0]);
+   if(arriba == abajo)
+      return(true);   // ninguna mecha afuera, o las dos: sin patron
+   // Contraida (lateral): en contra de la mecha, hacia adentro. Expandida: a favor.
+   if(expansion)
+      direccion = arriba ? 1 : -1;
+   else
+      direccion = arriba ? -1 : 1;
+   return(true);
+}
 
 bool CuentaPermitida()
 {
@@ -126,11 +186,13 @@ void OnTick()
       return;
    }
 
-   datetime vela = iTime(_Symbol, InpTemporalidad, 0);
+   // Se evalua en cada vela M1 nueva: las temporalidades mas altas se leen
+   // en su ultima vela cerrada.
+   datetime vela = iTime(_Symbol, PERIOD_M1, 0);
    if(vela == 0 || vela == ultimaVela)
       return;
-   // Solo velas cerradas que empezaron dentro de la ventana de la apertura.
-   datetime inicioCerrada = iTime(_Symbol, InpTemporalidad, 1);
+   // Solo dentro de la ventana de la apertura.
+   datetime inicioCerrada = iTime(_Symbol, PERIOD_M1, 1);
    if(inicioCerrada < apertura || inicioCerrada >= apertura + InpVentanaMinutos * 60)
    {
       ultimaVela = vela;
@@ -142,35 +204,43 @@ void OnTick()
       return;
    }
 
-   // Buffers de iBands: 0 = media, 1 = superior, 2 = inferior.
-   int n = InpVelasAncho + 1;
-   double medio[], sup[], inf[], atr[];
-   if(CopyBuffer(hBB, 0, 1, n, medio) != n || CopyBuffer(hBB, 1, 1, n, sup) != n ||
-      CopyBuffer(hBB, 2, 1, n, inf) != n || CopyBuffer(hATR, 0, 1, 1, atr) != 1)
-      return;   // sin datos todavia: se reintenta en el proximo tick
-   ultimaVela = vela;
-   ArraySetAsSeries(medio, true);
-   ArraySetAsSeries(sup, true);
-   ArraySetAsSeries(inf, true);
-
-   double ancho = (sup[0] - inf[0]) / medio[0];
-   double suma = 0.0;
-   for(int i = 1; i <= InpVelasAncho; i++)
-      suma += (sup[i] - inf[i]) / medio[i];
-   double anchoMedio = suma / InpVelasAncho;
-   if(anchoMedio <= 0.0)
+   double atr[];
+   if(CopyBuffer(hATR, 0, 1, 1, atr) != 1)
       return;
-   bool expansion = ancho / anchoMedio >= InpFactorExpansion;
-
-   double maximo = iHigh(_Symbol, InpTemporalidad, 1);
-   double minimo = iLow(_Symbol, InpTemporalidad, 1);
-   bool mechaArriba = maximo > sup[0];
-   bool mechaAbajo  = minimo < inf[0];
-   if(mechaArriba == mechaAbajo)
-      return;   // ninguna mecha afuera, o las dos (vela ambigua): no se opera
-
-   // Lateral: hacia adentro. Expansion: a favor de la banda tocada.
-   bool compra = expansion ? mechaArriba : mechaAbajo;
+   int puntos[2] = {0, 0}, cuantas[2] = {0, 0};   // [0] compra, [1] venta
+   string detalle = "";
+   for(int k = 0; k < 4; k++)
+   {
+      if(PESOS[k] <= 0)
+         continue;
+      int dir;
+      bool expandida;
+      if(!Evaluar(k, dir, expandida))
+         return;   // sin datos de alguna temporalidad: se reintenta
+      if(dir == 0)
+         continue;
+      int lado = dir > 0 ? 0 : 1;
+      puntos[lado] += PESOS[k];
+      cuantas[lado]++;
+      detalle += StringFormat(" %s:%s(%s)", NOMBRES[k], dir > 0 ? "compra" : "venta", expandida ? "expansion" : "lateral");
+   }
+   ultimaVela = vela;
+   int lado = puntos[0] >= puntos[1] ? 0 : 1;
+   int contra = 1 - lado;
+   if(cuantas[lado] < InpMinTemporalidades || puntos[lado] < InpPuntajeMinimo || puntos[lado] == 0)
+      return;
+   if(InpCancelarSiHayContra && cuantas[contra] > 0)
+   {
+      PrintFormat("BollApertura: temporalidades en contra, no se opera:%s", detalle);
+      return;
+   }
+   double atrPuntos = atr[0] / _Point;
+   if((InpATRMinPuntos > 0 && atrPuntos < InpATRMinPuntos) || (InpATRMaxPuntos > 0 && atrPuntos > InpATRMaxPuntos))
+   {
+      PrintFormat("BollApertura: ATR %.0f puntos fuera del filtro [%d, %d]. No se opera.", atrPuntos, InpATRMinPuntos, InpATRMaxPuntos);
+      return;
+   }
+   bool compra = lado == 0;
 
    long spread = SymbolInfoInteger(_Symbol, SYMBOL_SPREAD);
    if(InpSpreadMaxPuntos > 0 && spread > InpSpreadMaxPuntos)
@@ -190,7 +260,8 @@ void OnTick()
    double tp = 0.0;
    if(InpObjetivoATR > 0.0)
       tp = compra ? precio + InpObjetivoATR * atr[0] : precio - InpObjetivoATR * atr[0];
-   string motivo = StringFormat("%s, mecha %s", expansion ? "expansion" : "lateral", mechaArriba ? "arriba" : "abajo");
+   string motivo = StringFormat("BB %d/%d pts", cuantas[lado], puntos[lado]);
+   PrintFormat("BollApertura: %s %s, puntaje %d:%s", compra ? "compra" : "venta", _Symbol, puntos[lado], detalle);
    bool ok = compra
              ? trade.Buy(lote, _Symbol, 0.0, NormalizeDouble(sl, _Digits), tp > 0 ? NormalizeDouble(tp, _Digits) : 0.0, motivo)
              : trade.Sell(lote, _Symbol, 0.0, NormalizeDouble(sl, _Digits), tp > 0 ? NormalizeDouble(tp, _Digits) : 0.0, motivo);
@@ -213,11 +284,25 @@ int OnInit()
       return(INIT_PARAMETERS_INCORRECT);
    }
    trade.SetExpertMagicNumber(InpMagic);
-   hBB  = iBands(_Symbol, InpTemporalidad, InpPeriodoBB, 0, InpDesvioBB, PRICE_CLOSE);
-   hATR = iATR(_Symbol, InpTemporalidad, 14);
-   if(hBB == INVALID_HANDLE || hATR == INVALID_HANDLE)
+   PESOS[0] = InpPesoM1;
+   PESOS[1] = InpPesoM5;
+   PESOS[2] = InpPesoM15;
+   PESOS[3] = InpPesoH1;
+   for(int k = 0; k < 4; k++)
    {
-      PrintFormat("BollApertura: no pude crear los indicadores (error %d).", GetLastError());
+      if(PESOS[k] <= 0)
+         continue;
+      hBB[k] = iBands(_Symbol, TFS[k], InpPeriodoBB, 0, InpDesvioBB, PRICE_CLOSE);
+      if(hBB[k] == INVALID_HANDLE)
+      {
+         PrintFormat("BollApertura: no pude crear las bandas de %s (error %d).", NOMBRES[k], GetLastError());
+         return(INIT_FAILED);
+      }
+   }
+   hATR = iATR(_Symbol, InpTemporalidad, 14);
+   if(hATR == INVALID_HANDLE)
+   {
+      PrintFormat("BollApertura: no pude crear el ATR (error %d).", GetLastError());
       return(INIT_FAILED);
    }
    return(INIT_SUCCEEDED);
@@ -225,6 +310,8 @@ int OnInit()
 
 void OnDeinit(const int reason)
 {
-   if(hBB != INVALID_HANDLE)  IndicatorRelease(hBB);
+   for(int k = 0; k < 4; k++)
+      if(hBB[k] != INVALID_HANDLE)
+         IndicatorRelease(hBB[k]);
    if(hATR != INVALID_HANDLE) IndicatorRelease(hATR);
 }

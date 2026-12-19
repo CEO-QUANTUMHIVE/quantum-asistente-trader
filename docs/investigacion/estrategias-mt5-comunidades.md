@@ -17,6 +17,11 @@ Foco: índices (US30 primero), pedido de Sergio el 19/12.
   - Si las bandas se expanden, es ruptura y se opera a favor de la banda:
     mecha arriba, compra; mecha abajo, venta.
   - Todo sale de los datos de MT5, sin visión.
+  - **Multi-temporalidad (agregado en la misma llamada):** el mismo patrón en
+    M1, M5, M15 y H1. Cuantas más temporalidades coinciden, más probabilidad,
+    y pesan más las más altas. El EA suma un puntaje (pesos 1, 2, 3 y 4) y
+    exige un mínimo de temporalidades que coincidan. Se evalúa en cada vela
+    de M1, mirando la última vela cerrada de cada temporalidad.
 - **Lo que queda a confirmar con Sergio.** Va como inputs con un valor por
   defecto solo para poder probar:
   1. Temporalidad: M5.
@@ -34,6 +39,13 @@ Foco: índices (US30 primero), pedido de Sergio el 19/12.
   10. Riesgo por operación: 0,5%.
   11. Spread máximo: sin filtro.
   12. Si la vela con mecha en las dos bandas se opera: hoy no.
+  13. "Rechaza la banda": la vela cierra adentro de la banda (es mi lectura).
+  14. Pesos por temporalidad: M1=1, M5=2, M15=3, H1=4; peso 0 = no se mira.
+  15. Mínimo de temporalidades que coincidan: 2. Puntaje mínimo: sin mínimo.
+  16. Si alguna temporalidad apunta al revés: no se opera.
+  17. Filtro de volatilidad, ATR mínimo y máximo en puntos: sin filtro.
+  18. Si la H1 cuenta antes de la apertura: la última vela H1 cerrada a las
+      9:30–10:00 NY es, en buena parte, de antes de la apertura.
 - **Abogado del diablo:** con desviación 3, que el precio toque la banda pasa
   poco. En una ventana de 30 minutos después de la apertura pueden salir
   bastante menos de 250 operaciones en el año. El probador lo va a decir. Si
