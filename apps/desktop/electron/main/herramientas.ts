@@ -15,15 +15,17 @@ import {
   type LlamadaHerramienta,
   type RespuestaHerramienta,
 } from './herramientas-definicion.js';
-import { ErrorValidacion, mensajeDeError, tipoDeError } from './errores-rpc.js';
+import { como, ErrorMt5, ErrorValidacion, mensajeDeError, tipoDeError } from './errores-rpc.js';
 import type { NavegadorQuantum } from './navegador.js';
 import type { InspectorWindows } from './windows-uia.js';
 import type { ServicioTrader } from './trader/servicio.js';
+import type { BotsMt5 } from './trader/bots-mt5.js';
 import { MANIFIESTO_HERRAMIENTAS } from './trader/registro/manifiesto.js';
 
 export interface ServiciosHerramientas {
   inspectorWindows?: InspectorWindows;
   trader?: ServicioTrader;
+  bots?: BotsMt5;
   tituloVentana?: () => string | null;
   /**
    * Si el boton Aprender esta prendido. La memoria (trader_recordar,
@@ -366,6 +368,23 @@ async function ejecutarUna(
         output = JSON.stringify(
           await servicios.trader.confirmarOrden(textoRequerido(args['id'], 'id', 100)),
         );
+        break;
+      }
+      case 'trader_instalar_ea':
+      case 'trader_probar_ea':
+      case 'trader_operar_ea':
+      case 'trader_detener_ea':
+      case 'trader_estado_ea': {
+        const bots = servicios.bots;
+        if (!bots) throw new Error('El servicio de bots no esta disponible.');
+        const acciones: Record<string, () => Promise<unknown>> = {
+          trader_instalar_ea: () => bots.instalar(args),
+          trader_probar_ea: () => bots.probar(args),
+          trader_operar_ea: () => bots.operar(args),
+          trader_detener_ea: () => bots.detener(args),
+          trader_estado_ea: () => bots.estado(),
+        };
+        output = JSON.stringify(await como(acciones[llamada.name]!(), ErrorMt5));
         break;
       }
       case 'trader_consultar_memoria': {

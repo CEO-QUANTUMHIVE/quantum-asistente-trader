@@ -32,7 +32,7 @@ async function liberarPuertoPorDefecto(puerto: number): Promise<void> {
   await new Promise((resolver) => setTimeout(resolver, 400));
 }
 
-type EstadoMt5 = {
+export type EstadoMt5 = {
   cuentas: string[];
   cuentaActiva?: string;
   servidor?: string;
@@ -40,6 +40,20 @@ type EstadoMt5 = {
   demo?: boolean;
   conectado?: boolean;
   operacionPermitida?: boolean;
+};
+
+/** Las reglas del símbolo en el bróker conectado. Distancias en puntos. */
+export type SimboloMt5 = {
+  simbolo: string;
+  punto: number;
+  digitos: number;
+  loteMinimo: number;
+  loteMaximo: number;
+  lotePaso: number;
+  distanciaMinima: number;
+  spread: number;
+  /** Cuánto vale un punto con 1 lote, en la moneda de la cuenta. */
+  valorPunto: number;
 };
 
 type DependenciasMt5 = {
@@ -140,6 +154,15 @@ export class Mt5Local {
 
   async prepararOrden(datos: Record<string, unknown>): Promise<unknown> {
     return this.pedir('/preview', datos);
+  }
+
+  async simbolo(nombre: string): Promise<SimboloMt5> {
+    return this.pedir<SimboloMt5>('/simbolo', { simbolo: nombre });
+  }
+
+  /** Comisión + swap + cargos por posición, negativos cuando cuestan. */
+  async costos(desde: string, hasta: string): Promise<Record<string, number>> {
+    return (await this.pedir<{ costos: Record<string, number> }>('/costos', { desde, hasta })).costos;
   }
 
   async enviarOrdenDemo(datos: Record<string, unknown>): Promise<unknown> {

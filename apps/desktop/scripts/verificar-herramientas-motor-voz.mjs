@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 const raiz = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
 const RUTA_PYTHON = resolve(raiz, 'apps/motor-voz/src/motor_de_voz/herramientas_escritorio.py');
+const RUTA_BOTS = resolve(raiz, 'apps/motor-voz/src/motor_de_voz/bots/herramientas.py');
 const RUTA_TS = resolve(raiz, 'apps/desktop/electron/main/herramientas.ts');
 const RUTA_DIAGNOSTICO = resolve(
   fileURLToPath(new URL('..', import.meta.url)),
@@ -49,8 +50,14 @@ function herramientasImplementadasEnTs(texto) {
   return nombres;
 }
 
+/** Las de bots arman el pedido en Python: lo que cruza a Electron es el nombre del _rpc. */
+function herramientasPedidasPorBots(texto) {
+  return [...texto.matchAll(/_rpc\(\s*participante,\s*destino,\s*"(\w+)"/g)].map((m) => m[1]);
+}
+
 export function verificarHerramientasMotorVoz() {
   const python = herramientasDeclaradasEnPython(readFileSync(RUTA_PYTHON, 'utf8'));
+  for (const nombre of herramientasPedidasPorBots(readFileSync(RUTA_BOTS, 'utf8'))) python.add(nombre);
   const ts = herramientasImplementadasEnTs(readFileSync(RUTA_TS, 'utf8'));
 
   const soloEnPython = [...python].filter((n) => !ts.has(n)).sort();

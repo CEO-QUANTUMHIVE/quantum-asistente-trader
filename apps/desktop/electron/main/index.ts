@@ -53,6 +53,7 @@ import { TradingViewDesktop } from './trader/tradingview-desktop.js';
 import { generarDiagnosticoTradingView } from './trader/diagnostico-tradingview.js';
 import { Mt5Local } from './trader/mt5-local.js';
 import { PanelReplicacion } from './trader/panel-replicacion.js';
+import { BotsMt5 } from './trader/bots-mt5.js';
 import { blindarSalidas } from './consola.js';
 import { MotorLocal, usuarioDelEquipo, type EstadoMotor } from './motor-local.js';
 
@@ -148,6 +149,7 @@ const navegador = new NavegadorQuantum();
 const inspectorWindows = new InspectorWindows();
 let servicioTrader: ServicioTrader | null = null;
 let conexionesTrader: ConexionesTrader | null = null;
+let botsMt5: BotsMt5 | null = null;
 let mt5Local: Mt5Local | null = null;
 /** El motor de voz propio de esta PC, si el instalador lo trae. Sin él, se usa el remoto. */
 let motorLocal: MotorLocal | null = null;
@@ -195,6 +197,7 @@ function serviciosHerramientas() {
   return {
     inspectorWindows,
     trader: servicioTrader ?? undefined,
+    bots: botsMt5 ?? undefined,
     tituloVentana: () => estado.ventana,
     aprendiendo: () => estado.aprendiendo === true,
   };
@@ -888,9 +891,33 @@ app.whenReady().then(() => {
       const login = base['login'] ?? base['cuenta'] ?? conexionesTrader?.actual().mt5.cuentaActiva;
       return { ...base, ...(login ? { login } : {}) };
     },
+    (desde, hasta) => mt5Local!.costos(desde, hasta),
   );
   servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader, mt5Mcp, bitacoraTrader);
   conexionesTrader = new ConexionesTrader({ navegador, mt5Local, mt5Mcp });
+  const conexiones = conexionesTrader;
+  botsMt5 = new BotsMt5({
+    puente: mt5Local,
+    conectar: async () => {
+      const { mt5 } = await conexiones.conectarMt5();
+      return { conectado: mt5.estado === 'conectado', detalle: mt5.detalle };
+    },
+    rutaTerminal: () => conexiones.rutaTerminalMt5(),
+    carpetaDatos: join(app.getPath('appData'), 'MetaQuotes', 'Terminal'),
+    confirmar: async (pedido) => {
+      const { response } = await dialog.showMessageBox({
+        type: pedido.advertencia ? 'warning' : 'info',
+        title: pedido.titulo,
+        message: pedido.mensaje,
+        detail: pedido.detalle,
+        buttons: ['Cancelar', pedido.aceptar],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      return response === 1;
+    },
+  });
 
   // Cuando se cierra una operación, el orbe se lo cuenta al agente y él
   // pregunta lo mínimo (setup, cómo se sintió) para anotarlo en la bitácora.

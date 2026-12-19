@@ -187,6 +187,45 @@ def test_cerrar_sin_posicion_abierta_avisa(tmp_path):
         adaptador.cerrar({"positionId": 55, "cantidad": 0.1, "confirmacionUsuario": True})
 
 
+def test_costos_suma_entrada_y_salida_de_cada_posicion(tmp_path):
+    mt5 = Mt5Falso()
+    trato = lambda p, c, s=0.0: SimpleNamespace(position_id=p, commission=c, swap=s, fee=0.0)
+    mt5.history_deals_get = lambda _d, _h: [trato(0, -9.0), trato(5, -1.6), trato(5, -1.6, -0.5), trato(6, 0.0)]
+    adaptador = AdaptadorMt5(mt5, ruta_autorizaciones=str(tmp_path / "a.json"))
+    rango = {"desde": "2026-12-01T00:00:00", "hasta": "2026-12-02T00:00:00"}
+    assert adaptador.costos(rango) == {"costos": {"5": -3.7, "6": 0.0}}
+    mt5.history_deals_get = lambda _d, _h: None
+    with pytest.raises(RuntimeError, match="historial"):
+        adaptador.costos(rango)
+
+
+def _mt5_con_simbolos(*nombres):
+    mt5 = Mt5Falso()
+    ficha = lambda n: SimpleNamespace(
+        name=n, point=0.01, digits=2, volume_min=0.01, volume_max=50.0, volume_step=0.01, visible=True,
+        trade_stops_level=10, spread=150, trade_tick_value=0.1, trade_tick_size=0.1,
+    )
+    mt5.symbol_info = lambda n: ficha(n) if n in nombres else None
+    mt5.symbols_get = lambda: [ficha(n) for n in nombres]
+    return mt5
+
+
+def test_simbolo_encuentra_el_nombre_que_usa_el_broker(tmp_path):
+    adaptador = AdaptadorMt5(_mt5_con_simbolos("EURUSD", "US30.cash"), ruta_autorizaciones=str(tmp_path / "a.json"))
+    datos = adaptador.simbolo({"simbolo": "us30"})
+    assert datos["simbolo"] == "US30.cash"
+    assert datos["distanciaMinima"] == 10
+    assert datos["valorPunto"] == pytest.approx(0.01)
+
+
+def test_simbolo_ambiguo_o_inexistente_no_elige(tmp_path):
+    adaptador = AdaptadorMt5(_mt5_con_simbolos("US30.cash", "US30.fut"), ruta_autorizaciones=str(tmp_path / "a.json"))
+    with pytest.raises(ValueError, match="US30.cash, US30.fut"):
+        adaptador.simbolo({"simbolo": "US30"})
+    with pytest.raises(ValueError, match="no existe"):
+        adaptador.simbolo({"simbolo": "NADA"})
+
+
 def test_cerrar_exige_la_confirmacion_del_usuario(tmp_path):
     mt5 = Mt5Falso()
     adaptador = AdaptadorMt5(mt5, ruta_autorizaciones=str(tmp_path / "a.json"))

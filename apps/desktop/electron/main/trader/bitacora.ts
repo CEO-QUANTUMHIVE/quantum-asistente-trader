@@ -71,7 +71,10 @@ export interface OperacionBitacora {
   precioCierre: number;
   stopLoss?: number;
   takeProfit?: number;
+  /** Neto si hay `costos`; si no, lo que informa MT5 sin comisiones ni swap. */
   profit: number;
+  /** Comisión + swap + cargos, ya sumados en `profit`. Ausente = no se pudieron leer. */
+  costos?: number;
   motivoApertura?: string;
   motivoCierre?: string;
   comentario?: string;
@@ -135,6 +138,8 @@ export interface ResumenBitacora {
   hasta: string;
   operaciones: number;
   profit: number;
+  /** En cuántas no se pudieron leer comisiones: ahí `profit` es bruto. */
+  operacionesSinComisiones?: number;
   ganadoras: number;
   perdedoras: number;
   /** Racha de días consecutivos con profit positivo contando desde el más reciente. */
@@ -541,6 +546,8 @@ export class BitacoraTrader {
     usuario: string,
     private readonly historial: (desde: string, hasta: string) => Promise<unknown>,
     private readonly cuenta?: () => Promise<unknown>,
+    /** Comisión + swap por posición entre dos momentos. El historial no los trae. */
+    private readonly costos?: (desde: string, hasta: string) => Promise<Record<string, number>>,
   ) {
     this.archivo = join(directorio, `${nombreSeguro(usuario)}.json`);
   }
@@ -571,7 +578,23 @@ export class BitacoraTrader {
   }
 
   private async traer(desde: string, hasta: string): Promise<OperacionBitacora[]> {
-    return normalizarHistorial(await this.historial(`${desde}T00:00:00`, `${hasta}T23:59:59`));
+    const ops = normalizarHistorial(await this.historial(`${desde}T00:00:00`, `${hasta}T23:59:59`));
+    if (!this.costos || ops.length === 0) return ops;
+    let costos: Record<string, number>;
+    try {
+      // La comisión puede cobrarse al abrir: el rango arranca en la apertura.
+      const primera = ops.reduce((min, o) => (o.abiertaEn && o.abiertaEn < min ? o.abiertaEn : min), `${desde}T00:00:00`);
+      costos = await this.costos(primera, `${hasta}T23:59:59`);
+    } catch {
+      // Sin costos la bitácora sirve igual, y `operacionesSinComisiones` lo dice.
+      return ops;
+    }
+    return ops.map((op) => {
+      const costo = costos[op.positionId];
+      return costo === undefined
+        ? op
+        : { ...op, costos: costo, profit: Math.round((op.profit + costo) * 100) / 100 };
+    });
   }
 
   /**
@@ -614,7 +637,12 @@ export class BitacoraTrader {
     // MT5 es la verdad de los números: lo que trae ahora pisa lo que había.
     // Lo que no trae no se borra: si el terminal recortó el historial, ese día
     // pasó igual y sacarlo del diario sería mentir.
-    for (const op of leidas) juntadas[op.positionId] = op;
+    for (const op of leidas) {
+      // Una lectura sin comisiones no pisa el neto que ya se sabía.
+      const sabida = juntadas[op.positionId];
+      if (op.costos === undefined && sabida?.costos !== undefined) continue;
+      juntadas[op.positionId] = op;
+    }
 
     const espejo: Espejo = {
       cuenta: cuenta.id,
@@ -701,6 +729,7 @@ export class BitacoraTrader {
 
     const profit = Math.round(dias.reduce((n, d) => n + d.profit, 0) * 100) / 100;
     const racha = rachas(dias);
+    const sinComisiones = delRango.filter((o) => o.costos === undefined).length;
     const conGanancia = dias.filter((d) => d.profit > 0);
     const conPerdida = dias.filter((d) => d.profit < 0);
 
@@ -709,6 +738,7 @@ export class BitacoraTrader {
       hasta,
       operaciones: delRango.length,
       profit,
+      ...(sinComisiones > 0 ? { operacionesSinComisiones: sinComisiones } : {}),
       ganadoras: dias.reduce((n, d) => n + d.ganadoras, 0),
       perdedoras: dias.reduce((n, d) => n + d.perdedoras, 0),
       rachaGanadora: racha.ganadora,

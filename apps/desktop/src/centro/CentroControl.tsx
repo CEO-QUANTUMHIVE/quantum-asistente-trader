@@ -100,6 +100,7 @@ interface ResumenBitacora {
   hasta: string;
   operaciones: number;
   profit: number;
+  operacionesSinComisiones?: number;
   ganadoras: number;
   perdedoras: number;
   rachaGanadora: number;
@@ -938,6 +939,11 @@ function PestanaBitacora({
           ⚠️ MT5 no respondió ({resumen.motivoLectura ?? 'sin conexión con el terminal'}).
           Estos números salen de <strong>lo que el diario tiene guardado, sincronizado el {lecturaGuardada}</strong>.
           Se actualiza solo la próxima vez que MT5 conecte.
+        </p>
+      )}
+      {Boolean(resumen.operacionesSinComisiones) && (
+        <p className="centro-aviso-lectura">
+          En {resumen.operacionesSinComisiones} operaciones falta descontar comisiones y swap. Tocá Conectar MT5 y volvé a entrar.
         </p>
       )}
       <div className="centro-card centro-card-calendario">

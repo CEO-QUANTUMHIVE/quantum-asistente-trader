@@ -18,7 +18,6 @@ import asyncio
 import json
 import logging
 import os
-import pathlib
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from typing import Any
@@ -505,7 +504,7 @@ async def entrypoint(ctx: JobContext) -> None:
                 bots_herramientas.registrar(
                     ctx.room.local_participant,
                     participante.identity,
-                    config.carpeta_eas or str(pathlib.Path.home() / "QuantumTrader" / "EAs"),
+                    lambda texto: session.generate_reply(instructions=notas_del_turno.como_aviso(texto)),
                 )
             )
 

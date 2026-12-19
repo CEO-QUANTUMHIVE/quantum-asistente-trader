@@ -6,7 +6,7 @@ import argparse
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -65,6 +65,60 @@ class AdaptadorMt5:
         if resultado is None:
             raise RuntimeError(f"MT5 no pudo revisar la orden: {self.mt5.last_error()}")
         return {"pedido": pedido, "revision": serializar(resultado)}
+
+    def simbolo(self, datos: dict[str, Any]) -> dict[str, Any]:
+        """Las reglas del símbolo en este bróker, con su nombre exacto.
+
+        Cada bróker le agrega lo suyo ("US30" es "US30.cash" en FTMO): si hay un
+        solo símbolo que empieza así, es ese; si hay varios, se listan.
+        """
+        self.estado()
+        pedido = str(datos.get("simbolo", "")).strip()
+        if not pedido:
+            raise ValueError("Falta el símbolo.")
+        info = self.mt5.symbol_info(pedido)
+        if info is None:
+            nombres = [str(s.name) for s in self.mt5.symbols_get() or ()]
+            iguales = [n for n in nombres if n.lower() == pedido.lower()]
+            parecidos = iguales or [n for n in nombres if n.lower().startswith(pedido.lower())]
+            if len(parecidos) != 1:
+                detalle = f" Parecidos: {', '.join(parecidos[:10])}." if parecidos else ""
+                raise ValueError(f"El símbolo {pedido} no existe en este bróker.{detalle}")
+            info = self.mt5.symbol_info(parecidos[0])
+        # trade_tick_value queda en 0 hasta que el símbolo está en Observación.
+        if not info.visible and self.mt5.symbol_select(info.name, True):
+            info = self.mt5.symbol_info(info.name)
+        return {
+            "simbolo": info.name,
+            "punto": info.point,
+            "digitos": info.digits,
+            "loteMinimo": info.volume_min,
+            "loteMaximo": info.volume_max,
+            "lotePaso": info.volume_step,
+            "distanciaMinima": info.trade_stops_level,
+            "spread": info.spread,
+            "valorPunto": info.trade_tick_value * info.point / (info.trade_tick_size or info.point),
+        }
+
+    def costos(self, datos: dict[str, Any]) -> dict[str, Any]:
+        """Comisión, swap y cargos de cada posición, sumados y con su signo.
+
+        El historial del MCP de MT5 no los trae. Los días de margen son porque
+        MT5 compara contra la hora del servidor y el rango puede venir en otra.
+        """
+        self.estado()
+        margen = timedelta(days=1)
+        desde = datetime.fromisoformat(str(datos.get("desde"))) - margen
+        hasta = datetime.fromisoformat(str(datos.get("hasta"))) + margen
+        tratos = self.mt5.history_deals_get(desde, hasta)
+        if tratos is None:
+            raise RuntimeError(f"MT5 no devolvió el historial: {self.mt5.last_error()}")
+        costos: dict[str, float] = {}
+        for t in tratos:
+            if t.position_id:
+                clave = str(t.position_id)
+                costos[clave] = round(costos.get(clave, 0.0) + t.commission + t.swap + t.fee, 2)
+        return {"costos": costos}
 
     def enviar(self, datos: dict[str, Any]) -> dict[str, Any]:
         estado = self.estado()
@@ -284,6 +338,10 @@ def crear_manejador(adaptador: AdaptadorMt5, token: str):
                 return
             if self.path == "/preview":
                 self._ejecutar(lambda: adaptador.preparar(datos))
+            elif self.path == "/costos":
+                self._ejecutar(lambda: adaptador.costos(datos))
+            elif self.path == "/simbolo":
+                self._ejecutar(lambda: adaptador.simbolo(datos))
             elif self.path == "/order":
                 self._ejecutar(lambda: adaptador.enviar(datos))
             elif self.path == "/close":

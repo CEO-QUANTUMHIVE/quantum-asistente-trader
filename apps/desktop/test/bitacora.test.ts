@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
@@ -555,5 +556,38 @@ describe('errores recurrentes y días malos', () => {
     expect(resumen.diasMalos.map((d) => d.fecha)).toEqual(['2026-10-08']);
     expect(resumen.diasMalos[0]!.nota).toBe('todo mal');
     expect(resumen.diasMalos[0]!.profit).toBe(-40);
+  });
+});
+
+describe('Bitácora: comisiones', () => {
+  const fila = {
+    position_id: '9', type: 'buy', symbol: 'US30.cash', open_time: '2026-12-13T23:00:00', open_volume: 10,
+    open_price: 1, close_time: '2026-12-14T10:00:00', close_price: 2, profit: 100,
+  };
+
+  it('el resultado es neto, y una lectura sin comisiones no lo pisa', async () => {
+    const carpeta = await mkdtemp(join(tmpdir(), 'bitacora-costos-'));
+    let responde = true;
+    const pedidos: string[] = [];
+    const bitacora = new BitacoraTrader(carpeta, 'u', async () => ({ positions: [fila] }), undefined, async (desde) => {
+      pedidos.push(desde);
+      if (!responde) throw new Error('puente cerrado');
+      return { '9': -3.2 };
+    });
+    const neto = await bitacora.resumen('2026-12-14', '2026-12-14');
+    expect(neto.profit).toBe(96.8);
+    expect(neto).not.toHaveProperty('operacionesSinComisiones');
+    expect(pedidos).toEqual(['2026-12-13T23:00:00']);
+
+    responde = false;
+    expect((await bitacora.resumen('2026-12-14', '2026-12-14')).profit).toBe(96.8);
+    await rm(carpeta, { recursive: true, force: true });
+  });
+
+  it('si nunca se pudieron leer, dice en cuántas faltan', async () => {
+    const carpeta = await mkdtemp(join(tmpdir(), 'bitacora-costos-'));
+    const bitacora = new BitacoraTrader(carpeta, 'u', async () => ({ positions: [fila] }));
+    expect(await bitacora.resumen('2026-12-14', '2026-12-14')).toMatchObject({ profit: 100, operacionesSinComisiones: 1 });
+    await rm(carpeta, { recursive: true, force: true });
   });
 });

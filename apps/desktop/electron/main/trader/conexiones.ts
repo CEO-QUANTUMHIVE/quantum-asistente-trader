@@ -325,6 +325,16 @@ export class ConexionesTrader {
     };
   }
 
+  /** El terminal en uso; si no hay ninguno abierto, el último que se usó. */
+  async rutaTerminalMt5(): Promise<string | null> {
+    const detectada = await (this.deps.detectarTerminalMt5 ?? detectarTerminalMt5Corriendo)();
+    // Si lo detectado es la copia liveupdate de la auto-actualización,
+    // buscamos la instalación real en vez de pasarle esa ruta al puente.
+    if (detectada && !esRutaDeActualizacion(detectada)) return detectada;
+    const instalados = await (this.deps.buscarTerminalesMt5Instalados ?? buscarTerminalesMt5Instalados)();
+    return instalados.find((r) => !esRutaDeActualizacion(r)) ?? null;
+  }
+
   async conectarMt5(): Promise<EstadoConexionesTrader> {
     // Un clic en Conectar es un intento fresco: borra el recuerdo del último
     // fracaso para no devolver "no responde" con el terminal ya abierto.
@@ -340,14 +350,7 @@ export class ConexionesTrader {
         // No exigimos que MT5 ya este abierto: el puente lo levanta solo
         // (mt5.initialize() lanza el terminal). Solo le pasamos la ruta,
         // priorizando el terminal en uso para no abrir una segunda instancia.
-        const detectar = this.deps.detectarTerminalMt5 ?? detectarTerminalMt5Corriendo;
-        const buscarInstalados = this.deps.buscarTerminalesMt5Instalados ?? buscarTerminalesMt5Instalados;
-        const detectada = await detectar();
-        // Si lo detectado es la copia liveupdate de la auto-actualización,
-        // buscamos la instalación real en vez de pasarle esa ruta al puente.
-        const ruta = (detectada && !esRutaDeActualizacion(detectada))
-          ? detectada
-          : (await buscarInstalados()).find((r) => !esRutaDeActualizacion(r)) ?? null;
+        const ruta = await this.rutaTerminalMt5();
         if (!ruta) {
           this.estado.mt5 = {
             estado: 'requiere_accion',

@@ -111,7 +111,8 @@ describe('SesionRemota aviso de cierre', () => {
 
   it('con la sala abierta le manda los cierres al agente por RPC', async () => {
     const sala = new SalaFalsa();
-    sala.remoteParticipants.set('agente-trader', { identity: 'agente-trader' });
+    const agente = { identity: 'agente-trader', attributes: { 'lk.agent.state': 'listening' } };
+    sala.remoteParticipants.set(agente.identity, agente);
     const sesion = new SesionRemota(eventos(), async () => ({ token: 't', url: 'wss://voz.test' }), () => sala as never);
     await sesion.enviarTexto('hola');
 
@@ -122,5 +123,43 @@ describe('SesionRemota aviso de cierre', () => {
       payload: JSON.stringify({ cierres: [cierre] }),
       responseTimeout: 10_000,
     });
+  });
+});
+
+describe('SesionRemota primer mensaje', () => {
+  it('no lo manda hasta que el agente puede escucharlo', async () => {
+    const sala = new SalaFalsa();
+    const sesion = new SesionRemota(
+      eventos(),
+      async () => ({ token: 'token', url: 'wss://voz.test' }),
+      () => sala as never,
+    );
+    const envio = sesion.enviarTexto('hola');
+    await vi.waitFor(() => expect(sala.connect).toHaveBeenCalledOnce());
+    const agente = { identity: 'agente-trader', attributes: { 'lk.agent.state': 'initializing' } };
+    sala.remoteParticipants.set(agente.identity, agente);
+    sala.emitir(RoomEvent.ParticipantConnected, agente);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sala.localParticipant.sendText).not.toHaveBeenCalled();
+
+    agente.attributes['lk.agent.state'] = 'listening';
+    sala.emitir(RoomEvent.ParticipantAttributesChanged, {}, agente);
+    await envio;
+    expect(sala.localParticipant.sendText).toHaveBeenCalledWith('hola', { topic: 'lk.chat' });
+  });
+
+  it('si la sala se corta esperando, lo dice', async () => {
+    const sala = new SalaFalsa();
+    const sesion = new SesionRemota(
+      eventos(),
+      async () => ({ token: 'token', url: 'wss://voz.test' }),
+      () => sala as never,
+    );
+    const envio = sesion.enviarTexto('hola');
+    const fallo = expect(envio).rejects.toThrow(/Se corto la conexion/);
+    await vi.waitFor(() => expect(sala.connect).toHaveBeenCalledOnce());
+    await new Promise((r) => setTimeout(r, 0));
+    sala.emitir(RoomEvent.Disconnected);
+    await fallo;
   });
 });

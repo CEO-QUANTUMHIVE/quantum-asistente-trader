@@ -33,6 +33,9 @@ type PedidoHerramienta = {
  * recibe claves de Azure, audio PCM ni tokens permanentes: el renderer pide
  * un JWT temporal, publica el microfono como track y usa `lk.chat` para texto.
  */
+/** El agente tarda entre 7 y 11 s en estar listo; el triple cubre una red lenta. */
+const ESPERA_AGENTE_LISTO_MS = 30_000;
+
 export class SesionRemota {
   private sala: Room | null = null;
   private conectando: Promise<void> | null = null;
@@ -189,6 +192,7 @@ export class SesionRemota {
   async enviarTexto(texto: string): Promise<void> {
     await this.conectar();
     if (!this.sala) throw new Error('La sala remota no esta conectada.');
+    await this.esperarAgenteListo(this.sala);
     await this.sala.localParticipant.sendText(texto, { topic: 'lk.chat' });
   }
 
@@ -230,6 +234,44 @@ export class SesionRemota {
       const detalle = error instanceof Error ? error.message : String(error);
       this.eventos.error(`No se pudo restaurar Modo Aprendizaje: ${detalle}`);
     }
+  }
+
+  /**
+   * LiveKit no guarda los mensajes: lo que se manda antes de que el agente
+   * escuche se pierde sin error. Publica su estado en `lk.agent.state`, y sale
+   * de `initializing` cuando ya registró el chat.
+   */
+  private async esperarAgenteListo(sala: Room): Promise<void> {
+    const listo = (): boolean =>
+      [...sala.remoteParticipants.values()].some((p) => {
+        const estado = p.attributes?.['lk.agent.state'];
+        return Boolean(estado) && estado !== 'initializing';
+      });
+    if (listo()) return;
+    await new Promise<void>((resolve, reject) => {
+      const revisar = (): void => {
+        if (!listo()) return;
+        limpiar();
+        resolve();
+      };
+      const alCortar = (): void => {
+        limpiar();
+        reject(new Error('Se corto la conexion antes de que entrara el asistente.'));
+      };
+      const espera = globalThis.setTimeout(() => {
+        limpiar();
+        reject(new Error('El asistente no termino de conectarse. Volve a mandar el mensaje.'));
+      }, ESPERA_AGENTE_LISTO_MS);
+      const limpiar = (): void => {
+        globalThis.clearTimeout(espera);
+        sala.off(RoomEvent.ParticipantAttributesChanged, revisar);
+        sala.off(RoomEvent.ParticipantConnected, revisar);
+        sala.off(RoomEvent.Disconnected, alCortar);
+      };
+      sala.on(RoomEvent.ParticipantAttributesChanged, revisar);
+      sala.on(RoomEvent.ParticipantConnected, revisar);
+      sala.on(RoomEvent.Disconnected, alCortar);
+    });
   }
 
   private async esperarAgente(sala: Room): Promise<string> {

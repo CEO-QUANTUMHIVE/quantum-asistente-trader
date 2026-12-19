@@ -135,8 +135,6 @@ class Config:
     # Memoria persistente en Postgres (Neon). Vacio = el agente arranca sin
     # memoria (cada sesion empieza limpia, como antes de este cambio).
     database_url: str
-    # Donde trader_generar_ea deja los .mq5. Vacio = ~/QuantumTrader/EAs.
-    carpeta_eas: str = ""
 
 
 def cargar(entorno: dict[str, str] | None = None) -> Config:
@@ -241,7 +239,6 @@ def cargar(entorno: dict[str, str] | None = None) -> Config:
         azure_api_key=e.get("AZURE_OPENAI_API_KEY", ""),
         sin_voz=sin_voz,
         database_url=(e.get("DATABASE_URL") or "").strip(),
-        carpeta_eas=(e.get("EAS_DIR") or "").strip(),
     )
 
 

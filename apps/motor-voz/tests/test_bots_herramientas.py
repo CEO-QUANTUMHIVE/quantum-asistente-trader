@@ -26,18 +26,75 @@ def _ohlcv(n=120):
     return {"success": True, "bars": _velas([1.1 + 0.01 * math.sin(i / 6) for i in range(n)])}
 
 
-def test_generar_guarda_el_mq5(tmp_path) -> None:
-    r = bh.generar_y_guardar(BASE, tmp_path / "eas")
-    assert r["ok"] is True
-    archivo = tmp_path / "eas" / "Cruce9_21.mq5"
-    assert r["archivo"] == str(archivo)
-    assert "OnTick" in archivo.read_text(encoding="utf-8")
+def _herramienta(nombre, monkeypatch, respuestas, avisar=None):
+    """La herramienta pedida, con un RPC falso que contesta en orden."""
+    pedidos = []
+
+    async def falso(participante, destino, rpc, args=None):
+        pedidos.append((rpc, args))
+        return respuestas.pop(0)
+
+    monkeypatch.setattr("motor_de_voz.superherramientas._rpc", falso)
+    monkeypatch.setattr(bh, "CADA_CUANTO_S", 0)
+    return next(t for t in bh.registrar(None, "destino", avisar) if t.info.name == nombre), pedidos
 
 
-def test_generar_rechaza_spec_invalida_sin_escribir(tmp_path) -> None:
-    r = bh.generar_y_guardar({**BASE, "nombre": "../fuera"}, tmp_path)
-    assert r == {"ok": False, "tipo": "VALIDATION_ERROR", "mensaje": r["mensaje"]}
-    assert list(tmp_path.iterdir()) == []
+def test_generar_manda_el_codigo_a_la_app(monkeypatch) -> None:
+    generar, pedidos = _herramienta("trader_generar_ea", monkeypatch, [{"ok": True, "compilado": True}])
+    assert json.loads(asyncio.run(generar(**BASE)))["compilado"] is True
+    [(rpc, datos)] = pedidos
+    assert rpc == "trader_instalar_ea"
+    assert "OnTick" in datos["codigo"] and datos["nombre"] == "Cruce9_21"
+    # LiveKit corta los pedidos de mas de 15 KB.
+    assert len(json.dumps(datos).encode()) < 14_000
+
+
+def test_generar_rechaza_spec_invalida_sin_llamar_a_la_app(monkeypatch) -> None:
+    generar, pedidos = _herramienta("trader_generar_ea", monkeypatch, [])
+    r = json.loads(asyncio.run(generar(**{**BASE, "nombre": "../fuera"})))
+    assert r["ok"] is False and r["tipo"] == "VALIDATION_ERROR"
+    assert pedidos == []
+
+
+def test_probar_contesta_enseguida_y_avisa_al_terminar(monkeypatch) -> None:
+    avisos = []
+    probar, pedidos = _herramienta("trader_probar_ea", monkeypatch, [
+        {"fase": "esperando_confirmacion"},
+        {"trabajo": {"fase": "corriendo"}},
+        {"ok": False, "tipo": "RPC_TIMEOUT"},  # un tropiezo suelto no corta la espera
+        {"trabajo": {"nombre": "Cruce9_21", "tipo": "backtest", "fase": "listo",
+                     "resultado": {"gananciaNeta": -79.23}}},
+    ], avisos.append)
+
+    async def correr():
+        r = json.loads(await probar(nombre="Cruce9_21"))
+        assert "gananciaNeta" not in json.dumps(r) and avisos == []
+        while not avisos:
+            await asyncio.sleep(0)
+
+    asyncio.run(asyncio.wait_for(correr(), 5))
+    assert "-79.23" in avisos[0]
+    assert [p[0] for p in pedidos] == ["trader_probar_ea"] + ["trader_estado_ea"] * 3
+
+
+def test_probar_propaga_el_error_de_la_app(monkeypatch) -> None:
+    error = {"ok": False, "tipo": "VALIDATION_ERROR", "mensaje": "No hay ningun bot"}
+    probar, pedidos = _herramienta("trader_probar_ea", monkeypatch, [error])
+    assert json.loads(asyncio.run(probar(nombre="Nada"))) == error
+    assert len(pedidos) == 1
+
+
+def test_si_se_corta_la_app_no_inventa_un_final(monkeypatch) -> None:
+    async def preguntar():
+        return {"ok": False, "tipo": "RPC_ERROR"}
+
+    monkeypatch.setattr(bh, "CADA_CUANTO_S", 0)
+    assert asyncio.run(bh.esperar_trabajo(preguntar)) is None
+
+
+def test_el_aviso_de_error_lleva_el_motivo() -> None:
+    texto = bh.aviso_final({"nombre": "X", "tipo": "operar", "fase": "error", "motivo": "lote 0.5"})
+    assert "fallo" in texto and "lote 0.5" in texto
 
 
 def test_backtest_corre_y_no_avisa_si_el_grafico_coincide() -> None:
@@ -67,14 +124,14 @@ def test_backtest_rechaza_velas_rotas() -> None:
     assert r["ok"] is False and r["tipo"] == "VALIDATION_ERROR"
 
 
-def test_esquemas_estrictos_para_groq(tmp_path) -> None:
-    for t in bh.registrar(None, "destino", str(tmp_path)):
+def test_esquemas_estrictos_para_groq() -> None:
+    for t in bh.registrar(None, "destino"):
         esquema = llm_utils.build_strict_openai_schema(t)["function"]["parameters"]
         assert not _objetos_sin_forbid(esquema), t.info.name
         assert not _union_ambigua(esquema), t.info.name
 
 
-def test_backtest_pide_estado_y_velas_por_rpc(monkeypatch, tmp_path) -> None:
+def test_backtest_pide_estado_y_velas_por_rpc(monkeypatch) -> None:
     pedidos = []
 
     async def falso(participante, destino, nombre, args=None):
@@ -82,7 +139,7 @@ def test_backtest_pide_estado_y_velas_por_rpc(monkeypatch, tmp_path) -> None:
         return {"symbol": "EURUSD", "resolution": "60"} if nombre == "trader_estado_grafico" else _ohlcv()
 
     monkeypatch.setattr("motor_de_voz.superherramientas._rpc", falso)
-    _, backtest = bh.registrar(None, "destino", str(tmp_path))
+    backtest = bh.registrar(None, "destino")[-1]
     salida = json.loads(asyncio.run(backtest(**BASE, velas=9999, punto=0.0001)))
     assert salida["ok"] is True
     assert pedidos == [("trader_estado_grafico", None), ("trader_obtener_ohlcv", {"limite": 500})]

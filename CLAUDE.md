@@ -255,6 +255,28 @@ Los tests no lo veían porque todos inyectaban el buscador.
   terminal usado último. Su test usa archivos de verdad, no lo inyectes.
 - Para listar archivos, `fs`; no una shell.
 
+### 9. Los bots (EAs): MT5 miente callado
+
+El circuito vive en `trader/bots-mt5.ts` (instalar, compilar, probar, operar,
+detener) y el código del EA en `apps/motor-voz/src/motor_de_voz/bots/mql5.py`.
+Todo verificado en vivo el 2026-12-19, build 6410:
+
+- **El probador reusa los parámetros de la corrida anterior** aunque el EA se
+  haya recompilado con otros: se cambió el lote de 0,1 a 0,2 y volvió a probar
+  con 0,1. Por eso se escribe el `.set` antes de cada prueba y se compara el
+  reporte contra el código (`parametrosDistintos`). No lo saques.
+- **Un `.set` que no se puede leer no frena nada**: MT5 sigue con los valores por
+  defecto y lo dice sólo en su log. La cuenta confirmada (`InpCuenta`) va
+  compilada, y al arrancar se comparan cuenta, símbolo, lote, SL y TP.
+- **MetaEditor devuelve 1 si compiló y 0 si falló.** Manda el log y el `.ex5`.
+- **El reporte HTML sale en el idioma del terminal.** Los números se leen del
+  archivo que escribe `OnTester()` en `Common/Files/QuantumTrader`.
+- **`/config:` se lee sólo al arrancar**: probar u operar exige cerrar MT5.
+  Primero se cierra el puente; si queda vivo, vuelve a abrir el terminal.
+- **El gráfico de `[StartUp]` no se guarda**: si MT5 se cierra, el bot no vuelve.
+- Un bot se pone en cuentas demo solamente, y siempre con el cartel de Windows.
+  La confirmación está en el proceso principal, no en el prompt.
+
 ## MetaTrader 5: permisos
 
 `operacionPermitida` combina dos banderas distintas. Cuando da `false`, medí cuál
@@ -282,8 +304,8 @@ que no le exijas al usuario tenerlo abierto. Alcanza con que esté instalado.
 - Para bucles con `setTimeout`, usá `vi.useFakeTimers()` +
   `advanceTimersByTimeAsync`, si no el test tarda lo que tarda el bucle.
 
-Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-18): **295 pasan,
-11 se saltean, 0 fallan**. Motor (`pytest` en `apps/motor-voz`): **118 pasan**.
+Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-19): **347 pasan,
+11 se saltean, 0 fallan**. Motor (`pytest` en `apps/motor-voz`): **181 pasan**.
 El fallo que hubo antes en `electron/main/live/sesion-motor-voz.test.ts`
 (`FakeRoom is not a constructor`) ya no reproduce -- verificado el 2026-08-17
 corriendo la suite completa. Si vuelve a aparecer, no asumas que es el mismo

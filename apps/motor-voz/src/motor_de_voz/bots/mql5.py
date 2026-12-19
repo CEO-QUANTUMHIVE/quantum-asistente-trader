@@ -6,11 +6,17 @@ La logica es la MISMA que `senales.py` y `backtest.py`:
 - sale solo por SL/TP, en puntos desde el precio de entrada.
 
 Seguridad, igual que la beta: el EA se niega a arrancar en una cuenta real
-salvo que alguien cambie `InpSoloDemo` a mano. En el probador de estrategias
-arranca siempre.
+salvo que alguien cambie `InpSoloDemo` a mano, y en cualquier cuenta que no
+sea la que la persona confirmo (`InpCuenta`). En el probador arranca siempre.
 
-Lo que NO pasa aca: compilar. No hay MetaEditor fuera de Windows; los tests
-revisan la estructura del codigo. Compilarlo y correrlo es trabajo de la PC.
+El EA habla con la app por archivos de texto `clave=valor` en la carpeta comun
+de MT5 (Common/Files/QuantumTrader), porque el reporte HTML del probador cambia
+de idioma segun el terminal:
+- `<nombre>.test.txt`: resultado del probador (OnTester), o el motivo si no arranco.
+- `<nombre>.estado.txt`: latido cada 5 segundos mientras esta en un grafico.
+- `<nombre>.detener`: lo crea la app para que el EA se saque solo.
+
+Compilarlo y correrlo es de la app de escritorio (`bots-mt5.ts`).
 """
 
 from __future__ import annotations
@@ -40,13 +46,30 @@ input bool   InpPermitirCompras = $compras;
 input bool   InpPermitirVentas = $ventas;
 input long   InpMagic = $magic;
 input bool   InpSoloDemo = true;   // la beta solo opera en cuentas demo
+input long   InpCuenta = 0;        // numero de cuenta confirmado; 0 = sin restriccion
 """
 )
 
-_GLOBALES = """
+_GLOBALES = Template(
+    """
+#define QH_BASE "QuantumTrader\\\\$nombre"
+
 CTrade trade;
 datetime ultimaVela = 0;
+
+void Anotar(const string archivo, const string texto)
+{
+   int f = FileOpen(QH_BASE + archivo, FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON, 0, CP_UTF8);
+   if(f == INVALID_HANDLE)
+   {
+      PrintFormat("$nombre: no pude escribir %s (error %d)", archivo, GetLastError());
+      return;
+   }
+   FileWriteString(f, texto);
+   FileClose(f);
+}
 """
+)
 
 # Orden del archivo: todo se declara antes de usarse (MQL5 no acepta una
 # variable global usada antes de su declaracion): cabecera, globales,
@@ -74,6 +97,64 @@ bool CuentaPermitida()
    if(!InpSoloDemo)
       return(true);
    return(AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_DEMO);
+}
+
+// Vacio si se puede operar; si no, el motivo para mostrarle a la persona.
+string MotivoParaNoArrancar()
+{
+   if(!CuentaPermitida())
+      return("la cuenta no es demo y InpSoloDemo=true");
+   if(!MQLInfoInteger(MQL_TESTER) && InpCuenta != 0 && AccountInfoInteger(ACCOUNT_LOGIN) != InpCuenta)
+      return(StringFormat("la cuenta abierta es %I64d y se confirmo la %I64d",
+                          AccountInfoInteger(ACCOUNT_LOGIN), InpCuenta));
+   double minimo = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN);
+   double maximo = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX);
+   double paso = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP);
+   if(InpLote < minimo || InpLote > maximo ||
+      (paso > 0 && MathAbs(MathRound(InpLote / paso) * paso - InpLote) > paso / 1000.0))
+      return(StringFormat("el lote %g no sirve en %s: minimo %g, maximo %g, paso %g",
+                          InpLote, _Symbol, minimo, maximo, paso));
+   long distancia = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+   if(InpStopPuntos < distancia || InpTakeProfitPuntos < distancia)
+      return(StringFormat("el broker pide SL y TP a %I64d puntos o mas en %s", distancia, _Symbol));
+   return("");
+}
+
+void AnotarEstado(const string estado, const string motivo)
+{
+   bool habilitado = TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) && MQLInfoInteger(MQL_TRADE_ALLOWED) &&
+                     AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) && AccountInfoInteger(ACCOUNT_TRADE_EXPERT);
+   Anotar(".estado.txt", StringFormat(
+      "estado=%s\\nmotivo=%s\\ncuenta=%I64d\\nservidor=%s\\ndemo=%s\\nsimbolo=%s\\nlote=%g\\nstop_puntos=%d\\ntp_puntos=%d\\n"
+      "habilitado=%s\\nposicion=%s\\n",
+      estado, motivo, AccountInfoInteger(ACCOUNT_LOGIN), AccountInfoString(ACCOUNT_SERVER),
+      AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_DEMO ? "si" : "no",
+      _Symbol, InpLote, InpStopPuntos, InpTakeProfitPuntos, habilitado ? "si" : "no", HayPosicion() ? "si" : "no"));
+}
+
+void OnTimer()
+{
+   if(FileIsExist(QH_BASE + ".detener", FILE_COMMON))
+   {
+      ExpertRemove();
+      return;
+   }
+   AnotarEstado("operando", "");
+}
+
+double OnTester()
+{
+   double neta = AccountInfoDouble(ACCOUNT_BALANCE) - TesterStatistics(STAT_INITIAL_DEPOSIT);
+   Anotar(".test.txt", StringFormat(
+      "estado=ok\\nsimbolo=%s\\nmoneda=%s\\ndeposito=%.2f\\nganancia_neta=%.2f\\nfactor_beneficio=%.4f\\n"
+      "drawdown=%.2f\\ndrawdown_pct=%.2f\\noperaciones=%d\\nganadoras=%d\\nperdedoras=%d\\nlote=%g\\n"
+      "stop_puntos=%d\\ntp_puntos=%d\\n",
+      _Symbol, AccountInfoString(ACCOUNT_CURRENCY), TesterStatistics(STAT_INITIAL_DEPOSIT), neta,
+      TesterStatistics(STAT_PROFIT_FACTOR), TesterStatistics(STAT_EQUITY_DD),
+      TesterStatistics(STAT_EQUITYDD_PERCENT), (int)TesterStatistics(STAT_TRADES),
+      (int)TesterStatistics(STAT_PROFIT_TRADES), (int)TesterStatistics(STAT_LOSS_TRADES),
+      InpLote, InpStopPuntos, InpTakeProfitPuntos));
+   return(neta);
 }
 
 void Abrir(bool compra)
@@ -115,18 +196,37 @@ _INIT = Template(
     """
 int OnInit()
 {
-   if(!CuentaPermitida())
+   string motivo = MotivoParaNoArrancar();
+   if(motivo != "")
    {
-      Print("$nombre: la cuenta no es demo y InpSoloDemo=true. No se opera.");
+      Print("$nombre: no arranca, ", motivo);
+      if(MQLInfoInteger(MQL_TESTER))
+         Anotar(".test.txt", "estado=error\\nmotivo=" + motivo + "\\n");
+      else
+         AnotarEstado("error", motivo);
       return(INIT_FAILED);
    }
    trade.SetExpertMagicNumber(InpMagic);
+   // Cada simbolo acepta un tipo de ejecucion distinto; con el fijo de CTrade
+   // el broker puede rechazar todas las ordenes.
+   trade.SetTypeFillingBySymbol(_Symbol);
 $crear
+   if(!MQLInfoInteger(MQL_TESTER))
+   {
+      AnotarEstado("operando", "");
+      EventSetTimer(5);
+   }
    return(INIT_SUCCEEDED);
 }
 
 void OnDeinit(const int reason)
 {
+   if(!MQLInfoInteger(MQL_TESTER))
+   {
+      EventKillTimer();
+      if(reason != REASON_INITFAILED)
+         AnotarEstado("detenido", StringFormat("motivo de MT5: %d", reason));
+   }
 $liberar
 }
 """
@@ -227,7 +327,7 @@ def generar(e: Especificacion) -> str:
             ventas="true" if e.lado in ("venta", "ambos") else "false",
             magic=e.magic,
         ),
-        _GLOBALES,
+        _GLOBALES.substitute(nombre=e.nombre),
     ]
     if e.tipo == "cruce_medias":
         modo = "MODE_EMA" if e.tipo_media == "ema" else "MODE_SMA"

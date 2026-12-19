@@ -1,23 +1,30 @@
-"""Las herramientas de bots para el modelo: generar un EA y hacerle backtest.
+"""Las herramientas de bots para el modelo: crear un EA, probarlo y ponerlo a operar.
 
-- `trader_generar_ea`: arma el .mq5 y lo guarda en la carpeta de EAs de la
-  PC (EAS_DIR). Copiarlo a MQL5/Experts y compilarlo es un paso aparte.
-- `trader_backtest`: lee las velas del grafico activo de TradingView
-  (`trader_obtener_ohlcv`, hasta 500) y corre la estrategia sobre ellas.
+El codigo del EA se arma aca (`mql5.py`); todo lo que toca MetaTrader 5 lo hace
+la app de escritorio (`bots-mt5.ts`): guardarlo en MQL5/Experts, compilarlo,
+correr el probador de estrategias y ponerlo en un grafico.
 
-Ninguna de las dos opera: generar un archivo y medir sobre historia no toca
-la cuenta. Las funciones de abajo (`generar_y_guardar`, `backtest_sobre`)
-no importan livekit: el test las ejercita sin red.
+- `trader_generar_ea`: arma el EA, lo instala y lo compila.
+- `trader_probar_ea`: backtest en el probador de MT5. Es el que vale.
+- `trader_operar_ea`: lo pone a operar en la cuenta demo, con cartel de Windows.
+- `trader_detener_ea` y `trader_estado_ea`.
+- `trader_backtest`: aproximacion rapida sobre las velas de TradingView.
+
+`generar` y `backtest_sobre` no importan livekit: el test las ejercita sin red.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
-import pathlib
+import logging
+import time
 from typing import Any, Literal
 
 from motor_de_voz.bots import backtest, mql5
 from motor_de_voz.bots.especificacion import EspecificacionInvalida, validar
+
+logger = logging.getLogger("motor-de-voz.bots")
 
 MAX_VELAS = 500  # el tope de trader_obtener_ohlcv en servicio.ts
 
@@ -29,27 +36,72 @@ Temporalidad = Literal["M1", "M5", "M15", "M30", "H1", "H4", "D1"]
 TipoMedia = Literal["ema", "sma"]
 
 
-def generar_y_guardar(datos: dict[str, Any], carpeta: pathlib.Path) -> dict[str, Any]:
+# Probar o poner a operar reinicia MetaTrader y espera el clic de la persona.
+# La herramienta contesta enseguida, asi la charla no queda muda, y una tarea
+# en segundo plano pregunta como va y le pasa el final al agente.
+ESPERA_TRABAJO_S = 20 * 60
+CADA_CUANTO_S = 3
+FALLOS_SEGUIDOS = 3
+
+
+def generar(datos: dict[str, Any]) -> dict[str, Any]:
+    """El pedido para la app: el codigo y lo que hay que saber del bot."""
     try:
-        especificacion = validar(datos)
+        e = validar(datos)
     except EspecificacionInvalida as error:
         return {"ok": False, "tipo": "VALIDATION_ERROR", "mensaje": str(error)}
-    codigo = mql5.generar(especificacion)
-    try:
-        carpeta.mkdir(parents=True, exist_ok=True)
-        archivo = carpeta / f"{especificacion.nombre}.mq5"
-        archivo.write_text(codigo, encoding="utf-8")
-    except OSError as error:
-        return {"ok": False, "tipo": "ESCRITURA_ERROR", "mensaje": f"No se pudo guardar el EA: {error}"}
     return {
         "ok": True,
-        "archivo": str(archivo),
-        "estrategia": especificacion.describir(),
-        "lineas": codigo.count("\n") + 1,
-        "siguiente_paso": "Copiarlo a la carpeta MQL5/Experts del terminal, compilarlo en "
-        "MetaEditor y probarlo en el probador de estrategias de MT5 antes de una cuenta demo. "
-        "Solo arranca en cuentas demo (InpSoloDemo).",
+        "nombre": e.nombre,
+        "codigo": mql5.generar(e),
+        "simbolo": e.simbolo,
+        "temporalidad": e.temporalidad,
+        "lote": e.lote,
+        "stop_puntos": e.stop_puntos,
+        "tp_puntos": e.tp_puntos,
+        "estrategia": e.describir(),
     }
+
+
+async def esperar_trabajo(preguntar: Any) -> dict[str, Any] | None:
+    """El trabajo terminado, o None si se corto la comunicacion o el tiempo."""
+    vence = time.monotonic() + ESPERA_TRABAJO_S
+    fallos = 0
+    while time.monotonic() < vence:
+        trabajo = (await preguntar()).get("trabajo")
+        if isinstance(trabajo, dict):
+            fallos = 0
+            if trabajo.get("fase") not in ("esperando_confirmacion", "corriendo"):
+                return trabajo
+        else:
+            fallos += 1
+            if fallos >= FALLOS_SEGUIDOS:
+                return None
+        await asyncio.sleep(CADA_CUANTO_S)
+    return None
+
+
+def aviso_final(trabajo: dict[str, Any]) -> str:
+    """La instruccion para que el agente cuente como termino."""
+    nombre = trabajo.get("nombre")
+    que = "La prueba" if trabajo.get("tipo") == "backtest" else "Poner a operar"
+    fase = trabajo.get("fase")
+    if fase == "cancelado":
+        return f"{que} del bot {nombre}: la persona lo cancelo en el cartel. Decilo en una frase, sin insistir."
+    if fase == "error":
+        return f"{que} del bot {nombre} fallo. Conta el motivo tal cual, sin adornar: {trabajo.get('motivo')}"
+    datos = json.dumps(trabajo.get("resultado"), ensure_ascii=False)
+    if trabajo.get("tipo") == "backtest":
+        return (
+            f"Termino la prueba del bot {nombre} en MetaTrader 5. Resultado: {datos}. Contalo corto: si gano o "
+            "perdio y cuanto, cuantas operaciones, factor de beneficio y caida maxima. Si perdio, decilo sin "
+            "suavizarlo. Con menos de 30 operaciones aclara que no alcanza para sacar conclusiones."
+        )
+    return (
+        f"Termino de ponerse el bot {nombre} en MetaTrader 5. Resultado: {datos}. Solo esta operando si "
+        "puede_abrir_operaciones es true; si hay un aviso, leelo. Deci en que cuenta y que si cierra "
+        "MetaTrader el bot deja de operar."
+    )
 
 
 def _simbolo_sin_prefijo(simbolo: str) -> str:
@@ -114,23 +166,23 @@ def backtest_sobre(
     return {"ok": True, "fuente": "tradingview", "grafico": simbolo_grafico, "resolucion": resolucion, **resultado}
 
 
-def registrar(participante: Any, destino: str, carpeta_eas: str) -> list[Any]:
+def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
+    """`avisar(instruccion)` hace hablar al agente cuando termina un trabajo largo."""
     from livekit.agents import llm
 
     from motor_de_voz.superherramientas import _rpc
-
-    carpeta = pathlib.Path(carpeta_eas)
 
     def _datos(**valores: Any) -> dict[str, Any]:
         return {k: v for k, v in valores.items() if v is not None}
 
     @llm.function_tool(
         description=(
-            "Genera un Expert Advisor (codigo MQL5) para MetaTrader 5 a partir de una estrategia "
-            "simple y lo guarda como archivo .mq5 en la PC. Tipos: cruce_medias (cruce de medias "
-            "rapida/lenta), rsi (sale de sobreventa compra, de sobrecompra vende), ruptura (cierre "
-            "fuera del rango de las ultimas N velas). Sale por SL/TP en puntos. No opera ni compila: "
-            "deja el archivo. El EA solo arranca en cuentas demo. Antes de generarlo confirma con la "
+            "Crea un bot (Expert Advisor) para MetaTrader 5 a partir de una estrategia simple: arma el "
+            "codigo, lo instala en el MetaTrader de la persona y lo compila. Tipos: cruce_medias (cruce "
+            "de medias rapida/lenta), rsi (sale de sobreventa compra, de sobrecompra vende), ruptura "
+            "(cierre fuera del rango de las ultimas N velas). Sale por SL/TP en PUNTOS del simbolo. No "
+            "opera. Devuelve el simbolo exacto del broker y cuanta plata es el stop y el take profit: "
+            "decilo. Repetir el nombre reemplaza el bot anterior. Antes de crearlo confirma con la "
             "persona los parametros; no inventes stops ni lotes."
         )
     )
@@ -157,11 +209,92 @@ def registrar(participante: Any, destino: str, carpeta_eas: str) -> list[Any]:
             media_lenta=media_lenta, tipo_media=tipo_media, rsi_periodo=rsi_periodo,
             rsi_sobreventa=rsi_sobreventa, rsi_sobrecompra=rsi_sobrecompra, ruptura_velas=ruptura_velas,
         )
-        return json.dumps(generar_y_guardar(datos, carpeta), ensure_ascii=False)
+        pedido = generar(datos)
+        if pedido.pop("ok") is not True:
+            return json.dumps({"ok": False, **pedido}, ensure_ascii=False)
+        return json.dumps(
+            await _rpc(participante, destino, "trader_instalar_ea", pedido), ensure_ascii=False
+        )
+
+    async def _preguntar() -> dict[str, Any]:
+        return await _rpc(participante, destino, "trader_estado_ea")
+
+    # asyncio guarda las tareas con referencia debil: sin esto se pueden perder.
+    tareas: set[asyncio.Task[None]] = set()
+
+    async def _contar_al_terminar() -> None:
+        trabajo = await esperar_trabajo(_preguntar)
+        if trabajo is None:
+            logger.warning("perdi de vista el trabajo del bot: no puedo avisar como termino")
+        elif avisar is not None:
+            avisar(aviso_final(trabajo))
+
+    def _arranco(inicio: dict[str, Any]) -> str:
+        if "fase" in inicio:
+            tarea = asyncio.create_task(_contar_al_terminar())
+            tareas.add(tarea)
+            tarea.add_done_callback(tareas.discard)
+            inicio = {
+                **inicio,
+                "que_decir": "Pedile que acepte el cartel de Windows. Todavia no hay resultado: no lo "
+                "inventes ni consultes el estado, te va a llegar un aviso cuando termine.",
+            }
+        return json.dumps(inicio, ensure_ascii=False)
 
     @llm.function_tool(
         description=(
-            "Backtest rapido de una estrategia simple (mismos tipos que trader_generar_ea) sobre las "
+            "Backtest de un bot ya creado en el probador de estrategias de MetaTrader 5, con la historia "
+            "del broker. Es el resultado que vale. Abre un cartel de Windows porque MetaTrader se cierra y "
+            "se vuelve a abrir: avisale a la persona que lo acepte. Fechas AAAA-MM-DD; sin fechas, los "
+            "ultimos 6 meses. ticks_reales es mas preciso y mas lento. Arranca la prueba y vuelve "
+            "enseguida SIN el resultado: ese llega despues como aviso."
+        )
+    )
+    async def trader_probar_ea(
+        nombre: str,
+        desde: str | None = None,
+        hasta: str | None = None,
+        deposito: float = 10_000,
+        ticks_reales: bool = False,
+    ) -> str:
+        datos = _datos(nombre=nombre, desde=desde, hasta=hasta, deposito=deposito, ticks_reales=ticks_reales)
+        return _arranco(await _rpc(participante, destino, "trader_probar_ea", datos))
+
+    @llm.function_tool(
+        description=(
+            "Pone un bot ya creado a operar SOLO en la cuenta demo abierta en MetaTrader 5. Usala siempre que la "
+            "persona lo pida, y solo si lo pide en este turno. Abre un cartel de Windows con cuenta, simbolo y lote, y sin esa "
+            "confirmacion no pasa nada. Cuentas con dinero real: no se puede. Vuelve enseguida: si quedo "
+            "operando o no llega despues como aviso."
+        )
+    )
+    async def trader_operar_ea(nombre: str) -> str:
+        return _arranco(await _rpc(participante, destino, "trader_operar_ea", {"nombre": nombre}))
+
+    @llm.function_tool(
+        description=(
+            "Saca un bot del grafico: deja de abrir operaciones. No cierra la posicion que tenga abierta, "
+            "que sigue con su stop loss y su take profit; si quedo una, decilo."
+        )
+    )
+    async def trader_detener_ea(nombre: str) -> str:
+        return json.dumps(
+            await _rpc(participante, destino, "trader_detener_ea", {"nombre": nombre}), ensure_ascii=False
+        )
+
+    @llm.function_tool(
+        description=(
+            "Los bots que hay en MetaTrader 5: estrategia, ultimo backtest, si esta operando ahora y en que "
+            "cuenta, y como va la prueba en curso. Usala antes de afirmar que un bot opera o dejo de operar."
+        )
+    )
+    async def trader_estado_ea() -> str:
+        return json.dumps(await _preguntar(), ensure_ascii=False)
+
+    @llm.function_tool(
+        description=(
+            "Aproximacion rapida, solo si la persona la pide o no hay MetaTrader; para probar un bot usa "
+            "trader_probar_ea. Corre una estrategia (mismos tipos que trader_generar_ea) sobre las "
             "velas del grafico ACTIVO de TradingView (hasta 500). Devuelve operaciones, tasa de "
             "acierto, puntos netos, factor de beneficio, drawdown y advertencias. Es una aproximacion "
             "sin ticks ni comisiones: decilo, y deci las advertencias. El grafico tiene que estar en "
@@ -202,4 +335,11 @@ def registrar(participante: Any, destino: str, carpeta_eas: str) -> list[Any]:
             ensure_ascii=False,
         )
 
-    return [trader_generar_ea, trader_backtest]
+    return [
+        trader_generar_ea,
+        trader_probar_ea,
+        trader_operar_ea,
+        trader_detener_ea,
+        trader_estado_ea,
+        trader_backtest,
+    ]

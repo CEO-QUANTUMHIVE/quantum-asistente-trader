@@ -1,4 +1,4 @@
-# Traspaso, 18/12/2026
+# Traspaso, 19/12/2026
 
 Para arrancar una sesión nueva en este repo. Las reglas y trampas están en
 `CLAUDE.md`; acá va sólo en qué quedó todo. **Este repo es público**: no
@@ -22,8 +22,25 @@ La rama de la nube ya está unida y probada desde la ventana de la app
   (comprobado en la PC). No usar `taskkill /T` ahí: el terminal es hijo del
   puente y se cierra con él. Eso pasa en el commit `ca8142e`.
 
-El instalador 0.6.2 es anterior al arreglo del puente: se rearma después de la
-prueba de Sergio.
+El instalador 0.6.3 (19/12, sin publicar) trae todo lo de esta página. Se probó
+`win-unpacked`; la instalación con el `.exe`, no.
+
+## Bots, 19/12/2026
+
+Probado en la PC por el chat de la app, con MetaTrader de verdad:
+
+- Crear, compilar y probar un bot en el probador de MT5, con aviso al terminar.
+  Los números coinciden con el reporte de MT5.
+- Cartel de poner a operar: muestra cuenta, demo, símbolo, lote y último
+  resultado. Cancelado, no toca nada.
+- Poner el bot en el gráfico, leer su estado y sacarlo: con el circuito real,
+  pero con compras y ventas prohibidas y Algo Trading apagado.
+
+**Sin probar:** un bot abriendo operaciones, y que MT5 prenda Algo Trading al
+arrancar con `Enabled=1`. Las cuentas de esta PC son una demo de FTMO y una real.
+
+Los bots `PruebaClaude*` de `MQL5/Experts/QuantumTrader` son de estas pruebas.
+`PruebaClaudeRSI` quedó trabado a propósito: no abre operaciones.
 
 ## Inventario de funciones, 18/12/2026
 
@@ -34,17 +51,18 @@ empaquetada, hablándole por su ventana. El detalle de código está en
 | Función | Estado | Qué se probó |
 |---|---|---|
 | Memoria vectorial | Anda (PC) | Guardó un hábito y lo usó en otra sesión, con otras palabras |
-| Botón Aprender (sin botón no guarda) | Hecho en `revision-nube`, sin probar en PC | En esta rama todavía guarda sin el botón |
+| Botón Aprender (sin botón no guarda) | Unido, sin probar en PC | Sólo los tests |
 | Conectar MT5 y leer la cuenta | Anda (PC) | El saldo coincide con MT5 directo |
 | Visión con Qwen | **Falla con los números** (PC) | Acertó símbolo y temporalidad, pero dio precios que no están en las últimas 200 velas H1 del símbolo, y llamó TradingView a MT5 |
-| Bitácora, leer cierres | Anda (PC), con un error | Misma cantidad de operaciones que MT5; el total es bruto, no descuenta comisiones ni swap |
+| Bitácora, leer cierres | Anda (PC) | Misma cantidad de operaciones que MT5 y el mismo total neto |
 | Bitácora, aviso al cerrar | Sin probar en vivo | Hace falta cerrar una operación |
 | Bitácora, al abrir | Falta | Sólo registra las que abre el asistente |
 | TradingView: conectar, analizar y dibujar | Anda (PC), con un error | Precio e indicadores coinciden con un cálculo aparte; dibujó y borró una línea. Llamó "mínimo del día" a uno de tres días antes. Los otros dibujos, sin probar en vivo |
 | MT5: abrir orden | Sin probar en vivo | La prueba la hace Sergio: la cuenta es de FTMO |
 | MT5: cerrar, mover SL/TP | Falta la herramienta | El puente ya tiene `/close` y `/modify` |
-| MT5: crear EAs, backtesting | No existe | El MCP lo bloquea a propósito (`mt5-mcp.ts`) |
-| Psicotrading | Casi no existe | Sólo un campo de emoción en texto libre |
+| MT5: crear EAs y backtesting | Anda (PC) | Ver "Bots" |
+| MT5: bot operando | Sin probar en vivo | Ver "Bots" |
+| Psicotrading | Unido, sin probar en PC | Sólo los tests |
 
 **TradingView 3.5.1** abortaba al arrancar por los permisos de la carpeta copiada.
 Sergio aprobó dar lectura a las apps aisladas sobre esa copia y la app ya lo hace
@@ -115,9 +133,8 @@ de afuera usa sólo fastembed y pgvector. No se pudo confirmar a cuál se refier
 
 ## Fallas abiertas
 
-1. **Se pierde el primer mensaje** si se escribe antes de que arranque la sesión
-   del agente. En el log: `ignoring text stream with topic 'lk.chat', no
-   callback attached`.
+1. Arreglado el 19/12: se perdía el primer mensaje. La app espera a que el agente
+   esté listo (`lk.agent.state`) antes de mandarlo.
 2. **Se contradice con MT5:** dice que "no está conectado" mientras lee la cuenta
    por MCP (puente del panel desconectado, MCP conectado). En esa prueba además
    contestó dos veces.
