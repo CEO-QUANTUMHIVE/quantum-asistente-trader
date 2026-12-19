@@ -806,6 +806,34 @@ function registrarIpc(): void {
     }
   });
 
+  // Los bots desde el panel: el mismo servicio que usa el asistente, con los
+  // mismos carteles de confirmación.
+  ipcMain.handle(CANALES.centroBots, async (_evento, pedido: unknown) => {
+    const bots = botsMt5;
+    if (!bots) return { error: 'El servicio de bots no está disponible.' };
+    const p = (typeof pedido === 'object' && pedido !== null ? pedido : {}) as Record<string, unknown>;
+    const args = { nombre: p['nombre'], simbolo: p['simbolo'], temporalidad: p['temporalidad'] };
+    try {
+      switch (p['accion']) {
+        case 'estado': return await bots.panel();
+        case 'probar': return await bots.probar({ nombre: args.nombre });
+        case 'operar': return await bots.operar({ nombre: args.nombre });
+        case 'detener': return await bots.detener({ nombre: args.nombre });
+        case 'cargar': {
+          const { canceled, filePaths } = await dialog.showOpenDialog({
+            title: 'Elegir un EA de MetaTrader 5',
+            filters: [{ name: 'Código de EA', extensions: ['mq5'] }],
+            properties: ['openFile'],
+          });
+          return canceled ? {} : await bots.cargar({ ...args, archivo: filePaths[0] });
+        }
+        default: return { error: 'Acción desconocida.' };
+      }
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
   // Escritura desde el panel. Mismo servicio y misma validación que cuando
   // anota el asistente: una sola puerta, para que lo que anota uno no pise lo
   // del otro (los errores se acumulan).

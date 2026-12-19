@@ -22,7 +22,7 @@ La rama de la nube ya está unida y probada desde la ventana de la app
   (comprobado en la PC). No usar `taskkill /T` ahí: el terminal es hijo del
   puente y se cierra con él. Eso pasa en el commit `ca8142e`.
 
-El instalador 0.6.3 (19/12, sin publicar) trae todo lo de esta página. Se probó
+El instalador 0.6.4 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
 ## Bots, 19/12/2026
@@ -39,6 +39,24 @@ Probado en la PC por el chat de la app, con MetaTrader de verdad:
 **Sin probar:** un bot abriendo operaciones, y que MT5 prenda Algo Trading al
 arrancar con `Enabled=1`. Las cuentas de esta PC son una demo de FTMO y una real.
 
+**Cargar un EA propio** (`trader_cargar_ea` o el panel) y la pestaña **Trading
+algorítmico** (por cuenta: estado, resultado real, última prueba) andan en la app.
+El resultado en vivo tiene tests, pero ningún bot operó todavía. Falta: varios bots
+a la vez en un mismo MetaTrader; `[StartUp]` abre uno solo.
+
+### EAs intradía de la nube, un año (18/12/2025 a 18/12/2026)
+
+FTMO, depósito 10.000 USD, velas de 1 minuto, sin comisión. Los cuatro compilan.
+
+| EA | US30 | US100 |
+|---|---|---|
+| `QH_Bollinger_Apertura` (M1) | +502, FB 1,48, caída 3,4%, 40 op. | -82, FB 0,92, 34 op. |
+| `QH_FadeGap` (M1) | +657, FB 1,24, caída 4,5%, 138 op. | -201, FB 0,92, 100 op. |
+| `QH_MomentoIntradia_Ruido` (M30) | +270, FB 1,12, caída 6,5%, 225 op. | +871, FB 1,26, caída 5,3%, 225 op. |
+| `QH_UltimaMediaHora` (M1) | -81, FB 0,93, 249 op. | -35, FB 0,98, 249 op. |
+
+Sin confirmar con ticks reales: no hay disco. Ninguno llega a varias operaciones por día.
+
 Los bots `PruebaClaude*` de `MQL5/Experts/QuantumTrader` son de estas pruebas.
 `PruebaClaudeRSI` quedó trabado a propósito: no abre operaciones.
 
@@ -48,7 +66,7 @@ Los bots `PruebaClaude*` de `MQL5/Experts/QuantumTrader` son de estas pruebas.
 Aprender, temas con cita y más EAs. **Choca con esta rama en `config.py`**: acá se
 sacó `carpeta_eas`/`EAS_DIR` y allá se agregaron `vision_proveedor` y
 `vision_modelo` en las mismas líneas. La salida es dejar las dos de visión y no
-`carpeta_eas`. Se frenó ahí a la espera de Sergio. El instalador 0.6.3 no trae
+`carpeta_eas`. Se frenó ahí a la espera de Sergio. El instalador 0.6.4 no trae
 nada de eso. Al unirla, `temas` de Neon suma la columna `cita` al arrancar.
 
 ## Inventario de funciones, 18/12/2026

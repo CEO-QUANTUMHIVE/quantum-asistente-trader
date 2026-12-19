@@ -120,6 +120,44 @@ class AdaptadorMt5:
                 costos[clave] = round(costos.get(clave, 0.0) + t.commission + t.swap + t.fee, 2)
         return {"costos": costos}
 
+    def resultados(self, datos: dict[str, Any]) -> dict[str, Any]:
+        """Lo que hizo cada bot en esta cuenta, separado por número mágico.
+
+        Se agrupa por posición y no por trato: si la persona cierra a mano la
+        operación de un bot, el trato de salida no lleva el número del bot.
+        """
+        estado = self.estado()
+        tratos = self.mt5.history_deals_get(datetime(2000, 1, 1), datetime.now() + timedelta(days=2))
+        abiertas = self.mt5.positions_get()
+        if tratos is None or abiertas is None:
+            raise RuntimeError(f"MT5 no devolvió el historial: {self.mt5.last_error()}")
+        en_curso = {p.ticket for p in abiertas}
+        de_quien = {t.position_id: t.magic for t in tratos if t.entry == 0 and t.position_id}
+        netos: dict[int, float] = {}
+        cierre: dict[int, int] = {}
+        for t in tratos:
+            if t.position_id in de_quien and t.position_id not in en_curso:
+                netos[t.position_id] = netos.get(t.position_id, 0.0) + t.profit + t.commission + t.swap + t.fee
+                cierre[t.position_id] = max(cierre.get(t.position_id, 0), t.time_msc)
+        salida: dict[str, Any] = {}
+        for magico in datos.get("magicos") or []:
+            propias = sorted((p for p in netos if de_quien[p] == magico), key=cierre.__getitem__)
+            acumulado = pico = caida = 0.0
+            for p in propias:
+                acumulado += netos[p]
+                pico = max(pico, acumulado)
+                caida = max(caida, pico - acumulado)
+            suyas = [p for p in abiertas if p.magic == magico]
+            salida[str(magico)] = {
+                "neta": round(acumulado, 2),
+                "operaciones": len(propias),
+                "ganadoras": sum(1 for p in propias if netos[p] > 0),
+                "drawdown": round(caida, 2),
+                "abiertas": len(suyas),
+                "flotante": round(sum(p.profit + p.swap for p in suyas), 2),
+            }
+        return {"cuenta": str(estado["cuentaActiva"]), "resultados": salida}
+
     def enviar(self, datos: dict[str, Any]) -> dict[str, Any]:
         estado = self.estado()
         self._exigir_permiso_operar(estado, datos)
@@ -340,6 +378,8 @@ def crear_manejador(adaptador: AdaptadorMt5, token: str):
                 self._ejecutar(lambda: adaptador.preparar(datos))
             elif self.path == "/costos":
                 self._ejecutar(lambda: adaptador.costos(datos))
+            elif self.path == "/resultados":
+                self._ejecutar(lambda: adaptador.resultados(datos))
             elif self.path == "/simbolo":
                 self._ejecutar(lambda: adaptador.simbolo(datos))
             elif self.path == "/order":

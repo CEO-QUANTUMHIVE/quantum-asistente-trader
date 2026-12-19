@@ -276,3 +276,52 @@ describe('detener y estado', () => {
     expect(existsSync(join(comun, 'Cruce.detener'))).toBe(false);
   });
 });
+
+describe('cargar un EA de un archivo y verlo en el panel', () => {
+  const guardar = (nombre: string, magico: number) => {
+    const ruta = join(raiz, `${nombre}.mq5`);
+    writeFileSync(ruta, `input double InpRiesgoPct = 0.5;\ninput long InpMagic = ${magico};\nvoid OnTick() {}\n`);
+    return ruta;
+  };
+
+  it('lo compila adaptado, sin inventarle un lote', async () => {
+    const { bots } = crear();
+    const r = await bots.cargar({ archivo: guardar('Mio', 5), simbolo: 'US30', temporalidad: 'M1' });
+    expect(r).toMatchObject({ ok: true, nombre: 'Mio', estrategia: expect.stringContaining('InpRiesgoPct=0.5') });
+    expect(readFileSync(join(experts, 'Mio.mq5'), 'utf8')).toContain('QT_MotivoParaNoArrancar');
+    expect(JSON.parse(readFileSync(join(experts, 'Mio.ficha.json'), 'utf8'))).not.toHaveProperty('lote');
+  });
+
+  it('no acepta dos bots con el mismo número mágico ni un .ex5', async () => {
+    const { bots } = crear();
+    await bots.cargar({ archivo: guardar('Uno', 5), simbolo: 'US30', temporalidad: 'M1' });
+    await expect(bots.cargar({ archivo: guardar('Dos', 5), simbolo: 'US30', temporalidad: 'M1' })).rejects.toThrow(/número mágico/);
+    await expect(bots.cargar({ archivo: join(raiz, 'x.ex5'), simbolo: 'US30', temporalidad: 'M1' })).rejects.toThrow(/\.mq5/);
+  });
+
+  it('el panel guarda lo leído y no mezcla cuentas', async () => {
+    const { bots, cuenta } = crear();
+    const puente = (bots as unknown as { deps: { puente: Record<string, unknown> } }).deps.puente;
+    const enVivo = { neta: 12, operaciones: 3, ganadoras: 2, drawdown: 4, abiertas: 0, flotante: 0 };
+    puente['resultados'] = async () => ({ cuenta: cuenta.cuentaActiva, resultados: { 5: enVivo } });
+    await bots.cargar({ archivo: guardar('Mio', 5), simbolo: 'US30', temporalidad: 'M1' });
+    const archivo = join(experts, 'Mio.ficha.json');
+    const operada = (c: string) => writeFileSync(archivo, JSON.stringify({
+      ...JSON.parse(readFileSync(archivo, 'utf8')), operacion: { cuenta: c, servidor: 'S', demo: true, desde: '' },
+    }));
+    operada('otra');
+    expect(((await bots.panel()) as { bots: object[] }).bots[0]).not.toHaveProperty('enVivo');
+    operada('77');
+    expect(await bots.panel()).toMatchObject({ bots: [{ enVivo: { neta: 12 } }] });
+    puente['disponible'] = async () => false;
+    expect(await bots.panel()).toMatchObject({ bots: [{ enVivo: { neta: 12 } }], avisoResultados: expect.stringContaining('no está conectado') });
+  });
+});
+
+it('con poco disco no baja ticks, y avisa cuánto falta', async () => {
+  const { bots, carteles } = crear();
+  await bots.instalar(PEDIDO);
+  (bots as unknown as { deps: Record<string, unknown> }).deps['discoLibreGb'] = async () => 1.6;
+  await expect(bots.probar({ nombre: 'Cruce', ticks_reales: true })).rejects.toThrow(/1\.6 GB libres/);
+  expect(carteles).toHaveLength(0);
+});

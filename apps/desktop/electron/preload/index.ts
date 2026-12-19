@@ -147,6 +147,13 @@ const api = {
    */
   centroBitacora: (consulta: { accion: 'resumen' | 'dia'; fecha?: string; dias?: number }) =>
     ipcRenderer.invoke(CANALES.centroBitacora, consulta) as Promise<Record<string, unknown>>,
+  /** Los bots de MetaTrader 5. `cargar` abre el selector de archivos de Windows. */
+  centroBots: (pedido: {
+    accion: 'estado' | 'cargar' | 'probar' | 'operar' | 'detener';
+    nombre?: string;
+    simbolo?: string;
+    temporalidad?: string;
+  }) => ipcRenderer.invoke(CANALES.centroBots, pedido) as Promise<Record<string, unknown>>,
   /**
    * Escribe en la bitácora desde el panel, por la misma puerta que usa el
    * asistente: si fueran dos, lo que anota uno se pisa con lo del otro. La

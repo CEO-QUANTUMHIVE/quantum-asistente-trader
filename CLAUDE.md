@@ -274,6 +274,14 @@ Todo verificado en vivo el 2026-12-19, build 6410:
 - **`/config:` se lee sólo al arrancar**: probar u operar exige cerrar MT5.
   Primero se cierra el puente; si queda vivo, vuelve a abrir el terminal.
 - **El gráfico de `[StartUp]` no se guarda**: si MT5 se cierra, el bot no vuelve.
+- **Un EA de afuera se adapta, no se copia tal cual** (`trader/instrumentar-ea.ts`):
+  se renombran sus `OnInit`/`OnDeinit`/`OnTester` y se agregan los nuestros, con la
+  traba de cuenta, el latido y el resultado. Exige un input con número mágico.
+- **Un enum en un `.set` MT5 lo lee como 0.** Sólo van números y true/false; el EA
+  adaptado compara cada input contra el código antes de arrancar.
+- **El probador de FTMO cobra comisión cero** en US30; la cuenta cobra algo.
+- **Los ticks reales llenan el disco y bajan lento** (2,5 meses de US100: 80 MB y
+  más de dos minutos). Con menos de 5 GB libres `probar` los rechaza.
 - Un bot se pone en cuentas demo solamente, y siempre con el cartel de Windows.
   La confirmación está en el proceso principal, no en el prompt.
 
@@ -304,7 +312,7 @@ que no le exijas al usuario tenerlo abierto. Alcanza con que esté instalado.
 - Para bucles con `setTimeout`, usá `vi.useFakeTimers()` +
   `advanceTimersByTimeAsync`, si no el test tarda lo que tarda el bucle.
 
-Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-19): **347 pasan,
+Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-19): **358 pasan,
 11 se saltean, 0 fallan**. Motor (`pytest` en `apps/motor-voz`): **181 pasan**.
 El fallo que hubo antes en `electron/main/live/sesion-motor-voz.test.ts`
 (`FakeRoom is not a constructor`) ya no reproduce -- verificado el 2026-08-17

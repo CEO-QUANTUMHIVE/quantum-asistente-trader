@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { PestanaBots } from './PestanaBots.js';
 
 type Pestana =
   | 'resumen'
@@ -8,6 +9,7 @@ type Pestana =
   | 'conocimiento'
   | 'eventos'
   | 'bitacora'
+  | 'bots'
   | 'multi';
 
 /**
@@ -252,6 +254,7 @@ export function CentroControl() {
     { id: 'conocimiento', label: 'Conocimiento' },
     { id: 'eventos', label: 'Eventos' },
     { id: 'bitacora', label: 'Bitácora' },
+    { id: 'bots', label: 'Trading algorítmico' },
     { id: 'multi', label: 'Multi-cuentas' },
   ];
 
@@ -294,6 +297,7 @@ export function CentroControl() {
             recargarTrasAnotar={recargarTrasAnotar}
           />
         )}
+        {pestana === 'bots' && <PestanaBots />}
         {pestana === 'multi' && (
           <PestanaMulti estado={replicacion} onRecargar={() => void cargarDatos()} />
         )}

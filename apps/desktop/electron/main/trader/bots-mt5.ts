@@ -1,10 +1,11 @@
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { mkdir, readdir, readFile, rm, stat, statfs, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { ErrorMt5, ErrorValidacion } from '../errores-rpc.js';
-import type { EstadoMt5, SimboloMt5 } from './mt5-local.js';
+import { incluirLocales, inputsDe, instrumentar, magicoDe } from './instrumentar-ea.js';
+import type { EstadoMt5, ResultadoBot, SimboloMt5 } from './mt5-local.js';
 
 /**
  * El circuito de los bots en MetaTrader 5: instalar y compilar el EA, correrlo
@@ -22,6 +23,8 @@ const LATIDO_VENCIDO_MS = 20_000;
 const CARPETA = 'QuantumTrader';
 const NOMBRE = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 const ESPERA_TESTER_MS = 15 * 60_000;
+/** Un año de ticks son cientos de MB por símbolo: con menos que esto libre no se bajan. */
+const DISCO_PARA_TICKS_GB = 5;
 
 /** Los valores de ENUM_TIMEFRAMES: en un .set va el número, no el nombre. */
 const PERIODOS: Record<string, number> = {
@@ -33,10 +36,17 @@ export interface FichaBot {
   nombre: string;
   simbolo: string;
   temporalidad: string;
-  lote: number;
-  stopPuntos: number;
-  tpPuntos: number;
+  /** Sin lote, stop ni take profit fijos: los decide el EA (los cargados de un archivo). */
+  lote?: number;
+  stopPuntos?: number;
+  tpPuntos?: number;
   estrategia: string;
+  /** Marca sus operaciones en la cuenta: de ahí salen los resultados en vivo. */
+  magico?: number;
+  /** La última vez que se puso a operar. */
+  operacion?: { cuenta: string; servidor: string; demo: boolean; desde: string };
+  /** Lo último leído de `operacion.cuenta`. */
+  enVivo?: ResultadoBot & { leidoEn: string };
   ultimoTest?: ResultadoTest;
 }
 
@@ -79,6 +89,7 @@ interface PuenteMt5 {
   disponible(): Promise<boolean>;
   estado(): Promise<EstadoMt5>;
   simbolo(nombre: string): Promise<SimboloMt5>;
+  resultados?(magicos: number[]): Promise<{ cuenta: string; resultados: Record<string, ResultadoBot> }>;
   cerrar(): void;
 }
 
@@ -98,6 +109,7 @@ export interface DependenciasBots {
   cerrarTerminal?: (ruta: string) => Promise<boolean>;
   /** Lanza el terminal con esa configuración; `termino` se cumple cuando se cierra. */
   lanzarTerminal?: (ruta: string, config: string) => Lanzado;
+  discoLibreGb?: (carpeta: string) => Promise<number>;
   esperar?: (ms: number) => Promise<void>;
 }
 
@@ -147,6 +159,11 @@ async function leerTexto(ruta: string): Promise<string> {
   return datos.toString(utf16 ? 'utf16le' : 'utf8').replace(/^\uFEFF/, '');
 }
 
+async function discoLibreReal(carpeta: string): Promise<number> {
+  const { bavail, bsize } = await statfs(carpeta);
+  return (bavail * bsize) / 1024 ** 3;
+}
+
 const noExiste = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT';
 
 /** Lee un archivo `clave=valor` del EA. null si todavía no existe. */
@@ -165,13 +182,17 @@ async function leerPares(ruta: string): Promise<Record<string, string> | null> {
   }
 }
 
-/** Los `input` del código con su valor, como los espera un archivo .set. */
+/**
+ * Los `input` del código con su valor, como los espera un archivo .set. Los que
+ * no son un número o true/false (un enum, un texto) quedan afuera: en un .set
+ * MT5 los leería como 0.
+ */
 export function parametrosDe(codigo: string): Record<string, string> {
   const salida: Record<string, string> = {};
-  for (const m of codigo.matchAll(/^input\s+\w+\s+(\w+)\s*=\s*([^;]+);/gm)) {
-    const valor = m[2]!.trim();
-    const periodo = /^PERIOD_(\w+)$/.exec(valor);
-    salida[m[1]!] = periodo ? String(PERIODOS[periodo[1]!] ?? valor) : valor;
+  for (const { nombre, valor } of inputsDe(codigo)) {
+    const periodo = /^PERIOD_(\w+)$/.exec(valor)?.[1];
+    const literal = periodo ? PERIODOS[periodo] : valor;
+    if (literal !== undefined && /^(true|false|-?\d+(\.\d+)?)$/.test(String(literal))) salida[nombre] = String(literal);
   }
   return salida;
 }
@@ -238,7 +259,8 @@ export class BotsMt5 {
     }
 
     const simbolo = await this.deps.puente.simbolo(String(args['simbolo'] ?? ''));
-    const ficha: FichaBot = {
+    const magico = magicoDe(codigo);
+    const ficha = {
       nombre,
       simbolo: simbolo.simbolo,
       temporalidad: String(args['temporalidad'] ?? ''),
@@ -246,7 +268,8 @@ export class BotsMt5 {
       stopPuntos: Number(args['stop_puntos']),
       tpPuntos: Number(args['tp_puntos']),
       estrategia: String(args['estrategia'] ?? ''),
-    };
+      ...(magico !== undefined ? { magico } : {}),
+    } satisfies FichaBot;
     if (!(ficha.temporalidad in PERIODOS)) throw new ErrorValidacion('Temporalidad inválida.');
     if (!(ficha.lote >= simbolo.loteMinimo && ficha.lote <= simbolo.loteMaximo)) {
       throw new ErrorValidacion(
@@ -277,16 +300,76 @@ export class BotsMt5 {
     };
   }
 
+  /**
+   * Carga un EA de un archivo .mq5: lo adapta al circuito (ver
+   * `instrumentar-ea.ts`), lo copia a MetaTrader y lo compila. No opera.
+   */
+  async cargar(args: Record<string, unknown>): Promise<unknown> {
+    const archivo = String(args['archivo'] ?? '').trim();
+    if (!isAbsolute(archivo) || !/\.mq5$/i.test(archivo)) {
+      throw new ErrorValidacion('Hace falta la ruta completa de un archivo .mq5. Un .ex5 ya compilado no sirve.');
+    }
+    const nombre = nombreValido(args['nombre'] || basename(archivo).replace(/\.mq5$/i, '').replace(/\W/g, '_').slice(0, 40));
+    const temporalidad = String(args['temporalidad'] ?? '');
+    if (!(temporalidad in PERIODOS)) throw new ErrorValidacion('Temporalidad inválida.');
+    this.exigirLibre();
+    let original: string;
+    try {
+      original = await incluirLocales(archivo);
+    } catch (error) {
+      if (noExiste(error)) throw new ErrorValidacion(`No existe el archivo ${archivo}.`);
+      throw error;
+    }
+    const codigo = instrumentar(original, nombre);
+    await this.conectado();
+    const { experts } = await this.carpetas();
+    if (await this.vivo(nombre)) {
+      throw new ErrorValidacion(`${nombre} está operando ahora. Detenelo antes de cambiarlo, o usá otro nombre.`);
+    }
+    const magico = magicoDe(codigo)!;
+    for (const otro of await this.nombres(experts)) {
+      if (otro !== nombre && (await this.ficha(experts, otro)).magico === magico) {
+        throw new ErrorValidacion(`${otro} usa el mismo número mágico (${magico}): se mezclarían sus resultados. Cambialo en el EA.`);
+      }
+    }
+    const simbolo = await this.deps.puente.simbolo(String(args['simbolo'] ?? ''));
+    await mkdir(experts, { recursive: true });
+    const errores = await this.compilar(join(experts, `${nombre}.mq5`), codigo);
+    if (errores.length > 0) return { ok: false, tipo: 'COMPILACION', nombre, errores };
+    const riesgo = inputsDe(codigo).filter((i) => /riesgo|risk|lot|apalanc|leverage|stop/i.test(i.nombre));
+    const ficha: FichaBot = {
+      nombre,
+      simbolo: simbolo.simbolo,
+      temporalidad,
+      estrategia: `EA cargado de ${basename(archivo)}. ${
+        riesgo.length ? riesgo.map((i) => `${i.nombre}=${i.valor}`).join(', ') : 'No declara parámetros de riesgo'}`,
+      magico,
+    };
+    await this.guardarFicha(experts, ficha);
+    return {
+      ok: true, compilado: true, nombre, simbolo: ficha.simbolo, temporalidad, estrategia: ficha.estrategia,
+      siguiente_paso: 'Probarlo con trader_probar_ea antes de ponerlo a operar.',
+    };
+  }
+
   /** Arranca el backtest y vuelve enseguida: el avance se lee con `estado()`. */
   async probar(args: Record<string, unknown>): Promise<TrabajoBot> {
     const nombre = nombreValido(args['nombre']);
     const hoy = new Date();
     const hasta = validarFecha(args['hasta'], hoy);
-    const desde = validarFecha(args['desde'], new Date(hoy.getTime() - 182 * 86_400_000));
+    const desde = validarFecha(args['desde'], new Date(hoy.getTime() - 365 * 86_400_000));
     if (desde >= hasta) throw new ErrorValidacion('La fecha desde tiene que ser anterior a hasta.');
     const deposito = Number(args['deposito'] ?? 10_000);
     if (!(deposito >= 100 && deposito <= 100_000_000)) throw new ErrorValidacion('El depósito va de 100 a 100.000.000.');
     const ticks = args['ticks_reales'] === true;
+    if (ticks) {
+      const libre = await (this.deps.discoLibreGb ?? discoLibreReal)(this.deps.carpetaDatos);
+      if (libre < DISCO_PARA_TICKS_GB) {
+        throw new ErrorValidacion(
+          `Quedan ${libre.toFixed(1)} GB libres y la prueba con ticks reales baja mucho historial. Liberá espacio (hacen falta ${DISCO_PARA_TICKS_GB} GB) o probá sin ticks reales.`,
+        );
+      }
+    }
 
     this.exigirLibre();
     const { experts } = await this.carpetas();
@@ -330,8 +413,9 @@ export class BotsMt5 {
         detalle: [
           `Cuenta: ${cuenta.cuentaActiva} (DEMO) en ${cuenta.servidor}`,
           `Símbolo: ${ficha.simbolo}, ${ficha.temporalidad}`,
-          `Lote: ${ficha.lote}`,
-          `Stop loss: ${ficha.stopPuntos} puntos. Take profit: ${ficha.tpPuntos} puntos.`,
+          ...(ficha.lote === undefined
+            ? ['Lote, stop loss y take profit: los decide el EA. Puede no usar stop.']
+            : [`Lote: ${ficha.lote}`, `Stop loss: ${ficha.stopPuntos} puntos. Take profit: ${ficha.tpPuntos} puntos.`]),
           ficha.estrategia,
           test
             ? `Última prueba (${test.desde} a ${test.hasta}): ${test.gananciaNeta} ${test.moneda}, ${test.operaciones} operaciones, caída máxima ${test.drawdownPct}%.`
@@ -401,6 +485,33 @@ export class BotsMt5 {
       });
     }
     return { trabajo: this.trabajo, bots };
+  }
+
+  /**
+   * `estado()` más lo que ganó o perdió cada bot en su cuenta. Sólo se puede
+   * leer la cuenta abierta: de las otras queda lo último leído, con su fecha.
+   * No abre MetaTrader: mirar el panel no puede levantar un programa.
+   */
+  async panel(): Promise<unknown> {
+    const { experts } = await this.carpetas();
+    let avisoResultados: string | undefined;
+    const fichas = await Promise.all((await this.nombres(experts)).map((n) => this.ficha(experts, n)));
+    const operados = fichas.filter((f) => f.operacion && f.magico !== undefined);
+    // Con una prueba en curso MetaTrader está cerrado: preguntarle lo abriría.
+    if (operados.length > 0 && this.trabajo?.fase !== 'corriendo') {
+      try {
+        if (!(await this.deps.puente.disponible())) throw new Error('MetaTrader 5 no está conectado');
+        const { cuenta, resultados } = await this.deps.puente.resultados!(operados.map((f) => f.magico!));
+        for (const f of operados) {
+          const r = resultados[String(f.magico)];
+          if (f.operacion!.cuenta !== cuenta || !r) continue;
+          await this.guardarFicha(experts, { ...f, enVivo: { ...r, leidoEn: new Date().toISOString() } });
+        }
+      } catch (error) {
+        avisoResultados = `No pude leer los resultados de ahora (${error instanceof Error ? error.message : String(error)}). Se muestra lo último leído.`;
+      }
+    }
+    return { ...(await this.estado() as object), ...(avisoResultados ? { avisoResultados } : {}) };
   }
 
   // --- trabajo en segundo plano ---------------------------------------------
@@ -528,6 +639,8 @@ export class BotsMt5 {
     const errores = await this.compilar(fuente, codigo);
     if (errores.length > 0) throw new ErrorMt5(`No compiló: ${errores.join('; ')}`);
 
+    // Los resultados guardados eran de la cuenta anterior.
+    const { enVivo: _anterior, ...sinVivo } = ficha;
     const archivoEstado = this.comun(ficha.nombre, '.estado.txt');
     await rm(this.comun(ficha.nombre, '.detener'), { force: true });
     await rm(archivoEstado, { force: true });
@@ -559,21 +672,29 @@ export class BotsMt5 {
       const mal = [
         ...(datos['cuenta'] !== cuenta ? [`cuenta ${datos['cuenta']}`] : []),
         ...(datos['simbolo'] !== ficha.simbolo ? [`símbolo ${datos['simbolo']}`] : []),
-        ...(Number(datos['lote']) !== ficha.lote ? [`lote ${datos['lote']}`] : []),
-        ...(Number(datos['stop_puntos']) !== ficha.stopPuntos ? [`stop ${datos['stop_puntos']}`] : []),
-        ...(Number(datos['tp_puntos']) !== ficha.tpPuntos ? [`take profit ${datos['tp_puntos']}`] : []),
+        ...(ficha.lote !== undefined && Number(datos['lote']) !== ficha.lote ? [`lote ${datos['lote']}`] : []),
+        ...(ficha.stopPuntos !== undefined && Number(datos['stop_puntos']) !== ficha.stopPuntos
+          ? [`stop ${datos['stop_puntos']}`] : []),
+        ...(ficha.tpPuntos !== undefined && Number(datos['tp_puntos']) !== ficha.tpPuntos
+          ? [`take profit ${datos['tp_puntos']}`] : []),
       ];
       if (mal.length > 0) {
         await this.detener({ nombre: ficha.nombre });
         throw new ErrorMt5(`El bot arrancó con datos distintos a los que confirmaste (${mal.join(', ')}) y lo detuve.`);
       }
       const habilitado = datos['habilitado'] === 'si';
+      await this.guardarFicha(experts, {
+        ...sinVivo,
+        operacion: {
+          cuenta, servidor: datos['servidor'] ?? '', demo: datos['demo'] === 'si', desde: new Date().toISOString(),
+        },
+      });
       return {
         nombre: ficha.nombre,
         cuenta,
         demo: datos['demo'] === 'si',
         simbolo: datos['simbolo'],
-        lote: ficha.lote,
+        ...(ficha.lote !== undefined ? { lote: ficha.lote } : {}),
         puede_abrir_operaciones: habilitado,
         ...(habilitado
           ? {}

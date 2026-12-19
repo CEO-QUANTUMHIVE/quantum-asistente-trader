@@ -19,6 +19,7 @@ import asyncio
 import json
 import logging
 import time
+import zlib
 from typing import Any, Literal
 
 from motor_de_voz.bots import backtest, mql5
@@ -46,6 +47,8 @@ FALLOS_SEGUIDOS = 3
 
 def generar(datos: dict[str, Any]) -> dict[str, Any]:
     """El pedido para la app: el codigo y lo que hay que saber del bot."""
+    # Un numero magico por bot: con el mismo se mezclarian sus resultados.
+    datos = {"magic": zlib.crc32(str(datos.get("nombre")).encode()) % 2_147_483_646 + 1, **datos}
     try:
         e = validar(datos)
     except EspecificacionInvalida as error:
@@ -216,6 +219,20 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
             await _rpc(participante, destino, "trader_instalar_ea", pedido), ensure_ascii=False
         )
 
+    @llm.function_tool(
+        description=(
+            "Carga en MetaTrader 5 un EA que la persona ya tiene como archivo .mq5 (de cualquier estrategia), "
+            "lo compila y lo deja listo para trader_probar_ea. Necesita la ruta completa del archivo, el "
+            "simbolo y la temporalidad: si falta algo, pedilo, o decile que lo cargue desde el panel, en la "
+            "pestana Trading algoritmico. No opera. Si no compila, deci los errores tal cual."
+        )
+    )
+    async def trader_cargar_ea(
+        archivo: str, simbolo: str, temporalidad: Temporalidad, nombre: str | None = None
+    ) -> str:
+        datos = _datos(archivo=archivo, simbolo=simbolo, temporalidad=temporalidad, nombre=nombre)
+        return json.dumps(await _rpc(participante, destino, "trader_cargar_ea", datos), ensure_ascii=False)
+
     async def _preguntar() -> dict[str, Any]:
         return await _rpc(participante, destino, "trader_estado_ea")
 
@@ -245,8 +262,8 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
         description=(
             "Backtest de un bot ya creado en el probador de estrategias de MetaTrader 5, con la historia "
             "del broker. Es el resultado que vale. Abre un cartel de Windows porque MetaTrader se cierra y "
-            "se vuelve a abrir: avisale a la persona que lo acepte. Fechas AAAA-MM-DD; sin fechas, los "
-            "ultimos 6 meses. ticks_reales es mas preciso y mas lento. Arranca la prueba y vuelve "
+            "se vuelve a abrir: avisale a la persona que lo acepte. Fechas AAAA-MM-DD; sin fechas, el "
+            "ultimo ano. ticks_reales es mas preciso y mas lento. Arranca la prueba y vuelve "
             "enseguida SIN el resultado: ese llega despues como aviso."
         )
     )
@@ -337,6 +354,7 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
 
     return [
         trader_generar_ea,
+        trader_cargar_ea,
         trader_probar_ea,
         trader_operar_ea,
         trader_detener_ea,

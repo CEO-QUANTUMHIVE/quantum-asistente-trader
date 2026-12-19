@@ -371,6 +371,7 @@ async function ejecutarUna(
         break;
       }
       case 'trader_instalar_ea':
+      case 'trader_cargar_ea':
       case 'trader_probar_ea':
       case 'trader_operar_ea':
       case 'trader_detener_ea':
@@ -379,6 +380,7 @@ async function ejecutarUna(
         if (!bots) throw new Error('El servicio de bots no esta disponible.');
         const acciones: Record<string, () => Promise<unknown>> = {
           trader_instalar_ea: () => bots.instalar(args),
+          trader_cargar_ea: () => bots.cargar(args),
           trader_probar_ea: () => bots.probar(args),
           trader_operar_ea: () => bots.operar(args),
           trader_detener_ea: () => bots.detener(args),

@@ -43,6 +43,16 @@ export type EstadoMt5 = {
 };
 
 /** Las reglas del símbolo en el bróker conectado. Distancias en puntos. */
+export interface ResultadoBot {
+  /** Operaciones cerradas, con comisión y swap. */
+  neta: number;
+  operaciones: number;
+  ganadoras: number;
+  drawdown: number;
+  abiertas: number;
+  flotante: number;
+}
+
 export type SimboloMt5 = {
   simbolo: string;
   punto: number;
@@ -163,6 +173,11 @@ export class Mt5Local {
   /** Comisión + swap + cargos por posición, negativos cuando cuestan. */
   async costos(desde: string, hasta: string): Promise<Record<string, number>> {
     return (await this.pedir<{ costos: Record<string, number> }>('/costos', { desde, hasta })).costos;
+  }
+
+  /** Lo que hizo cada bot (por número mágico) en la cuenta abierta. */
+  async resultados(magicos: number[]): Promise<{ cuenta: string; resultados: Record<string, ResultadoBot> }> {
+    return this.pedir('/resultados', { magicos });
   }
 
   async enviarOrdenDemo(datos: Record<string, unknown>): Promise<unknown> {

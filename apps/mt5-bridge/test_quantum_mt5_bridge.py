@@ -199,6 +199,26 @@ def test_costos_suma_entrada_y_salida_de_cada_posicion(tmp_path):
         adaptador.costos(rango)
 
 
+def test_resultados_separa_por_bot_y_cuenta_el_cierre_a_mano(tmp_path):
+    mt5 = Mt5Falso()
+    def trato(pos, magic, entry, profit, t, comision=0.0):
+        return SimpleNamespace(position_id=pos, magic=magic, entry=entry, profit=profit, time_msc=t,
+                               commission=comision, swap=0.0, fee=0.0)
+    mt5.history_deals_get = lambda _d, _h: [
+        trato(0, 0, 0, 10000.0, 0),
+        trato(1, 7, 0, 0.0, 1, -1.0), trato(1, 7, 1, 50.0, 2, -1.0),
+        trato(2, 7, 0, 0.0, 3), trato(2, 0, 1, -30.0, 4),  # la cerro la persona
+        trato(3, 7, 0, 0.0, 5),  # sigue abierta
+        trato(4, 8, 0, 0.0, 6), trato(4, 8, 1, 99.0, 7),
+    ]
+    mt5.positions_get = lambda: [SimpleNamespace(ticket=3, magic=7, profit=4.0, swap=-0.5)]
+    r = AdaptadorMt5(mt5, ruta_autorizaciones=str(tmp_path / "a.json")).resultados({"magicos": [7, 9]})
+    assert r["resultados"]["7"] == {
+        "neta": 18.0, "operaciones": 2, "ganadoras": 1, "drawdown": 30.0, "abiertas": 1, "flotante": 3.5,
+    }
+    assert r["resultados"]["9"]["operaciones"] == 0
+
+
 def _mt5_con_simbolos(*nombres):
     mt5 = Mt5Falso()
     ficha = lambda n: SimpleNamespace(
