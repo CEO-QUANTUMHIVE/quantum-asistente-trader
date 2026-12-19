@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from motor_de_voz.bots import modo_sombra
 from motor_de_voz.bots.libro_ordenes import LibroOrdenes, leer_envio, senal_de_preparada
+from motor_de_voz.comite import Comite
 from motor_de_voz.conocimiento import gestor as gestor_conocimiento
 
 logger = logging.getLogger("motor-de-voz.herramientas")
@@ -339,6 +340,9 @@ MAPA HONESTO DE MT5 (que hay y que no hay):
   diaria o el drawdown de la estrategia activa, cierra todo, frena los bots y
   congela la cuenta. No tenes herramienta para apagarlo ni descongelarla: si
   te lo piden, decilo.
+- COMITE: antes de preparar una orden, llama a trader_comite con todos los
+  datos que leiste y la estrategia activa. Contá lo que dijo cada cerebro y si
+  hubo consenso; sin consenso, la recomendacion es esperar.
 - LIBRO DE SENALES: cada orden preparada queda anotada antes de salir. Si
   trader_confirmar_orden vuelve con libro.estado sombra, NO salio: la
   estrategia esta en modo sombra (trader_modo_sombra) y solo se anoto. Si
@@ -563,6 +567,8 @@ evadir la confirmacion nativa de Windows.
 
 # Libro de senales de las ordenes del asistente: uno por proceso del motor.
 _LIBRO_ORDENES = LibroOrdenes()
+# El comite de dos cerebros (Anthropic y OpenAI): uno por proceso, guarda el ultimo consenso.
+_COMITE = Comite()
 
 
 async def _ejecutar(
@@ -1358,9 +1364,17 @@ def para(
     )
     async def trader_confirmar_orden(id: str) -> str:
         libro = _LIBRO_ORDENES.libro
-        if libro.ver(id) is None:
+        fila = libro.ver(id)
+        if fila is None:
             return json.dumps(
                 {"ok": False, "mensaje": "Esa orden no esta en el libro de senales: prepararla de nuevo con trader_preparar_orden."},
+                ensure_ascii=False,
+            )
+        # Con COMITE_OBLIGATORIO=1, sin consenso reciente de los dos cerebros no sale.
+        motivo_comite = _COMITE.habilita(fila["datos"]["simbolo"], fila["datos"]["lado"])
+        if motivo_comite:
+            return json.dumps(
+                {"ok": False, "estado": "frenada_por_comite", "mensaje": motivo_comite},
                 ensure_ascii=False,
             )
         respuestas: list[str] = []
@@ -1378,6 +1392,20 @@ def para(
             except ValueError:
                 salida["resultado"] = respuestas[-1]
         return json.dumps(salida, ensure_ascii=False, default=str)
+
+    @llm.function_tool(
+        description=(
+            "Comite de dos cerebros (Anthropic y OpenAI): cada uno analiza por separado los datos "
+            "que le pases y da su veredicto (comprar, vender o esperar, con entrada, stop, objetivo, "
+            "razones y lo que haria fallar la operacion). Hay consenso solo si los dos dicen lo mismo. "
+            "Usalo antes de preparar una orden. En contexto pone TODO lo que leiste en este turno con "
+            "sus numeros (velas, indicadores, precio, de que plataforma salio) y la estrategia activa: "
+            "los cerebros no ven nada mas. Si obligatorio es true, sin consenso no se puede confirmar la orden."
+        )
+    )
+    async def trader_comite(simbolo: str, contexto: str) -> str:
+        resultado = await _COMITE.deliberar(simbolo, contexto)
+        return json.dumps(resultado, ensure_ascii=False, default=str)
 
     @llm.function_tool(
         description=(
@@ -1622,6 +1650,7 @@ def para(
                 trader_activar_estrategia,
                 trader_perfil,
                 trader_modo_sombra,
+                trader_comite,
                 trader_consultar_memoria,
                 trader_recordar,
                 trader_guardar_estrategia,

@@ -101,6 +101,8 @@ class Config:
     # tocar el STT (sigue siendo Groq) ni el TTS (sigue siendo Fish).
     llm_proveedor: str
     bedrock_model: str
+    # LLM_PROVEEDOR=openai: el modelo de OpenAI que conversa (OPENAI_LLM_MODEL).
+    openai_llm_model: str
     aws_access_key_id: str
     aws_secret_access_key: str
     aws_region: str
@@ -158,6 +160,13 @@ def cargar(entorno: dict[str, str] | None = None) -> Config:
         faltantes.extend(
             n for n in pipeline_obligatorias if not (e.get(n) or "").strip()
         )
+        if "openai" in {
+            (e.get("LLM_PROVEEDOR", "groq").strip().lower()),
+            (e.get("VISION_LLM_PROVEEDOR") or "").strip().lower(),
+        }:
+            faltantes.extend(
+                n for n in ("OPENAI_API_KEY", "OPENAI_LLM_MODEL") if not (e.get(n) or "").strip()
+            )
         if "bedrock" in {
             (e.get("LLM_PROVEEDOR", "groq").strip().lower()),
             (e.get("VISION_LLM_PROVEEDOR") or "").strip().lower(),
@@ -220,6 +229,7 @@ def cargar(entorno: dict[str, str] | None = None) -> Config:
         motor=motor,
         llm_proveedor=e.get("LLM_PROVEEDOR", "groq").strip().lower(),
         bedrock_model=e.get("BEDROCK_MODEL_ID", "us.anthropic.claude-opus-4-5-20251101-v1:0"),
+        openai_llm_model=(e.get("OPENAI_LLM_MODEL") or "").strip(),
         aws_access_key_id=e.get("AWS_ACCESS_KEY_ID", ""),
         aws_secret_access_key=e.get("AWS_SECRET_ACCESS_KEY", ""),
         aws_region=e.get("AWS_DEFAULT_REGION", "us-east-1"),

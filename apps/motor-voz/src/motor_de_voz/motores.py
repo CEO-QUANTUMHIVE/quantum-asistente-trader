@@ -41,6 +41,7 @@ from openai.types.realtime.realtime_audio_input_turn_detection import ServerVad
 from motor_de_voz.config import Config
 from motor_de_voz.providers import llm as proveedor_llm
 from motor_de_voz.providers import llm_bedrock as proveedor_llm_bedrock
+from motor_de_voz.providers import llm_openai as proveedor_llm_openai
 from motor_de_voz.providers import stt as proveedor_stt
 from motor_de_voz.providers import tts as proveedor_tts
 
@@ -140,9 +141,13 @@ def componentes(config: Config, voice_id_override: str = "") -> dict[str, Any]:
 # Que LLM arma el pipeline. groq es el default: no cambia nada para quien no
 # toca LLM_PROVEEDOR. bedrock es la opcion agregada por el Bloque 1 item 3 --
 # no reemplaza a groq en el codigo, conviven.
+# El campo de Config que guarda el modelo de cada proveedor.
+_CAMPO_MODELO = {"groq": "llm_model", "bedrock": "bedrock_model", "openai": "openai_llm_model"}
+
 _LLM_PIPELINE = {
     "groq": proveedor_llm.crear,
     "bedrock": proveedor_llm_bedrock.crear,
+    "openai": proveedor_llm_openai.crear,
 }
 
 
@@ -155,7 +160,7 @@ def modelo_de_vision(config: Config) -> tuple[str, str] | None:
     if config.motor != "pipeline":
         return None
     proveedor = config.vision_proveedor or config.llm_proveedor
-    texto = config.bedrock_model if config.llm_proveedor == "bedrock" else config.llm_model
+    texto = getattr(config, _CAMPO_MODELO.get(config.llm_proveedor, "llm_model"))
     modelo = config.vision_modelo or (texto if proveedor == config.llm_proveedor else "")
     if not modelo:
         raise MotorNoDisponible(
@@ -176,7 +181,7 @@ def llm_de_vision(config: Config) -> Any | None:
     if elegido is None:
         return None
     proveedor, modelo = elegido
-    campo = "bedrock_model" if proveedor == "bedrock" else "llm_model"
+    campo = _CAMPO_MODELO.get(proveedor, "llm_model")
     return _LLM_PIPELINE[proveedor](replace(config, llm_proveedor=proveedor, **{campo: modelo}))
 
 
