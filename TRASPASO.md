@@ -49,6 +49,16 @@ y que los límites salgan de la estrategia de cada trader, no del código.
   estrategias, límites, bitácora y la memoria del agente. Se cambia en el
   Centro de control y se aplica al reiniciar. Al arrancar copia lo guardado con
   el nombre anterior. La sesión de nube que lo empezó no dejó nada en GitHub.
+- Comité de dos cerebros (`motor_de_voz/comite.py`, `trader_comite`): Anthropic y
+  OpenAI por separado; `COMITE_OBLIGATORIO=1` exige consenso para confirmar.
+  Falta elegir `COMITE_OPENAI_MODELO`. `LLM_PROVEEDOR=openai` para el agente.
+  No se sumó el plugin de Anthropic de livekit: bajaba livekit-agents a 1.8.1.
+- MCP de MT5: `trader_mt5` lee también símbolos, calendario, diarios y EAs.
+- Deriv (sintéticos): el MT5 de Deriv funciona como cualquier otro. Se arregló
+  que los símbolos con espacios y minúsculas ("Volatility 75 Index") se
+  rechazaban, y el puente prueba FOK o IOC si el bróker no acepta RETURN.
+  Con varios MT5, el que está abierto manda; `QH_TERMINAL_MT5` fija uno. El MCP
+  usa el puerto 22346: con dos terminales abiertos, sólo uno lo tiene.
 
 ## Bots, 19/12/2026
 

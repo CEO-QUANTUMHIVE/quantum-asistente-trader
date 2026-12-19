@@ -228,7 +228,7 @@ class AdaptadorMt5:
         estado = self.estado()
         self._exigir_permiso_operar(estado, datos)
         pedido = self._pedido(datos)
-        resultado = self.mt5.order_send(pedido)
+        resultado = self._mandar_con_llenado(pedido)
         if resultado is None:
             raise RuntimeError(f"MT5 no pudo enviar la orden: {self.mt5.last_error()}")
         return {"pedido": pedido, "resultado": serializar(resultado)}
@@ -260,7 +260,7 @@ class AdaptadorMt5:
             "type_time": self.mt5.ORDER_TIME_GTC,
             "type_filling": self.mt5.ORDER_FILLING_RETURN,
         }
-        resultado = self.mt5.order_send(pedido)
+        resultado = self._mandar_con_llenado(pedido)
         if resultado is None:
             raise RuntimeError(f"MT5 no pudo cerrar la posición: {self.mt5.last_error()}")
         return {"pedido": pedido, "resultado": serializar(resultado)}
@@ -269,7 +269,7 @@ class AdaptadorMt5:
         estado = self.estado()
         self._exigir_permiso_operar(estado, datos)
         ticket = self._posicion_requerida(datos)
-        simbolo = str(datos.get("simbolo", "")).strip().upper()
+        simbolo = self._nombre_exacto(str(datos.get("simbolo", "")).strip())
         if not simbolo:
             raise ValueError("Falta el símbolo de la posición a mover.")
         pedido: dict[str, Any] = {
@@ -287,6 +287,29 @@ class AdaptadorMt5:
         if resultado is None:
             raise RuntimeError(f"MT5 no pudo mover la posición: {self.mt5.last_error()}")
         return {"pedido": pedido, "resultado": serializar(resultado)}
+
+    # TRADE_RETCODE_INVALID_FILL: el bróker no acepta ese modo de llenado y la
+    # orden NO se ejecutó, así que reintentar con otro no la duplica.
+    RETCODE_LLENADO_INVALIDO = 10030
+
+    def _mandar_con_llenado(self, pedido: dict[str, Any]) -> Any:
+        """Manda con RETURN, como siempre; si el bróker no lo acepta, con el que acepte.
+
+        Deriv y otros brókers con ejecución de mercado sólo aceptan FOK o IOC.
+        Se mira `filling_mode` del símbolo (1 = FOK, 2 = IOC).
+        """
+        resultado = self.mt5.order_send(pedido)
+        if resultado is None or getattr(resultado, "retcode", None) != self.RETCODE_LLENADO_INVALIDO:
+            return resultado
+        info = self.mt5.symbol_info(pedido["symbol"])
+        modos = int(getattr(info, "filling_mode", 0) or 0)
+        for bandera, nombre in ((1, "ORDER_FILLING_FOK"), (2, "ORDER_FILLING_IOC")):
+            if modos & bandera and hasattr(self.mt5, nombre):
+                pedido["type_filling"] = getattr(self.mt5, nombre)
+                resultado = self.mt5.order_send(pedido)
+                if resultado is None or getattr(resultado, "retcode", None) != self.RETCODE_LLENADO_INVALIDO:
+                    return resultado
+        return resultado
 
     def autorizaciones(self) -> dict[str, Any]:
         """Las cuentas con dinero real que ya quedaron autorizadas en este equipo.
@@ -357,8 +380,23 @@ class AdaptadorMt5:
         with open(self.ruta_autorizaciones, "w", encoding="utf-8") as archivo:
             json.dump(autorizaciones, archivo, ensure_ascii=False, indent=2)
 
+    def _nombre_exacto(self, pedido: str) -> str:
+        """El nombre tal como lo tiene el bróker, sin importar mayúsculas.
+
+        Los sintéticos de Deriv se llaman "Volatility 75 Index": pasarlo a
+        mayúsculas, como se hacía, lo dejaba sin encontrar.
+        """
+        listar = getattr(self.mt5, "symbols_get", None)
+        for simbolo in (listar() if listar else None) or ():
+            if str(simbolo.name).lower() == pedido.lower():
+                return str(simbolo.name)
+        # Sin lista del bróker: como antes, en mayúsculas si así existe.
+        if self.mt5.symbol_info(pedido.upper()) is not None:
+            return pedido.upper()
+        return pedido
+
     def _pedido(self, datos: dict[str, Any]) -> dict[str, Any]:
-        simbolo = str(datos.get("simbolo", "")).strip().upper()
+        simbolo = self._nombre_exacto(str(datos.get("simbolo", "")).strip())
         lado = str(datos.get("lado", "")).strip().lower()
         tipo = str(datos.get("tipo", "mercado")).strip().lower()
         cantidad = float(datos.get("cantidad", 0))

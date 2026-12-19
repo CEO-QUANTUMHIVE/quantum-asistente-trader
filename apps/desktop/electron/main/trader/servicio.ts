@@ -1066,8 +1066,10 @@ export class ServicioTrader {
   }
 
   async prepararOrden(args: Record<string, unknown>): Promise<OrdenPreparada & { modo: ModoTrading; cuenta?: string; limites: unknown; vistaPrevia: unknown }> {
-    const simbolo = String(args['simbolo'] ?? '').trim().toUpperCase();
-    if (!/^[A-Z0-9._:/-]{1,30}$/.test(simbolo)) throw new ErrorValidacion('Simbolo invalido.');
+    // Sin pasar a mayúsculas y con espacios: los sintéticos de Deriv se llaman
+    // "Volatility 75 Index". El puente busca el nombre exacto en el bróker.
+    const simbolo = String(args['simbolo'] ?? '').trim().replace(/\s+/g, ' ');
+    if (!/^[A-Za-z0-9 ._:/()+#-]{1,40}$/.test(simbolo)) throw new ErrorValidacion('Simbolo invalido.');
     const lado = args['lado'];
     const tipo = args['tipo'];
     if (!LADOS_ORDEN.includes(lado as OrdenPreparada['lado'])) throw new ErrorValidacion('Lado de orden invalido.');

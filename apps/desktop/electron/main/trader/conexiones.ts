@@ -327,6 +327,9 @@ export class ConexionesTrader {
 
   /** El terminal en uso; si no hay ninguno abierto, el último que se usó. */
   async rutaTerminalMt5(): Promise<string | null> {
+    // Con varios MetaTrader instalados (FTMO, Deriv) se puede fijar uno.
+    const fijada = process.env['QH_TERMINAL_MT5']?.trim();
+    if (fijada && /terminal64\.exe$/i.test(fijada)) return fijada;
     const detectada = await (this.deps.detectarTerminalMt5 ?? detectarTerminalMt5Corriendo)();
     // Si lo detectado es la copia liveupdate de la auto-actualización,
     // buscamos la instalación real en vez de pasarle esa ruta al puente.
@@ -367,7 +370,7 @@ export class ConexionesTrader {
         this.estado.mt5 = {
           estado: 'conectado',
           titulo: 'MetaTrader 5',
-          detalle: `${datos.demo ? 'Cuenta demo' : 'Cuenta real bloqueada'} ${cuentaActiva ?? ''} conectada en ${this.estado.vm}.`.replace(/\s+/g, ' ').trim(),
+          detalle: `${datos.demo ? 'Cuenta demo' : 'Cuenta real'} ${cuentaActiva ?? ''} conectada en ${this.estado.vm}.`.replace(/\s+/g, ' ').trim(),
           cuentas,
           ...(cuentaActiva ? { cuentaActiva } : {}),
           ...(pareo ? { pareo } : {}),

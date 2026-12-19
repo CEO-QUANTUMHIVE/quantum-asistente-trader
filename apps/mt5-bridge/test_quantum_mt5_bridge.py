@@ -327,3 +327,28 @@ def test_riesgo_cuenta_lo_del_dia_del_servidor(tmp_path):
     sin_simbolo = adaptador.riesgo({})
     assert sin_simbolo["simbolo"] is None and sin_simbolo["ask"] is None
     assert sin_simbolo["resultadoCerradoHoy"] == -154.0
+
+
+def test_un_sintetico_con_espacios_se_encuentra_y_prueba_otro_llenado(tmp_path):
+    mt5 = Mt5Falso()
+    mt5.ORDER_FILLING_FOK = 0
+    mt5.ORDER_FILLING_IOC = 1
+    nombres = {"Volatility 75 Index"}
+    mt5.symbol_info = lambda s: SimpleNamespace(visible=True, filling_mode=1) if s in nombres else None
+    mt5.symbols_get = lambda: [SimpleNamespace(name="Volatility 75 Index")]
+    intentos = []
+
+    def order_send(pedido):
+        intentos.append(dict(pedido))
+        codigo = 10030 if pedido["type_filling"] == mt5.ORDER_FILLING_RETURN else 10009
+        return SimpleNamespace(retcode=codigo, order=9)
+
+    mt5.order_send = order_send
+    adaptador = AdaptadorMt5(mt5, ruta_autorizaciones=str(tmp_path / "a.json"))
+
+    adaptador.enviar({
+        "simbolo": "volatility 75 index", "lado": "compra", "cantidad": 0.01, "confirmacionUsuario": True,
+    })
+
+    assert [i["symbol"] for i in intentos] == ["Volatility 75 Index", "Volatility 75 Index"]
+    assert intentos[1]["type_filling"] == mt5.ORDER_FILLING_FOK
