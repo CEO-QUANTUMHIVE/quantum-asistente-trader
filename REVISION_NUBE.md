@@ -427,7 +427,7 @@ datos de MT5 y TradingView.
 - **Con los motores voz a voz (gemini, openai)** no hay un LLM aparte que
   cambiar. Ahí solo cambia la captura, que va únicamente con Aprender.
 - **Tests:**
-  - `tests/test_modo_vision.py`: 14 tests, que cubren la resolución del modelo,
+  - `tests/test_modo_vision.py`: 13 tests, que cubren la resolución del modelo,
     la nota del turno, la captura según el botón y el LLM elegido en
     `llm_node`;
   - 2 tests más en `test_aprendizaje.py`;
