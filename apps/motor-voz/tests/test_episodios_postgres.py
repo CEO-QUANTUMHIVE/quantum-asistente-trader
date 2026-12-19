@@ -29,16 +29,17 @@ def test_agrega_actualiza_y_carga_temas():
     vector[0] = 1.0
 
     async def correr():
-        id_ = await almacen.agregar("Armaron un EA de cruce de medias para EURUSD", vector)
+        id_ = await almacen.agregar("Armaron un EA de cruce de medias para EURUSD", vector, cita="armemos un EA de medias")
         otro = list(vector)
         otro[1] = 0.5
-        await almacen.actualizar(id_, "Compilaron el EA de cruce de medias y lo probaron", otro)
+        await almacen.actualizar(id_, "Compilaron el EA de cruce de medias y lo probaron", otro, cita="ya lo compile")
         return id_, await almacen.cargar()
 
     id_, temas = asyncio.run(correr())
     tema = next(t for t in temas if t.id == id_)
     assert tema.texto == "Compilaron el EA de cruce de medias y lo probaron"
     assert tema.veces == 2
+    assert tema.cita == "ya lo compile"
     assert tema.vector[1] == pytest.approx(0.5)
     assert tema.fecha.tzinfo is not None
 

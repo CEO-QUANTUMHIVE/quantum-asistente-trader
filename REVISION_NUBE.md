@@ -376,3 +376,99 @@ limpio.
 5. Confirmar que la tabla `mensajes` ya no crece.
 6. Medir la latencia del saludo contra la de antes: no debería cambiar, porque
    los temas cargan en segundo plano.
+
+## Temas con cita de origen (19/12/2026)
+
+- **Cita de origen.** Cada tema guarda una `cita`: un fragmento textual de lo
+  que dijo el **usuario** y que respalda el tema. Se muestra en el turno como
+  `[el usuario dijo: "…"]`, recortada a 80 caracteres.
+- **Validación antes de guardar.** `interpretar()` descarta un tema sin cita, o
+  con una cita que no aparece en lo que dijo el usuario en ese tramo. Tolera
+  que la transcripción cambie alguna palabra: alcanza con que esté el 80% de
+  las palabras de la cita. Así no se guarda algo que solo dijo el asistente,
+  o que el modelo inventó.
+- **Neon.** La tabla `temas` suma la columna `cita TEXT NOT NULL DEFAULT ''`.
+  Si la tabla ya existe, el esquema la agrega solo al arrancar
+  (`ALTER TABLE … ADD COLUMN IF NOT EXISTS`). Retroceso:
+  `migraciones/retrocesos/2026-12-19-temas-cita.sql`.
+- **Probado en la nube:**
+  - 17 tests de episodios;
+  - 3 contra Postgres 16 + pgvector local, incluido el `ALTER` sobre una tabla
+    vieja y el retroceso;
+  - prueba negativa: sacando la validación, falla el test de la cita;
+  - suite completa: 180 pasan, 3 saltados (los de Postgres, sin
+    `PRUEBA_POSTGRES_URL`).
+- **Sin probar:** que el modelo de Groq (`MEMORIA_LLM_MODEL`) devuelva citas
+  textuales de verdad. Para la PC: revisar en el log cuántos `descarto un tema
+  sin cita del usuario` aparecen en una charla real. Si son casi todos, hay
+  que ajustar el prompt, no bajar la validación.
+
+## Visión unida al botón Aprender (19/12/2026)
+
+Diseño de Sergio: el botón Aprender prendido es el **modo enseñanza**, con un
+modelo que tiene visión y una captura de pantalla en cada turno, para leer lo
+que se dibuja. Apagado, se usa el modelo común sin capturas, y todo sale de los
+datos de MT5 y TradingView.
+
+| | Aprender apagado | Aprender prendido |
+| --- | --- | --- |
+| Captura de pantalla | no se manda | en cada turno, si se comparte |
+| Modelo | el LLM de texto (`GROQ_LLM_MODEL` / `LLM_PROVEEDOR`) | `VISION_LLM_PROVEEDOR` + `VISION_LLM_MODEL` |
+| Precios y niveles | de las herramientas | de las herramientas, nunca de la imagen |
+| Nota del turno | `SIN_VISION`: no ves, usá las herramientas; para mostrar algo, prendé Aprender | si no se comparte, pide compartir |
+
+- El cambio de modelo vale desde el turno siguiente, sin cortar la sesión
+  (`Agente.llm_node` → `_llm_node_con`).
+- **El modelo de visión es configurable:** proveedor y modelo, hoy `groq` o
+  `bedrock`. Si se dejan vacíos, el mismo LLM de texto recibe la captura en
+  modo enseñanza. No puse ningún modelo de visión por defecto porque no
+  verifiqué desde acá cuál de Groq acepta imágenes: lo elige la PC en el
+  `.env`.
+- **Con los motores voz a voz (gemini, openai)** no hay un LLM aparte que
+  cambiar. Ahí solo cambia la captura, que va únicamente con Aprender.
+- **Tests:**
+  - `tests/test_modo_vision.py`: 13 tests, que cubren la resolución del modelo,
+    la nota del turno, la captura según el botón y el LLM elegido en
+    `llm_node`;
+  - 2 tests más en `test_aprendizaje.py`;
+  - prueba negativa: con `usa_vision` siempre verdadero, fallan 3;
+  - suite completa: 195 pasan.
+- **Sin probar (PC):** una sesión real con el botón prendido y apagado, y un
+  modelo de visión real en `VISION_LLM_MODEL`.
+
+## Evaluar backtests del Strategy Tester (19/12/2026)
+
+`apps/motor-voz/src/motor_de_voz/evaluar_backtest.py`, expuesto como la
+herramienta **`trader_evaluar_backtest(ruta, spread_por_operacion=0)`**. Es
+Python puro y no pasa por la app, así que el chequeo de sincronización con
+`herramientas.ts` no la ve ni hace falta.
+
+- **Entrada:** el informe que exporta el probador, en `.html` o `.xml`. Si se
+  le pasa una carpeta, toma el informe más nuevo.
+- **Cómo lee:** solo la tabla de transacciones (Deals), no el resumen, porque
+  el resumen cambia con el idioma del terminal. Acepta las cabeceras en inglés
+  y en castellano, y archivos en UTF-8 o UTF-16.
+- **Qué calcula:**
+  - operaciones cerradas;
+  - ganancia neta, con beneficio + swap + comisión de entrada y de salida (el
+    spread ya está adentro del precio en el probador);
+  - factor de beneficio, peor caída en dinero y en %, ganancia media y
+    porcentaje de acierto;
+  - si se le pasa el spread por operación, cuántos spreads gana cada
+    operación (menos de 2: frágil).
+- **Prueba de suerte:** bootstrap de la media bajo "no hay ventaja": 2000
+  remuestreos de las operaciones centradas en cero. Devuelve la probabilidad de
+  que el azar solo dé una media igual o mejor.
+- **Veredicto:**
+  - "perdió";
+  - "no alcanza para concluir" (menos de 100 operaciones);
+  - "poco probable que sea suerte" (menos de 5%);
+  - "podría ser suerte" (menos de 20%);
+  - "se explica por azar".
+- **Salida:** un `resumen` corto, pensado para escucharse.
+- **Probado en la nube:** 11 tests con informes armados a mano (HTML, XML, en
+  inglés, en castellano y en UTF-16). Si se rompe la prueba de suerte, falla
+  uno. Suite completa: 206 pasan.
+- **Falta validar con un informe real de la PC.** Los nombres de las columnas
+  en castellano son una suposición. Si no lee, el error dice qué columnas
+  encontró: con eso se corrige `_COLUMNAS`.

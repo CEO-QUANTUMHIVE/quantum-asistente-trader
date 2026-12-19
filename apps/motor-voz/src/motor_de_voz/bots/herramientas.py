@@ -22,6 +22,7 @@ import time
 import zlib
 from typing import Any, Literal
 
+from motor_de_voz import evaluar_backtest
 from motor_de_voz.bots import backtest, mql5
 from motor_de_voz.bots.especificacion import EspecificacionInvalida, validar
 
@@ -84,6 +85,21 @@ async def esperar_trabajo(preguntar: Any) -> dict[str, Any] | None:
     return None
 
 
+def agregar_veredicto(trabajo: dict[str, Any]) -> dict[str, Any]:
+    """Suma si el resultado pudo ser suerte, leido del informe de MT5."""
+    resultado = trabajo.get("resultado")
+    informe = resultado.get("informe") if isinstance(resultado, dict) else None
+    if not informe:
+        return trabajo
+    limpio = {k: v for k, v in resultado.items() if k != "informe"}
+    try:
+        r = evaluar_backtest.evaluar_archivo(informe)
+        limpio |= {"veredicto": r["veredicto"], "probabilidad_azar": r["probabilidad_azar"]}
+    except (evaluar_backtest.InformeIlegible, OSError) as error:
+        logger.warning("no pude evaluar el informe del probador: %s", error)
+    return {**trabajo, "resultado": limpio}
+
+
 def aviso_final(trabajo: dict[str, Any]) -> str:
     """La instruccion para que el agente cuente como termino."""
     nombre = trabajo.get("nombre")
@@ -98,7 +114,7 @@ def aviso_final(trabajo: dict[str, Any]) -> str:
         return (
             f"Termino la prueba del bot {nombre} en MetaTrader 5. Resultado: {datos}. Contalo corto: si gano o "
             "perdio y cuanto, cuantas operaciones, factor de beneficio y caida maxima. Si perdio, decilo sin "
-            "suavizarlo. Con menos de 30 operaciones aclara que no alcanza para sacar conclusiones."
+            "suavizarlo. Si viene un veredicto, decilo tal cual, sin hacerlo sonar mejor."
         )
     return (
         f"Termino de ponerse el bot {nombre} en MetaTrader 5. Resultado: {datos}. Solo esta operando si "
@@ -244,7 +260,7 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
         if trabajo is None:
             logger.warning("perdi de vista el trabajo del bot: no puedo avisar como termino")
         elif avisar is not None:
-            avisar(aviso_final(trabajo))
+            avisar(aviso_final(await asyncio.to_thread(agregar_veredicto, trabajo)))
 
     def _arranco(inicio: dict[str, Any]) -> str:
         if "fase" in inicio:

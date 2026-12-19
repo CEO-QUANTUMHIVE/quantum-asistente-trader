@@ -36,6 +36,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -59,6 +61,11 @@ TEMAS_POR_TURNO = 3
 TEMAS_RECIENTES = 2
 # Cuanto de cada mensaje entra al pedido del resumen.
 CARACTERES_POR_MENSAJE = 700
+# La cita que respalda cada tema: largo maximo guardado y mostrado.
+CARACTERES_CITA = 160
+CARACTERES_CITA_EN_PROMPT = 80
+# Cuanto de la cita tiene que aparecer en lo que dijo el usuario.
+COBERTURA_CITA = 0.8
 # Cuantos temas se cargan al abrir la sesion (los mas nuevos).
 TEMAS_CARGADOS = 300
 
@@ -70,6 +77,8 @@ class Tema:
     vector: list[float]
     fecha: datetime
     veces: int = 1
+    # Lo que dijo el usuario que respalda el tema, textual. De ahi sale.
+    cita: str = ""
 
 
 @dataclass
@@ -160,7 +169,15 @@ def para_el_turno(
     for tema in banco.recientes(antes_de=inicio_sesion):
         elegidos.setdefault(tema.id, tema)
     ordenados = sorted(elegidos.values(), key=lambda t: t.fecha, reverse=True)
-    return [f"({cuando(t.fecha, ahora)}) {t.texto}" for t in ordenados]
+    return [_linea_tema(t, ahora) for t in ordenados]
+
+
+def _linea_tema(tema: Tema, ahora: datetime) -> str:
+    linea = f"({cuando(tema.fecha, ahora)}) {tema.texto}"
+    if tema.cita:
+        cita = tema.cita if len(tema.cita) <= CARACTERES_CITA_EN_PROMPT else tema.cita[:CARACTERES_CITA_EN_PROMPT] + "…"
+        linea += f' [el usuario dijo: "{cita}"]'
+    return linea
 
 
 INSTRUCCIONES_RESUMEN = """Sos la memoria de charlas de un asistente de trading. Leés un tramo de conversación y anotás de qué se habló, como lo recordaría una persona al día siguiente: no todo, solo lo que vale la pena recordar para retomar el tema otro día.
@@ -183,8 +200,10 @@ Temas ya guardados parecidos (con su id):
 
 Si el tramo sigue un tema que ya está, devolvé ese id con el texto actualizado en vez de uno nuevo. Si no hay nada que valga la pena, devolvé una lista vacía: es lo normal en charlas cortas. Como máximo {maximo} temas.
 
+Cada tema lleva una "cita": un fragmento COPIADO TEXTUAL de lo que dijo el USUARIO en este tramo (no el asistente), que muestre de dónde sale el tema. Si no encontrás algo dicho por el usuario que lo respalde, ese tema no va.
+
 Respondé SOLO con JSON, así:
-{{"temas": [{{"tipo": "nuevo", "texto": "..."}}, {{"tipo": "actualiza", "id": 12, "texto": "..."}}]}}"""
+{{"temas": [{{"tipo": "nuevo", "texto": "...", "cita": "..."}}, {{"tipo": "actualiza", "id": 12, "texto": "...", "cita": "..."}}]}}"""
 
 
 def armar_pedido(tramo: list[tuple[str, str]], existentes: list[Tema]) -> list[dict[str, str]]:
@@ -201,10 +220,41 @@ class AccionTema:
     tipo: str  # "nuevo" | "actualiza"
     texto: str
     id: int | None = None
+    cita: str = ""
 
 
-def interpretar(respuesta: str, ids_validos: set[int]) -> list[AccionTema]:
-    """El modelo propone; aca se valida. Lo que no pasa se descarta."""
+def _normal(texto: str) -> str:
+    sin_tildes = unicodedata.normalize("NFKD", texto)
+    sin_tildes = "".join(c for c in sin_tildes if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^\w]+", " ", sin_tildes.lower()).split())
+
+
+def cita_respaldada(cita: str, del_usuario: str) -> bool:
+    """La cita tiene que estar en lo que dijo el usuario.
+
+    Textual es lo ideal; se tolera que el modelo cambie alguna palabra (la voz
+    llega transcrita y a veces la "corrige"), pero al menos el 80% de las
+    palabras de la cita tienen que estar en lo dicho. Una cita sacada de lo que
+    dijo el asistente, o inventada, no pasa.
+    """
+    c, u = _normal(cita), _normal(del_usuario)
+    if len(c) < 8 or not u:
+        return False
+    if c in u:
+        return True
+    palabras = [p for p in c.split() if len(p) >= 3]
+    if len(palabras) < 3:
+        return False
+    dichas = set(u.split())
+    return sum(p in dichas for p in palabras) / len(palabras) >= COBERTURA_CITA
+
+
+def interpretar(respuesta: str, ids_validos: set[int], del_usuario: str) -> list[AccionTema]:
+    """El modelo propone; aca se valida. Lo que no pasa se descarta.
+
+    `del_usuario` es lo que dijo el usuario en el tramo: contra eso se
+    verifica la cita de cada tema.
+    """
     datos = _json_de(respuesta)
     if not isinstance(datos, dict) or not isinstance(datos.get("temas"), list):
         logger.info("resumen de charla: respuesta sin temas legibles")
@@ -222,9 +272,13 @@ def interpretar(respuesta: str, ids_validos: set[int]) -> list[AccionTema]:
         if NUMERO_DEL_MOMENTO.search(texto):
             logger.info("resumen de charla: descarto un numero del momento: %r", texto[:60])
             continue
+        cita = " ".join(str(crudo.get("cita", "")).split())[:CARACTERES_CITA]
+        if not cita_respaldada(cita, del_usuario):
+            logger.info("resumen de charla: descarto un tema sin cita del usuario: %r", texto[:60])
+            continue
         if tipo == "actualiza" and id_ not in ids_validos:
             tipo, id_ = "nuevo", None
-        acciones.append(AccionTema(tipo, texto, id_ if tipo == "actualiza" else None))
+        acciones.append(AccionTema(tipo, texto, id_ if tipo == "actualiza" else None, cita))
         if len(acciones) >= MAXIMO_TEMAS:
             break
     return acciones
@@ -236,7 +290,7 @@ class Cronista:
     Dependencias inyectadas:
     - `vectorizar(texto) -> vector`
     - `preguntar(mensajes) -> texto` (el LLM del resumen)
-    - `guardar` con `agregar(texto, vector) -> id` y `actualizar(id, texto, vector)`
+    - `guardar` con `agregar(texto, vector, cita=) -> id` y `actualizar(id, texto, vector, cita=)`
     - `ahora() -> datetime`
     """
 
@@ -267,7 +321,7 @@ class Cronista:
             vector = await self._vectorizar(del_usuario[:2000])
             existentes = [t for t, _ in self.banco.parecidos(vector, k=5, minimo=0.35)]
             respuesta = await self._preguntar(armar_pedido(tramo, existentes))
-            acciones = interpretar(respuesta, {t.id for t in existentes})
+            acciones = interpretar(respuesta, {t.id for t in existentes}, del_usuario)
             for accion in acciones:
                 await self._aplicar(accion)
             charla.marcar(hasta)
@@ -284,11 +338,11 @@ class Cronista:
             if mismo:
                 id_ = mismo[0][0].id
         if id_ is None:
-            id_ = await self._guardar.agregar(accion.texto, vector)
+            id_ = await self._guardar.agregar(accion.texto, vector, cita=accion.cita)
         else:
-            await self._guardar.actualizar(id_, accion.texto, vector)
+            await self._guardar.actualizar(id_, accion.texto, vector, cita=accion.cita)
             previo = self.banco.obtener(id_)
             veces = previo.veces + 1 if previo else 1
-        self.banco.poner(Tema(id_, accion.texto, vector, self._ahora(), veces))
+        self.banco.poner(Tema(id_, accion.texto, vector, self._ahora(), veces, accion.cita))
         logger.info("tema %s: %s", "nuevo" if veces == 1 else "actualizado", accion.texto)
 

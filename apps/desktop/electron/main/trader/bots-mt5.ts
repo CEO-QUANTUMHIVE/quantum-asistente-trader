@@ -67,6 +67,8 @@ export interface ResultadoTest {
   ganadoras: number;
   perdedoras: number;
   probadoEn: string;
+  /** El reporte HTML de MT5: el motor lo lee para decir si pudo ser suerte. */
+  informe?: string;
 }
 
 export interface TrabajoBot {
@@ -612,6 +614,7 @@ export class BotsMt5 {
         ganadoras: n('ganadoras'),
         perdedoras,
         probadoEn: new Date().toISOString(),
+        informe: reporte,
       };
       await this.guardarFicha(experts, { ...ficha, ultimoTest: resultado });
       return resultado;

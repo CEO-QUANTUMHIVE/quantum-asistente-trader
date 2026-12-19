@@ -135,6 +135,11 @@ class Config:
     # Memoria persistente en Postgres (Neon). Vacio = el agente arranca sin
     # memoria (cada sesion empieza limpia, como antes de este cambio).
     database_url: str
+    # Modelo del modo ensenanza (boton Aprender), el unico que ve la pantalla.
+    # Proveedor y modelo intercambiables: hoy Groq, despues Anthropic (bedrock)
+    # u otro con vision. Vacios = el mismo LLM de texto.
+    vision_proveedor: str = ""
+    vision_modelo: str = ""
 
 
 def cargar(entorno: dict[str, str] | None = None) -> Config:
@@ -153,7 +158,10 @@ def cargar(entorno: dict[str, str] | None = None) -> Config:
         faltantes.extend(
             n for n in pipeline_obligatorias if not (e.get(n) or "").strip()
         )
-        if (e.get("LLM_PROVEEDOR", "groq").strip().lower()) == "bedrock":
+        if "bedrock" in {
+            (e.get("LLM_PROVEEDOR", "groq").strip().lower()),
+            (e.get("VISION_LLM_PROVEEDOR") or "").strip().lower(),
+        }:
             faltantes.extend(
                 n
                 for n in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
@@ -239,6 +247,8 @@ def cargar(entorno: dict[str, str] | None = None) -> Config:
         azure_api_key=e.get("AZURE_OPENAI_API_KEY", ""),
         sin_voz=sin_voz,
         database_url=(e.get("DATABASE_URL") or "").strip(),
+        vision_proveedor=(e.get("VISION_LLM_PROVEEDOR") or "").strip().lower(),
+        vision_modelo=(e.get("VISION_LLM_MODEL") or "").strip(),
     )
 
 

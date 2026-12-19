@@ -143,3 +143,18 @@ def test_backtest_pide_estado_y_velas_por_rpc(monkeypatch) -> None:
     salida = json.loads(asyncio.run(backtest(**BASE, velas=9999, punto=0.0001)))
     assert salida["ok"] is True
     assert pedidos == [("trader_estado_grafico", None), ("trader_obtener_ohlcv", {"limite": 500})]
+
+
+def test_el_aviso_lleva_el_veredicto_del_informe(tmp_path) -> None:
+    filas = "".join(
+        f"<tr><td>in</td><td>0</td></tr><tr><td>out</td><td>{x}</td></tr>" for x in (10, -30, 5)
+    )
+    informe = tmp_path / "r.htm"
+    informe.write_text(f"<table><tr><td>Dirección</td><td>Beneficio</td></tr>{filas}</table>", encoding="utf-16")
+    trabajo = {"nombre": "X", "tipo": "backtest", "fase": "listo",
+               "resultado": {"gananciaNeta": -15, "informe": str(informe)}}
+    texto = bh.aviso_final(bh.agregar_veredicto(trabajo))
+    assert "no sirve" in texto and "r.htm" not in texto
+    # Sin informe legible se cuenta el resultado igual.
+    trabajo["resultado"]["informe"] = str(tmp_path / "falta.htm")
+    assert "-15" in bh.aviso_final(bh.agregar_veredicto(trabajo))
