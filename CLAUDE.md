@@ -285,6 +285,15 @@ Todo verificado en vivo el 2026-12-19, build 6410:
 - Un bot se pone en cuentas demo solamente, y siempre con el cartel de Windows.
   La confirmación está en el proceso principal, no en el prompt.
 
+### 10. "Lo estoy haciendo" y no pasa nada: Groq rechazó la llamada
+
+El esquema estricto de livekit manda como obligatorios los parámetros opcionales.
+Qwen los omite, Groq rechaza la llamada (`did not match schema: missing
+properties`) y el texto que ya salió queda como una mentira. Se apaga en
+`providers/llm.py`; `tests/test_llm_groq.py` mira lo que viaja. Si el agente dice
+que hizo algo y no pasó, buscá `did not match schema` en `agente.log` antes de
+culpar al prompt.
+
 ## MetaTrader 5: permisos
 
 `operacionPermitida` combina dos banderas distintas. Cuando da `false`, medí cuál
@@ -313,7 +322,7 @@ que no le exijas al usuario tenerlo abierto. Alcanza con que esté instalado.
   `advanceTimersByTimeAsync`, si no el test tarda lo que tarda el bucle.
 
 Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-19): **358 pasan,
-11 se saltean, 0 fallan**. Motor (`pytest` en `apps/motor-voz`): **181 pasan**.
+11 se saltean, 0 fallan**. Motor (`pytest` en `apps/motor-voz`): **213 pasan**.
 El fallo que hubo antes en `electron/main/live/sesion-motor-voz.test.ts`
 (`FakeRoom is not a constructor`) ya no reproduce -- verificado el 2026-08-17
 corriendo la suite completa. Si vuelve a aparecer, no asumas que es el mismo

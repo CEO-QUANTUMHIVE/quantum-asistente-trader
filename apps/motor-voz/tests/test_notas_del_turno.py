@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from livekit import rtc
 from livekit.agents import llm
 
@@ -13,6 +15,10 @@ def test_siempre_pide_datos_de_herramienta() -> None:
     assert notas.DATOS in texto
     assert notas.VOZ not in texto
     assert notas.SIN_PANTALLA not in texto
+
+
+def test_dice_que_dia_es() -> None:
+    assert date.today().isoformat() in notas.armar(hablada=False, pantalla_posible=False, hay_imagen=False)
 
 
 def test_hablada_pide_respuesta_corta() -> None:

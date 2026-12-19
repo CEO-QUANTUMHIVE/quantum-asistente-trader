@@ -22,7 +22,7 @@ La rama de la nube ya está unida y probada desde la ventana de la app
   (comprobado en la PC). No usar `taskkill /T` ahí: el terminal es hijo del
   puente y se cierra con él. Eso pasa en el commit `ca8142e`.
 
-El instalador 0.6.4 (19/12, sin publicar) trae todo lo de esta página. Se probó
+El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
 ## Bots, 19/12/2026
@@ -55,6 +55,11 @@ FTMO, depósito 10.000 USD, velas de 1 minuto, sin comisión. Los cuatro compila
 | `QH_MomentoIntradia_Ruido` (M30) | +270, FB 1,12, caída 6,5%, 225 op. | +871, FB 1,26, caída 5,3%, 225 op. |
 | `QH_UltimaMediaHora` (M1) | -81, FB 0,93, 249 op. | -35, FB 0,98, 249 op. |
 
+`trader_evaluar_backtest` sobre los informes reales: la chance de que el azar dé
+algo así es 12% en FadeGap US30, 13% en Momento US100 y en Bollinger US30, y 30%
+en Momento US30. **Ninguno demuestra ventaja todavía.** Bollinger US30 de junio
+de 2025 a junio de 2026: +340, FB 1,21, 58 op.
+
 Sin confirmar con ticks reales: no hay disco. Ninguno llega a varias operaciones por día.
 
 Los bots `PruebaClaude*` de `MQL5/Experts/QuantumTrader` son de estas pruebas.
@@ -69,7 +74,7 @@ empaquetada, hablándole por su ventana. El detalle de código está en
 | Función | Estado | Qué se probó |
 |---|---|---|
 | Memoria vectorial | Anda (PC) | Guardó un hábito y lo usó en otra sesión, con otras palabras |
-| Botón Aprender (sin botón no guarda) | Unido, sin probar en PC | Sólo los tests |
+| Botón Aprender | A medias (PC) | Apagado: no guardó nada y dijo que no ve la pantalla. Prendido, sin probar: comparte la pantalla de Sergio |
 | Conectar MT5 y leer la cuenta | Anda (PC) | El saldo coincide con MT5 directo |
 | Visión con Qwen | **Falla con los números** (PC) | Acertó símbolo y temporalidad, pero dio precios que no están en las últimas 200 velas H1 del símbolo, y llamó TradingView a MT5 |
 | Bitácora, leer cierres | Anda (PC) | Misma cantidad de operaciones que MT5 y el mismo total neto |

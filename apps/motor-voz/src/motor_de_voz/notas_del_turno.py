@@ -26,6 +26,7 @@ Este modulo no importa livekit, para poder probarlo sin sala ni worker.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 TIPO_IMAGEN = "image_content"
@@ -85,7 +86,8 @@ def armar(
     `temas` son los de charlas anteriores que tienen que ver con este mensaje,
     mas los ultimos (ver `episodios.py`), ya con cuando fueron.
     """
-    partes = [ENCABEZADO, DATOS]
+    # Sin la fecha, "el ultimo ano" salia de junio a junio estando en diciembre.
+    partes = [ENCABEZADO, f"Hoy es {date.today().isoformat()}.", DATOS]
     if hablada:
         partes.append(VOZ)
     if pantalla_posible and not vision:

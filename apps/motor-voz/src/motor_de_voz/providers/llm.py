@@ -28,4 +28,10 @@ def opciones(config: Config) -> dict[str, Any]:
 
 
 def crear(config: Config) -> groq.LLM:
-    return groq.LLM(**opciones(config))
+    modelo = groq.LLM(**opciones(config))
+    # El esquema estricto marca como obligatorios los parametros opcionales. Qwen
+    # los omite, Groq rechaza la llamada ("did not match schema: missing
+    # properties") y la persona ya escucho "lo estoy haciendo" sin que pase nada.
+    # El plugin de Groq no expone la opcion del de OpenAI, del que hereda.
+    modelo._strict_tool_schema = False
+    return modelo

@@ -279,7 +279,7 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
             "Backtest de un bot ya creado en el probador de estrategias de MetaTrader 5, con la historia "
             "del broker. Es el resultado que vale. Abre un cartel de Windows porque MetaTrader se cierra y "
             "se vuelve a abrir: avisale a la persona que lo acepte. Fechas AAAA-MM-DD; sin fechas, el "
-            "ultimo ano. ticks_reales es mas preciso y mas lento. Arranca la prueba y vuelve "
+            "ultimo ano. ticks_reales solo si la persona lo pide: es lento y baja mucho al disco. Arranca la prueba y vuelve "
             "enseguida SIN el resultado: ese llega despues como aviso."
         )
     )
