@@ -1,0 +1,20 @@
+# EAs de estrategias de la comunidad
+
+Por qué se eligieron y qué evidencia tienen está en
+[docs/investigacion/estrategias-mt5-comunidades.md](../../docs/investigacion/estrategias-mt5-comunidades.md).
+
+| EA | Símbolos | Temporalidad | Magic |
+| --- | --- | --- | --- |
+| `QH_Tendencia_Donchian.mq5` | FX mayores | D1 | 26121902 |
+| `QH_RSI2_Indices.mq5` | US30, US500, US100 | D1 | 26121901 |
+| `QH_MomentoIntradia_Ruido.mq5` | US500, US30 | M30 (fijo en el código) | 26121903 |
+
+- **Solo demo por defecto.** Con `InpSoloDemo = true` el EA no arranca en una
+  cuenta real. En el probador corre siempre.
+- **Están escritos en la nube y no se compilaron.** Copialos a
+  `MQL5\Experts\` y compilalos en MetaEditor antes de cualquier otra cosa.
+- **El lote se calcula por riesgo** (`InpRiesgoPct`) o por objetivo de
+  volatilidad. Si sale por debajo del mínimo del símbolo, el EA **no opera** y
+  deja el motivo en el diario, en vez de subir al mínimo.
+- **No son configuración para el usuario final.** Son material de prueba para
+  el probador de MT5.

@@ -1,0 +1,155 @@
+# Estrategias para EAs en MT5: búsqueda fuera de StrategyQuant
+
+19/12/2026. Amplía [estrategias-strategyquant.md](estrategias-strategyquant.md).
+Los EAs están en [`eas/comunidad/`](../../eas/comunidad/).
+
+## Cómo se hizo y qué no se pudo ver
+
+- Desde la nube **no abren** mql5.com, strategyquant.com, darwinex.com ni Reddit.
+  Todo sale de fragmentos de búsqueda web. Ningún número de abajo fue verificado
+  contra la fuente completa, salvo que se diga lo contrario.
+- Criterio para entrar: reglas **completas** y públicas (entrada, salida, stop,
+  tamaño) o código publicado, y que se puedan escribir en MQL5 sin SQX.
+- La evidencia se separa en tres niveles:
+  - **dinero real**: cuentas reales o fondos que operan la familia de estrategias;
+  - **fuera de muestra**: probada en datos que no se usaron para elegirla;
+  - **backtest**: solo en la muestra con la que se diseñó.
+- No apareció **ninguna** estrategia que tenga las reglas completas publicadas y,
+  a la vez, un historial verificado en Myfxbook o MQL5 Signals. Las cuentas
+  verificadas son de EAs comerciales con código cerrado. Las reglas abiertas
+  tienen papers y réplicas, no cuentas. Por eso el ranking pesa más la
+  evidencia independiente que la rentabilidad anunciada.
+
+## Las 3 mejores
+
+### 1. Tendencia: ruptura Donchian 55/20 en FX mayores (D1)
+
+EA: `QH_Tendencia_Donchian.mq5`
+
+- **Reglas:**
+  - entra cuando el cierre rompe el máximo o el mínimo de las 55 velas previas;
+  - sale cuando rompe el canal opuesto de 20;
+  - stop a 2×ATR(20);
+  - el lote se calcula para que tocar el stop cueste un % fijo del capital.
+
+  Es la forma del "Sistema 2" de las reglas Turtle, que son públicas.
+- **Evidencia, nivel dinero real:** el momentum de series temporales (Moskowitz,
+  Ooi y Pedersen 2012, *Journal of Financial Economics*) aparece en futuros de
+  índices, divisas, materias primas y bonos. Hurst, Ooi y Pedersen (AQR, 2017)
+  lo encuentran rentable en promedio a lo largo de 137 años, también en
+  forwards de divisas. Es lo que operan los CTAs con dinero de clientes.
+- **Abogado del diablo:**
+  - la evidencia es de **cartera diversificada**; en FX solo el edge es más
+    flaco y una BIS (WP 366) muestra que es sensible a los costos;
+  - hay rachas planas o negativas de años (por ejemplo 2011–2013 y 2016–2019
+    para los CTAs; esas fechas son de memoria, no verificadas acá);
+  - en un test con canal 20, citado en Wikipedia, salió 35% de acierto y
+    ninguna ventaja.
+
+  Que haya pocas operaciones y muchas pérdidas chicas es lo esperado en esta
+  familia, no una señal de que está rota.
+- **Cómo probarla:** EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD y USDCHF, en D1,
+  10 años o más. Juzgala por cartera, no por par.
+
+### 2. RSI(2) de Connors: compra de caídas en índices (D1)
+
+EA: `QH_RSI2_Indices.mq5`
+
+- **Reglas:**
+  - compra si el cierre está sobre la SMA(200) y el RSI(2) está bajo 10;
+  - vende en el primer cierre sobre la SMA(5);
+  - se agregó una salida por tiempo a los 10 días y un stop de emergencia a
+    3×ATR (Connors no usaba stop).
+
+  Fuente: Connors y Alvarez, *Short Term Trading Strategies That Work* (2008).
+- **Evidencia, nivel fuera de muestra, autodeclarada:** un autor de MQL5
+  ("Buying dips in stock indices") la eligió con datos de 2012–2018 y la
+  probó en 2019–2026 sobre 10 índices. Informa:
+  - alrededor de **2% anual** con riesgo prudente;
+  - en MT5, 4 índices de 2020 a 2026, factor de beneficio 1,44 y drawdown 6,5%.
+
+  Una segunda nota del mismo autor dice que pasó un test fijado de antemano en
+  28 mercados que no usó para elegirla.
+- **Abogado del diablo:**
+  - ese autor **vende** un EA de esta familia;
+  - el mismo autor advierte que muchos backtests de índices omiten el swap
+    nocturno de los CFD;
+  - un trabajo del IESE ("BTD USA") encuentra que comprar caídas rinde menos
+    cuanto más larga es la muestra;
+  - depende de que el mercado esté en tendencia alcista, y en una caída fuerte
+    el filtro SMA(200) llega tarde.
+- **Cómo probarla:** US30, US500 y US100 en D1. Modelá el swap real del broker.
+
+### 3. Momentum intradía por "zona de ruido" (Zarattini, Aziz y Barbon), US500/US30 (M30)
+
+EA: `QH_MomentoIntradia_Ruido.mq5`
+
+- **Reglas:**
+  - para cada hora, la "zona de ruido" es el promedio de 14 días de cuánto se
+    alejó el precio de la apertura a esa hora;
+  - compra si el precio cierra sobre la banda superior y vende si cierra bajo
+    la inferior;
+  - el trailing es max/min(banda, VWAP);
+  - cierra todo al final de la sesión;
+  - el tamaño se fija con un objetivo de volatilidad del 2% diario.
+- **Evidencia, nivel backtest académico:** Swiss Finance Institute WP 24-97
+  (2024, revisado 2025), 4.º puesto en los Quantpedia Awards 2025. Declara,
+  **neto de costos**, 1.985% total, 19,6% anual y Sharpe 1,33 en SPY entre
+  2007 y 2024.
+- **Abogado del diablo:**
+  - **no encontré ninguna réplica independiente con costos**;
+  - el paper es sobre el ETF con apalancamiento de hasta 4, y acá corre en un
+    CFD con spread y apalancamiento 1 por defecto;
+  - el VWAP usa volumen de ticks;
+  - las reglas salen de resúmenes, no pude abrir el PDF: **verificalas contra
+    el paper** antes de confiar en el EA.
+
+  Es la más prometedora en papel y la menos probada fuera del papel.
+- **Cómo probarla:** US500 en M30, con "cada tick basado en ticks reales". La
+  hora de la sesión va en hora del servidor (16:30 = 9:30 de NY con un
+  servidor GMT+2/+3).
+
+## Descartada: ruptura del rango de apertura (ORB, Zarattini y Aziz 2023)
+
+Era la candidata obvia para índices: reglas completas, un paper muy citado
+("Can Day Trading Really Be Profitable?", SSRN 4416622) y retornos anunciados
+enormes. Dos réplicas independientes la tiran:
+
+- **MQL5, "replicated on five indices: gross reproduced, net zero":** reproduce
+  la ventaja bruta en NQ (+0,13 R), pero neta de costos ningún índice se
+  distingue de cero y cuatro de cinco dan negativo.
+- **QuantConnect, test pre-registrado con órdenes reales en futuros de NQ:**
+  Sharpe de −0,18 y −0,005 R por operación. Solo 2017 y 2018 fueron
+  positivos.
+
+El paper suponía cero slippage, y la entrada con orden stop en la apertura es
+justo donde más se pierde. No se escribió EA.
+
+## Lo que sigue (PC)
+
+1. Compilar los 3 en MetaEditor. **No se compilaron**: no hay MetaEditor en la
+   nube. Pueden tener errores de compilación chicos.
+2. Correr cada uno en el probador con los símbolos y temporalidades de arriba,
+   modelando spread y swap reales.
+3. Separar los datos: elegir parámetros con lo anterior a 2020 y mirar el
+   resultado de 2020 en adelante sin tocar nada. Si solo anda con los
+   parámetros por defecto en todo el período, eso no prueba nada.
+4. Recién después, la cuenta demo. Los tres traen `InpSoloDemo = true` y
+   números mágicos distintos (26121901, 26121902 y 26121903) para poder
+   correrlos juntos.
+
+## Fuentes
+
+- Zarattini y Aziz, ORB: https://papers.ssrn.com/abstract=4416622
+- Réplica del ORB en 5 índices: https://www.mql5.com/en/blogs/post/776235
+- Réplica pre-registrada del ORB en NQ: https://www.quantconnect.com/forum/discussion/21814/opening-range-breakout-on-nasdaq-100-futures-pre-registered-replicated-with-real-orders-failed-out-of-sample/
+- Zarattini, Aziz y Barbon, momentum intradía: https://www.sfi.ch/fr/publications/n-24-97-beat-the-market-an-effective-intraday-momentum-strategy-for-s-p500-etf-spy
+- Resumen de CXO Advisory: https://www.cxoadvisory.com/momentum-investing/complex-intraday-time-series-momentum-strategy-applied-to-spy/
+- RSI(2): https://chartschool.stockcharts.com/table-of-contents/trading-strategies-and-models/trading-strategies/rsi-2
+- Compra de caídas fuera de muestra: https://www.mql5.com/en/blogs/post/778376 y https://www.mql5.com/en/blogs/post/783059
+- Sesgo alcista y swap en backtests de índices: https://www.mql5.com/en/blogs/post/785103
+- IESE, BTD: https://blog.iese.edu/jestrada/files/2026/06/BTD-USA.pdf
+- Moskowitz, Ooi y Pedersen: https://papers.ssrn.com/abstract=2089463 (datos: https://www.aqr.com/insights/datasets/time-series-momentum-original-paper-data)
+- Hurst, Ooi y Pedersen (137 años): https://fairmodel.econ.yale.edu/ec439/hurst.pdf
+- BIS WP 366, momentum en divisas y costos: https://www.bis.org/publ/work366.pdf
+- Cómo leer Myfxbook: https://www.mql5.com/en/blogs/post/779425
