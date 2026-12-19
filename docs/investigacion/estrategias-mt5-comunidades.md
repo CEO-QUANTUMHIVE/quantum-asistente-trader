@@ -41,8 +41,8 @@ EA: `QH_Tendencia_Donchian.mq5`
 - **Abogado del diablo:**
   - la evidencia es de **cartera diversificada**; en FX solo el edge es más
     flaco y una BIS (WP 366) muestra que es sensible a los costos;
-  - hay rachas planas o negativas de años (por ejemplo 2011–2013 y 2016–2019
-    para los CTAs; esas fechas son de memoria, no verificadas acá);
+  - hay rachas planas o negativas que duran años (no tengo las fechas
+    verificadas acá);
   - en un test con canal 20, citado en Wikipedia, salió 35% de acierto y
     ninguna ventaja.
 
