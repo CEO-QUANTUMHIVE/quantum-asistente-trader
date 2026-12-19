@@ -43,17 +43,20 @@ def test_rechaza_un_payload_sin_booleano() -> None:
         modo.recibir('{"modo_aprendizaje": "si"}')
 
 
-def test_sin_aprender_no_se_aprende_pero_la_charla_se_registra() -> None:
-    """Regla de producto: sin el boton Aprender no entra nada a la memoria."""
+def test_sin_aprender_no_se_aprende_pero_la_charla_sigue() -> None:
+    """Regla de producto: sin el boton Aprender no entra ningun recuerdo.
+
+    La charla si entra a la transcripcion de la sesion, de la que salen los
+    temas (`episodios.py`); cruda no se guarda en ningun lado.
+    """
     from motor_de_voz.aprendizaje import que_guardar
 
-    # Sin el boton no se aprende, pero la charla se registra igual.
     assert que_guardar("user", False) == (False, True)
     assert que_guardar("assistant", False) == (False, True)
     assert que_guardar("system", False) == (False, False)
 
 
-def test_con_aprender_se_registra_la_charla_y_se_aprende_solo_del_usuario() -> None:
+def test_con_aprender_se_aprende_solo_del_usuario() -> None:
     from motor_de_voz.aprendizaje import que_guardar
 
     assert que_guardar("user", True) == (True, True)

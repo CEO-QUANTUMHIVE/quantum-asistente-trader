@@ -271,3 +271,108 @@ Las 2 fallas del desktop son del entorno, no del código:
 - **"Ya estaba abierto sin el canal local"** cuando TradingView no conecta: el
   inventario dice que el mensaje es falso. Es la regla 4 de `CLAUDE.md`: hay que
   propagar el motivo real. Es código de conexión, por eso no lo toqué.
+
+---
+
+## Memoria de charlas: temas en vez de charla cruda (19/12/2026)
+
+**Resultado:** el asistente ya no guarda la charla cruda. Arma temas cortos de lo
+que se habló y en cada pedido trae solo los que tienen que ver con el mensaje,
+más los dos últimos de charlas anteriores.
+
+- **Probado:** tests en Linux, y el SQL contra un Postgres local con pgvector
+  (no Neon).
+- **Sin probar:** en Windows, con Groq real y por voz.
+
+### Cómo funcionaba hasta ahora (código de `59d146d`)
+
+- **Por mensaje:** cada mensaje del usuario y del asistente se insertaba
+  entero en la tabla `mensajes` de Neon (`guardar_mensaje`). Eso no se volvía
+  a leer nunca: `cargar_contexto` se llama con `limite_mensajes=0` desde que el
+  agente inventó una cuenta de MT5 y esa respuesta volvía en cada sesión.
+  Era charla acumulada sin uso.
+- **Recuerdos** (`recuerdos.py`): hechos sobre la persona (perfil, preferencia,
+  hábito, error reconocido), sacados por un modelo de lo que dice el usuario,
+  sólo con Aprender prendido.
+  - Al abrir la sesión se cargan hasta 500.
+  - Los 40 más confirmados van fijos en el prompt.
+  - En cada turno se suman los parecidos al mensaje, por vector y palabras.
+- **Lo que faltaba:** nada recordaba *de qué se habló*. El filtro de recuerdos
+  descarta a propósito todo lo que no es un hecho sobre la persona.
+
+### Cómo funciona ahora
+
+| Memoria | Qué guarda | ¿Depende de Aprender? |
+| --- | --- | --- |
+| Recuerdos (`recuerdos.py`) | Hechos sobre la persona | Sí, como antes |
+| Estrategias (`trader_guardar_estrategia`) | Lo que enseña en Modo Aprendizaje | Sí, como antes |
+| Temas (`episodios.py`, nuevo) | De qué se habló: qué se analizó, qué se decidió, qué quedó pendiente | No: van siempre |
+| Charla cruda | Nada en Neon; vive en memoria del proceso mientras dura la sesión | — |
+
+1. **Guardado.** La charla se va anotando en una transcripción que vive sólo
+   en el proceso.
+2. **Resumen.** Cada 8 mensajes del usuario, y al cerrar la sesión, un modelo
+   (el mismo del filtro de recuerdos, `MEMORIA_LLM_MODEL`) lee el tramo nuevo y
+   saca de 0 a 4 temas de una frase.
+   - Un tramo hecho de "hola" y "¿me escuchás?" no gasta pedido.
+   - Si el modelo falla, el tramo queda para el próximo resumen.
+3. **Filtro.** El código descarta cualquier tema con un número del momento
+   (precio, saldo, ticket). Lo que dijo el asistente es contexto, no fuente.
+4. **Sin duplicados.** Un tema casi igual a uno guardado (similitud de 0,88 o
+   más) actualiza el viejo y suma una vez más: hablar tres veces del mismo
+   setup es un tema.
+5. **Por turno** van, pegados a la nota del turno:
+   - hasta 3 temas parecidos al mensaje (similitud de 0,50 o más);
+   - los 2 últimos de charlas anteriores, porque "lo de la otra vez" no se
+     parece a nada por vector.
+
+   Cada uno va con cuándo fue ("ayer", "hace 2 semanas"). Nunca el historial
+   entero.
+6. **Carga.** Los temas se leen de Neon en segundo plano al arrancar, en una
+   tabla nueva `temas`. El saludo no espera nada nuevo y `cargar_contexto` no
+   se tocó.
+
+### Elecciones mías, para que Sergio las confirme
+
+- **La charla cruda no se guarda en ningún lado,** ni por poco tiempo.
+  - La contra: si el proceso se cae, se pierde lo que no llegó a resumirse,
+    que son como mucho 7 mensajes del usuario.
+  - Guardarla "un rato" en Neon reabre la puerta al problema del 14/12.
+- **Los mensajes viejos de la tabla `mensajes` quedan como están.** No se borra
+  nada sin orden de Sergio. Ya no entra nada nuevo.
+- **Los temas no dependen de Aprender.** Sergio dijo que sin el botón no se
+  aprende, pero que el asistente tiene que saber de qué le habla. El prompt se
+  lo dice así al modelo, para que no le diga "sin Aprender no me acuerdo de
+  nada".
+- `memoria.py` y la precarga no se tocaron (regla del primer pedido). Los temas
+  van en `episodios_neon.py`.
+
+### Archivos
+
+- `src/motor_de_voz/episodios.py`: lógica pura, sin red.
+- `src/motor_de_voz/episodios_neon.py`: SQL de la tabla `temas`.
+- `src/motor_de_voz/agente.py`: transcripción, resumen periódico y al cierre,
+  búsqueda por turno.
+- `src/motor_de_voz/notas_del_turno.py`: los temas en la nota del turno.
+- `migraciones/retrocesos/2026-12-18-temas.sql`: borra la tabla `temas`.
+  Probado en local.
+- Tests:
+  - `tests/test_episodios.py`: 14 tests.
+  - `tests/test_episodios_postgres.py`: 3 tests, sólo con `PRUEBA_POSTGRES_URL`
+    y nunca contra Neon. Pasaron contra PostgreSQL 16 con pgvector en local.
+
+Las suites: motor-voz 177 pasan. El chequeo de sincronía de herramientas está
+limpio.
+
+### Para la sesión de la PC (Windows)
+
+1. Desplegar el motor con esta rama y abrir una sesión con `prueba-claude`.
+2. Charlar más de 8 mensajes de un tema, por ejemplo armar un EA. En el log
+   debe aparecer `tema nuevo: ...`.
+3. Cerrar la sesión. En el log debe aparecer el resumen del último tramo, y la
+   tabla `temas` de Neon debe tener la fila.
+4. Abrir otra sesión y decir "¿cómo íbamos con lo del EA?". Tiene que saber de
+   qué se habla sin repetírselo.
+5. Confirmar que la tabla `mensajes` ya no crece.
+6. Medir la latencia del saludo contra la de antes: no debería cambiar, porque
+   los temas cargan en segundo plano.

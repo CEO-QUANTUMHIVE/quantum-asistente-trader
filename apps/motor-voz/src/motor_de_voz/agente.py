@@ -20,6 +20,7 @@ import logging
 import os
 import pathlib
 from collections.abc import Awaitable, Callable
+from datetime import datetime, timezone
 from typing import Any
 
 from livekit import rtc
@@ -53,6 +54,7 @@ from motor_de_voz import (
     superherramientas,
     vectores,
 )
+from motor_de_voz import episodios, episodios_neon
 from motor_de_voz.bots import herramientas as bots_herramientas
 from motor_de_voz.config import cargar
 from motor_de_voz.transformaciones import normalizar_para_voz
@@ -90,6 +92,11 @@ class Agente(Agent):
         self.banco: recuerdos.Banco | None = None
         self.fijos: set[int] = set()
         self._relacionados: list[str] = []
+        # Los temas de charlas anteriores (ver `episodios.py`). Se cargan en
+        # segundo plano: hasta que llegan, los turnos van sin temas.
+        self.temas: episodios.BancoTemas | None = None
+        self.inicio_sesion = datetime.now(timezone.utc)
+        self._temas_turno: list[str] = []
 
     async def on_enter(self) -> None:
         """Lo primero que dice al entrar alguien.
@@ -131,28 +138,44 @@ class Agente(Agent):
             hablada=self.session.output.audio_enabled,
             pantalla_posible=self._imagen_actual is not None,
             recuerdos=self._relacionados,
+            temas=self._temas_turno,
         )
         return Agent.default.llm_node(self, chat_ctx, tools, model_settings)
 
     async def buscar_recuerdos(self, mensaje: llm.ChatMessage) -> None:
-        """Los recuerdos que se parecen a este mensaje y no estan ya en el prompt.
+        """Lo de la memoria que va en este turno: recuerdos y temas.
+
+        Recuerdos: los que se parecen a este mensaje y no estan ya en el
+        prompt. Si todavia no hay mas que los fijos, ni se buscan.
+
+        Temas: los de charlas anteriores que se parecen al mensaje, mas los
+        ultimos (ver `episodios.para_el_turno`). Nunca el historial entero.
 
         La busqueda es local (vectores en memoria del proceso): unos 20 ms, sin
-        ir a Neon. Si todavia no hay mas recuerdos que los fijos, ni se busca.
+        ir a Neon. Un solo vector para las dos.
         """
         self._relacionados = []
+        self._temas_turno = []
         banco = self.banco
-        if banco is None or len(banco) <= len(self.fijos) or not vectores.compartido.listo:
+        con_recuerdos = banco is not None and len(banco) > len(self.fijos)
+        con_temas = self.temas is not None and len(self.temas) > 0
+        if not (con_recuerdos or con_temas):
             return
         texto = next((p for p in mensaje.content if isinstance(p, str)), "")
-        if not texto.strip():
-            return
-        try:
-            vector = await vectores.compartido.vector(texto)
-        except Exception:
-            logger.exception("no se pudo buscar recuerdos para este turno")
-            return
-        self._relacionados = [r.texto for r, _ in banco.relacionados(texto, vector) if r.id not in self.fijos]
+        vector: list[float] | None = None
+        if texto.strip() and vectores.compartido.listo:
+            try:
+                vector = await vectores.compartido.vector(texto)
+            except Exception:
+                logger.exception("no se pudo buscar en la memoria para este turno")
+        if con_recuerdos and banco is not None and vector is not None:
+            self._relacionados = [r.texto for r, _ in banco.relacionados(texto, vector) if r.id not in self.fijos]
+        if con_temas and self.temas is not None:
+            # Sin vector igual van los ultimos temas: "lo de la otra vez" no
+            # depende del modelo de vectores.
+            self._temas_turno = episodios.para_el_turno(
+                self.temas, vector, datetime.now(timezone.utc), self.inicio_sesion
+            )
 
     async def on_user_turn_completed(
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
@@ -535,12 +558,44 @@ async def entrypoint(ctx: JobContext) -> None:
         agente.banco = banco
         agente.fijos = {r.id for r in banco.fijos()}
 
-    # Guardar cada mensaje nuevo (user o assistant) a medida que ocurre, y
-    # cerrar la conversacion al terminar la sesion. Si la memoria no esta
-    # configurada esto se saltea: el agente queda como estaba.
+    # La charla va a una transcripcion en memoria del proceso; de ahi salen
+    # los temas (`episodios.py`), cada tanto y al cerrar. La charla cruda ya no
+    # se guarda en Neon. Si la memoria no esta configurada esto se saltea.
     if mem and contexto_mem:
         conv_id = contexto_mem.conversacion_id
         ultima_respuesta = ""
+        charla = episodios.Transcripcion()
+        tareas_resumen: set[asyncio.Task[Any]] = set()
+        almacen_temas = episodios_neon.TemasEnNeon(config.database_url, contexto_mem.agente_id)
+        banco_temas = episodios.BancoTemas()
+        cronista = episodios.Cronista(
+            banco_temas,
+            vectorizar=vectores.compartido.vector,
+            preguntar=memoria_racional.preguntador_groq(config.groq_api_key),
+            guardar=almacen_temas,
+        )
+
+        async def _cargar_temas() -> None:
+            # En segundo plano: el saludo no espera esto. Si Neon falla, la
+            # sesion sigue sin temas y el motivo queda en el log.
+            try:
+                for tema in await almacen_temas.cargar():
+                    banco_temas.poner(tema)
+                agente.temas = banco_temas
+                logger.info("temas de charlas cargados | %d", len(banco_temas))
+            except Exception:
+                logger.exception("temas de charlas no disponibles, sigo sin ellos")
+
+        tarea_temas = asyncio.create_task(_cargar_temas())
+        tareas_memoria.add(tarea_temas)
+        tarea_temas.add_done_callback(tareas_memoria.discard)
+
+        async def _resumir() -> None:
+            try:
+                await cronista.resumir(charla)
+            except Exception:
+                # El tramo queda pendiente: entra en el proximo resumen.
+                logger.exception("no se pudo resumir la charla")
 
         async def _aprender(texto: str, contexto: str) -> None:
             assert aprendiz is not None
@@ -558,30 +613,23 @@ async def entrypoint(ctx: JobContext) -> None:
             if not (rol and contenido.strip()):
                 return
 
-            # La charla se registra siempre; aprender (recuerdos nuevos) solo
-            # con el boton Aprender prendido, y solo de lo que dice el usuario.
-            # Ver `aprendizaje.que_guardar`.
-            aprender, registrar = aprendizaje.que_guardar(str(rol), modo_aprendizaje.activo)
+            # La charla entra siempre a la transcripcion; aprender (recuerdos
+            # nuevos) solo con el boton Aprender prendido, y solo de lo que
+            # dice el usuario. Ver `aprendizaje.que_guardar`.
+            aprender, a_la_charla = aprendizaje.que_guardar(str(rol), modo_aprendizaje.activo)
             if rol == "assistant":
                 ultima_respuesta = contenido
             if aprender and aprendiz is not None:
                 tarea_aprender = asyncio.create_task(_aprender(contenido, ultima_respuesta))
                 tareas_aprender.add(tarea_aprender)
                 tarea_aprender.add_done_callback(tareas_aprender.discard)
-            if not registrar:
+            if not a_la_charla:
                 return
-
-            # El handler es sincronico (lo llama el emisor de eventos) pero
-            # guardar_mensaje abre TCP+TLS contra Neon: ejecutarlo de frente
-            # bloquea el loop en cada turno. Se dispara en un hilo aparte y
-            # no se espera el resultado: si Neon falla, se loguea y listo.
-            async def _guardar() -> None:
-                try:
-                    await asyncio.to_thread(mem.guardar_mensaje, conv_id, str(rol), contenido)
-                except Exception:
-                    logger.exception("no se pudo guardar el mensaje en la memoria")
-
-            asyncio.create_task(_guardar())
+            charla.agregar(str(rol), contenido)
+            if rol == "user" and charla.toca_resumir() and not tareas_resumen:
+                tarea_resumen = asyncio.create_task(_resumir())
+                tareas_resumen.add(tarea_resumen)
+                tarea_resumen.add_done_callback(tareas_resumen.discard)
 
         async def _terminar_de_aprender() -> None:
             # Al cortar la sesion, livekit cierra el executor de este loop: lo
@@ -600,6 +648,16 @@ async def entrypoint(ctx: JobContext) -> None:
                 logger.warning("se pierden %d mensajes sin aprender al cerrar la sesion", len(colgadas))
 
         ctx.add_shutdown_callback(_terminar_de_aprender)
+
+        async def _resumir_al_cerrar() -> None:
+            # Lo que quedo sin resumir desde el ultimo tramo. Mismo plazo que
+            # el aprendizaje: al cortar, livekit cierra el executor del loop.
+            try:
+                await asyncio.wait_for(_resumir(), timeout=30)
+            except asyncio.TimeoutError:
+                logger.warning("se pierde el ultimo tramo de la charla: el resumen no termino a tiempo")
+
+        ctx.add_shutdown_callback(_resumir_al_cerrar)
 
         async def _cerrar_conv() -> None:
             try:

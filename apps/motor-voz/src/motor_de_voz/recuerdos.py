@@ -172,8 +172,9 @@ def bloque_para_prompt(recuerdos: list[Recuerdo]) -> str:
         "Lo que el usuario cuenta de sí mismo (cómo opera, qué prefiere, errores "
         "que reconoce) se guarda en tu memoria SOLO mientras el botón Aprender "
         "está prendido, y ahí se guarda solo: no preguntes si lo anotás. Con "
-        "Aprender apagado no se guarda nada: si te cuenta algo que valga la pena "
-        "recordar, decile que prenda Aprender."
+        "Aprender apagado eso no se guarda: si te cuenta algo de sí que valga la "
+        "pena recordar, decile que prenda Aprender. De qué temas charlaron sí te "
+        "acordás siempre, con o sin Aprender (resumido, no palabra por palabra)."
     )
     if not recuerdos:
         return bloque

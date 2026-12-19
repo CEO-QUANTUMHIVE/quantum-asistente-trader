@@ -55,7 +55,12 @@ SIN_PANTALLA = (
 
 
 def armar(
-    *, hablada: bool, pantalla_posible: bool, hay_imagen: bool, recuerdos: list[str] | None = None
+    *,
+    hablada: bool,
+    pantalla_posible: bool,
+    hay_imagen: bool,
+    recuerdos: list[str] | None = None,
+    temas: list[str] | None = None,
 ) -> str:
     """La nota de este turno.
 
@@ -64,6 +69,9 @@ def armar(
 
     `recuerdos` son los de la memoria filtrada que se parecen a este mensaje y
     no estan ya en el prompt (ver `recuerdos.py`).
+
+    `temas` son los de charlas anteriores que tienen que ver con este mensaje,
+    mas los ultimos (ver `episodios.py`), ya con cuando fueron.
     """
     partes = [ENCABEZADO, DATOS]
     if hablada:
@@ -75,11 +83,22 @@ def armar(
             "Recuerdos de este usuario que tienen que ver con este mensaje: "
             + "; ".join(recuerdos)
         )
+    if temas:
+        partes.append(
+            "De charlas anteriores con este usuario (usalo para entender de qué "
+            "habla si lo retoma; no lo recites ni lo traigas si no viene al caso): "
+            + "; ".join(temas)
+        )
     return "\n".join(partes)
 
 
 def pegar_en(
-    chat_ctx: Any, *, hablada: bool, pantalla_posible: bool, recuerdos: list[str] | None = None
+    chat_ctx: Any,
+    *,
+    hablada: bool,
+    pantalla_posible: bool,
+    recuerdos: list[str] | None = None,
+    temas: list[str] | None = None,
 ) -> Any:
     """Devuelve una copia del contexto con la nota en el ultimo mensaje del usuario.
 
@@ -96,7 +115,11 @@ def pegar_en(
         return copia
     hay_imagen = any(getattr(parte, "type", None) == TIPO_IMAGEN for parte in item.content)
     nota = armar(
-        hablada=hablada, pantalla_posible=pantalla_posible, hay_imagen=hay_imagen, recuerdos=recuerdos
+        hablada=hablada,
+        pantalla_posible=pantalla_posible,
+        hay_imagen=hay_imagen,
+        recuerdos=recuerdos,
+        temas=temas,
     )
     copia.items[i] = item.model_copy(update={"content": [*item.content, nota]})
     return copia
