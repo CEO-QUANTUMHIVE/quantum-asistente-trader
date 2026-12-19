@@ -55,7 +55,7 @@ from motor_de_voz import (
     superherramientas,
     vectores,
 )
-from motor_de_voz import episodios, episodios_neon
+from motor_de_voz import episodios, episodios_neon, evaluar_backtest
 from motor_de_voz.bots import herramientas as bots_herramientas
 from motor_de_voz.config import cargar
 from motor_de_voz.transformaciones import normalizar_para_voz
@@ -546,6 +546,8 @@ async def entrypoint(ctx: JobContext) -> None:
                     config.carpeta_eas or str(pathlib.Path.home() / "QuantumTrader" / "EAs"),
                 )
             )
+            # Python puro, no pasa por la app: lee el informe del probador.
+            tools.extend(evaluar_backtest.registrar())
 
     modo_aprendizaje = aprendizaje.ModoAprendizaje()
 

@@ -435,3 +435,40 @@ datos de MT5 y TradingView.
   - suite completa: 195 pasan.
 - **Sin probar (PC):** una sesión real con el botón prendido y apagado, y un
   modelo de visión real en `VISION_LLM_MODEL`.
+
+## Evaluar backtests del Strategy Tester (19/12/2026)
+
+`apps/motor-voz/src/motor_de_voz/evaluar_backtest.py`, expuesto como la
+herramienta **`trader_evaluar_backtest(ruta, spread_por_operacion=0)`**. Es
+Python puro y no pasa por la app, así que el chequeo de sincronización con
+`herramientas.ts` no la ve ni hace falta.
+
+- **Entrada:** el informe que exporta el probador, en `.html` o `.xml`. Si se
+  le pasa una carpeta, toma el informe más nuevo.
+- **Cómo lee:** solo la tabla de transacciones (Deals), no el resumen, porque
+  el resumen cambia con el idioma del terminal. Acepta las cabeceras en inglés
+  y en castellano, y archivos en UTF-8 o UTF-16.
+- **Qué calcula:**
+  - operaciones cerradas;
+  - ganancia neta, con beneficio + swap + comisión de entrada y de salida (el
+    spread ya está adentro del precio en el probador);
+  - factor de beneficio, peor caída en dinero y en %, ganancia media y
+    porcentaje de acierto;
+  - si se le pasa el spread por operación, cuántos spreads gana cada
+    operación (menos de 2: frágil).
+- **Prueba de suerte:** bootstrap de la media bajo "no hay ventaja": 2000
+  remuestreos de las operaciones centradas en cero. Devuelve la probabilidad de
+  que el azar solo dé una media igual o mejor.
+- **Veredicto:**
+  - "perdió";
+  - "no alcanza para concluir" (menos de 100 operaciones);
+  - "poco probable que sea suerte" (menos de 5%);
+  - "podría ser suerte" (menos de 20%);
+  - "se explica por azar".
+- **Salida:** un `resumen` corto, pensado para escucharse.
+- **Probado en la nube:** 11 tests con informes armados a mano (HTML, XML, en
+  inglés, en castellano y en UTF-16). Si se rompe la prueba de suerte, falla
+  uno. Suite completa: 206 pasan.
+- **Falta validar con un informe real de la PC.** Los nombres de las columnas
+  en castellano son una suposición. Si no lee, el error dice qué columnas
+  encontró: con eso se corrige `_COLUMNAS`.
