@@ -6,6 +6,40 @@ Foco: índices (US30 primero), pedido de Sergio el 19/12.
 
 ## Resultado (19/12, solo intradía, índices, US30 primero)
 
+### Primera de la lista: la estrategia de Sergio, `eas/QH_Bollinger_Apertura.mq5`
+
+- **Reglas, de la llamada del 19/12:**
+  - Bandas de Bollinger de 30 períodos y desviación 3 (confirmado).
+  - En la apertura de Nueva York, una vela con mecha fuera de la banda: el
+    máximo por encima de la superior o el mínimo por debajo de la inferior.
+  - Si las bandas están planas, el mercado está lateral y se opera hacia
+    adentro: mecha arriba, venta; mecha abajo, compra.
+  - Si las bandas se expanden, es ruptura y se opera a favor de la banda:
+    mecha arriba, compra; mecha abajo, venta.
+  - Todo sale de los datos de MT5, sin visión.
+- **Lo que queda a confirmar con Sergio.** Va como inputs con un valor por
+  defecto solo para poder probar:
+  1. Temporalidad: M5.
+  2. Hora de la apertura en el servidor: 16:30, que es 9:30 de NY con un
+     servidor GMT+2/+3.
+  3. Cuánto tiempo después de la apertura se busca la mecha: 30 minutos.
+  4. Cómo se mide la expansión: ancho de bandas ÷ su media de 20 velas, con
+     1,2 o más = expansión y menos = lateral.
+  5. Si cuenta cualquier mecha fuera o solo una "grande": hoy cuenta
+     cualquiera; no se inventó una medida.
+  6. Stop: 1×ATR(14).
+  7. Objetivo: 1,5×ATR(14).
+  8. Máximo de operaciones por día: 1.
+  9. Si se cierra todo al final de la sesión: sí.
+  10. Riesgo por operación: 0,5%.
+  11. Spread máximo: sin filtro.
+  12. Si la vela con mecha en las dos bandas se opera: hoy no.
+- **Abogado del diablo:** con desviación 3, que el precio toque la banda pasa
+  poco. En una ventana de 30 minutos después de la apertura pueden salir
+  bastante menos de 250 operaciones en el año. El probador lo va a decir. Si
+  son menos de unas 100, un año no alcanza para juzgarla.
+
+
 Sergio pidió estrategias intradía que operen varias veces por semana, sin swing,
 probadas en el Strategy Tester con el último año (dic 2025 a dic 2026).
 

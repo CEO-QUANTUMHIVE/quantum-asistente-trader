@@ -1,5 +1,7 @@
 # EAs de estrategias de la comunidad
 
+La estrategia propia de Sergio está aparte: `eas/QH_Bollinger_Apertura.mq5`.
+
 Por qué se eligieron y qué evidencia tienen está en
 [docs/investigacion/estrategias-mt5-comunidades.md](../../docs/investigacion/estrategias-mt5-comunidades.md).
 
