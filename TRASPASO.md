@@ -42,6 +42,15 @@ arrancar con `Enabled=1`. Las cuentas de esta PC son una demo de FTMO y una real
 Los bots `PruebaClaude*` de `MQL5/Experts/QuantumTrader` son de estas pruebas.
 `PruebaClaudeRSI` quedó trabado a propósito: no abre operaciones.
 
+## Sin unir: lo último de la nube
+
+`origin/quantumcore/revision-nube` (hasta `71a8e3d`) trae visión unida al botón
+Aprender, temas con cita y más EAs. **Choca con esta rama en `config.py`**: acá se
+sacó `carpeta_eas`/`EAS_DIR` y allá se agregaron `vision_proveedor` y
+`vision_modelo` en las mismas líneas. La salida es dejar las dos de visión y no
+`carpeta_eas`. Se frenó ahí a la espera de Sergio. El instalador 0.6.3 no trae
+nada de eso. Al unirla, `temas` de Neon suma la columna `cita` al arrancar.
+
 ## Inventario de funciones, 18/12/2026
 
 Pedido de Sergio: todo probado antes de que lo pruebe él. "PC" es la app
