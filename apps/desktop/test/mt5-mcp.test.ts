@@ -75,6 +75,9 @@ describe('Mt5Mcp', () => {
     expect(HERRAMIENTAS_MT5_PERMITIDAS).not.toContain('shell');
     // La herramienta de lectura no puede abrir, cerrar ni mover órdenes.
     for (const nombre of HERRAMIENTAS_MT5_PERMITIDAS) expect(nombre).not.toMatch(/^trade_/);
+    // Los EAs se ponen por trader_operar_ea, que mide la estrategia; el probador, por los bots.
+    expect(HERRAMIENTAS_MT5_PERMITIDAS).not.toContain('chart_add_expert');
+    for (const nombre of HERRAMIENTAS_MT5_PERMITIDAS) expect(nombre).not.toMatch(/^tester_run/);
   });
 
   it('desenvuelve el contenido y devuelve el dato, no el cascarón MCP', async () => {

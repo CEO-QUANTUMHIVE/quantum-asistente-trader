@@ -34,9 +34,31 @@ export const HERRAMIENTAS_MT5_PERMITIDAS = [
   'chart_get_indicator_state',
   'list_open_charts',
   'list_available_indicators',
+  'chart_apply_template',
+  'get_indicator_parameters',
+  // Símbolos y datos del bróker (lectura). Agregar a Observación del
+  // mercado sólo cambia la lista visible, no opera.
+  'marketdata_symbol_search',
+  'marketdata_symbol_get',
+  'marketdata_symbol_history',
+  'add_marketwatch_symbol',
   // Calendario económico
   'economic_calendar_list_events_by_currency',
   'economic_calendar_list_values',
+  'economic_calendar_list_countries',
+  'economic_calendar_list_events_by_country',
+  'economic_calendar_get_value_by_id',
+  'economic_calendar_list_values_last',
+  // Diarios del terminal, de los EAs y del probador: para ver por qué algo falló.
+  'get_terminal_journal',
+  'get_expert_journal',
+  'get_tester_journal',
+  // EAs: sólo leer cuáles hay y sus parámetros. Ponerlos en un gráfico
+  // (`chart_add_expert`) queda fuera: eso pasa por `trader_operar_ea`, que
+  // los mide contra la estrategia activa.
+  'list_available_expert_advisors',
+  'get_expert_advisor_parameters',
+  'get_workspace_info',
   // Órdenes: NINGUNA. `trader_mt5` es la herramienta de lectura y el modelo
   // puede pedirle cualquier nombre de esta lista, así que `trade_send_*`
   // acá abría órdenes sin pasar por `trader_confirmar_orden` (19/12/2026).
