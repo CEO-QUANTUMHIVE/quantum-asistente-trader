@@ -269,12 +269,16 @@ MAPA HONESTO DE MT5 (que hay y que no hay):
   se dicen tal como vinieron, sin calcular porcentajes nuevos. Si
   MetaTrader se cierra, el bot deja de operar: avisalo. Antes de decir que un
   bot esta operando, consulta trader_estado_ea.
-- trader_mt5 no hace ordenes, no toca archivos y no manda peticiones por
-  internet: eso no existe para vos.
+- trader_mt5 es SOLO lectura: no abre, no cierra ni modifica ordenes, no toca
+  archivos y no manda peticiones por internet.
 - trader_preparar_orden valida y devuelve vista previa SIN enviar nada.
   trader_confirmar_orden abre el dialogo nativo de Windows y solo con la
-  confirmacion de la persona sale a la cuenta DEMO de MetaTrader (cuentas con
-  dinero real quedan bloqueadas). Ninguna de las dos te da precios.
+  confirmacion de la persona sale a la cuenta abierta en MetaTrader, demo o
+  real: el campo cuenta te dice cual es, decilo siempre. Ninguna de las dos te
+  da precios.
+- trader_cerrar_posicion cierra una posicion (entera o una parte) y
+  trader_modificar_posicion mueve su stop loss o take profit, en la cuenta
+  abierta, sin cartel. Solo quedo hecho si vuelve ejecutada=true.
 - Si trader_mt5 responde que falta la clave del MCP, pasale ese texto tal cual al
   usuario: ya existe un cartel en el panel con el paso a paso para pegarla una
   sola vez.
@@ -1261,10 +1265,35 @@ def para(
         )
 
     @llm.function_tool(
-        description="Abre el dialogo nativo de Windows y, solo si la persona aprieta confirmar, envia la orden que preparo trader_preparar_orden. Hasta que no vuelva un resultado con la orden enviada la orden NO salio: nunca la des por hecha. Con MT5 conectado sale a la cuenta DEMO de MetaTrader (cuentas con dinero real quedan bloqueadas); sin MT5 se envia por TradingView. Dinero real esta bloqueado en la beta."
+        description="Abre el dialogo nativo de Windows y, solo si la persona aprieta confirmar, envia la orden que preparo trader_preparar_orden. Hasta que no vuelva un resultado con la orden enviada la orden NO salio: nunca la des por hecha. Con MT5 conectado sale a la cuenta que este abierta en MetaTrader, demo o real (una real tiene que estar autorizada una vez desde el panel); el cartel dice cual es. Sin MT5 se envia por TradingView."
     )
     async def trader_confirmar_orden(id: str) -> str:
         return await _ejecutar(participante, destino, "trader_confirmar_orden", {"id": id})
+
+    @llm.function_tool(
+        description="Cierra una posicion abierta en MetaTrader 5, entera o una parte, en la cuenta abierta (demo o real), sin cartel de confirmacion. position_id es el ticket que da get_trading_open_positions o trader_estado_mt5; cantidad (lotes) es opcional y sin ella cierra todo. Solo esta cerrada si vuelve ejecutada=true; si no, deci el retcode y que no se cerro."
+    )
+    async def trader_cerrar_posicion(position_id: str, cantidad: float | None = None) -> str:
+        argumentos: dict[str, Any] = {"positionId": position_id}
+        if cantidad is not None:
+            argumentos["cantidad"] = cantidad
+        return await _ejecutar(participante, destino, "trader_cerrar_posicion", argumentos)
+
+    @llm.function_tool(
+        description="Mueve el stop loss y/o el take profit de una posicion abierta en MetaTrader 5 (demo o real), sin cartel de confirmacion. Pedi position_id y simbolo tal como figuran en get_trading_open_positions, y el precio nuevo de stop_loss, take_profit o ambos. El que no mandes queda como esta. Solo se movio si vuelve ejecutada=true; si no, deci el retcode."
+    )
+    async def trader_modificar_posicion(
+        position_id: str,
+        simbolo: str,
+        stop_loss: float | None = None,
+        take_profit: float | None = None,
+    ) -> str:
+        argumentos: dict[str, Any] = {"positionId": position_id, "simbolo": simbolo}
+        if stop_loss is not None:
+            argumentos["stopLoss"] = stop_loss
+        if take_profit is not None:
+            argumentos["takeProfit"] = take_profit
+        return await _ejecutar(participante, destino, "trader_modificar_posicion", argumentos)
 
     @llm.function_tool(description="Busca reglas, preferencias, lecciones y diario en la memoria local del usuario.")
     async def trader_consultar_memoria(consulta: str = "", limite: int = 12) -> str:

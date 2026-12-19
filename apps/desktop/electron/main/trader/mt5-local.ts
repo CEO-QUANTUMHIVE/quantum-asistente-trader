@@ -180,8 +180,23 @@ export class Mt5Local {
     return this.pedir('/resultados', { magicos });
   }
 
-  async enviarOrdenDemo(datos: Record<string, unknown>): Promise<unknown> {
+  /**
+   * Manda la orden a la cuenta abierta en el terminal, demo o real. El puente
+   * exige `confirmacionUsuario` y, en una real, que la cuenta esté autorizada
+   * desde el panel. Se llamaba `enviarOrdenDemo`, y no era sólo demo.
+   */
+  async enviarOrden(datos: Record<string, unknown>): Promise<unknown> {
     return this.pedir('/order', datos);
+  }
+
+  /** Cierra una posición entera o una parte (`cantidad` en lotes). */
+  async cerrarPosicion(datos: Record<string, unknown>): Promise<unknown> {
+    return this.pedir('/close', datos);
+  }
+
+  /** Mueve el stop loss y/o el take profit de una posición abierta. */
+  async modificarPosicion(datos: Record<string, unknown>): Promise<unknown> {
+    return this.pedir('/modify', datos);
   }
 
   cerrar(): void {

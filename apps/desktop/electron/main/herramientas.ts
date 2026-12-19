@@ -370,6 +370,16 @@ async function ejecutarUna(
         );
         break;
       }
+      case 'trader_cerrar_posicion': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.cerrarPosicion(args as Record<string, unknown>));
+        break;
+      }
+      case 'trader_modificar_posicion': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.modificarPosicion(args as Record<string, unknown>));
+        break;
+      }
       case 'trader_instalar_ea':
       case 'trader_cargar_ea':
       case 'trader_probar_ea':

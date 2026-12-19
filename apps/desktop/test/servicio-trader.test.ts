@@ -241,7 +241,7 @@ describe('ServicioTrader con TradingView Desktop local', () => {
     const mt5 = {
       disponible: vi.fn(async () => true),
       prepararOrden: vi.fn(async () => ({ revision: { retcode: 0 } })),
-      enviarOrdenDemo: vi.fn(async () => ({ exito: true })),
+      enviarOrden: vi.fn(async () => ({ exito: true })),
     };
     const servicio = new ServicioTrader(
       mcp as never, memoria as never, 'paper', desktop as never, mt5 as never,

@@ -822,11 +822,39 @@ export const HERRAMIENTAS_LIVE = [
       {
         name: 'trader_confirmar_orden',
         description:
-          'Abre el dialogo nativo de Windows y, solo si la persona aprieta confirmar, envia la orden que preparo trader_preparar_orden. Hasta que no vuelva un resultado con la orden enviada la orden NO salio: nunca la des por hecha. Con MT5 conectado sale a la cuenta DEMO de MetaTrader (cuentas con dinero real quedan bloqueadas); sin MT5 se envia por TradingView. Dinero real esta bloqueado en la beta.',
+          'Abre el dialogo nativo de Windows y, solo si la persona aprieta confirmar, envia la orden que preparo trader_preparar_orden. Hasta que no vuelva un resultado con la orden enviada la orden NO salio: nunca la des por hecha. Con MT5 conectado sale a la cuenta que este abierta en MetaTrader, demo o real (una real tiene que estar autorizada una vez desde el panel); el cartel dice cual es. Sin MT5 se envia por TradingView.',
         parameters: {
           type: 'OBJECT',
           properties: { id: { type: 'STRING', description: 'Id devuelto por trader_preparar_orden.' } },
           required: ['id'],
+        },
+      },
+      {
+        name: 'trader_cerrar_posicion',
+        description:
+          'Cierra una posicion abierta en MetaTrader 5, entera o una parte, en la cuenta abierta (demo o real), sin cartel de confirmacion. positionId es el ticket que da get_trading_open_positions o trader_estado_mt5; cantidad (lotes) es opcional y sin ella cierra todo. Solo esta cerrada si vuelve ejecutada=true; si no, deci el retcode y que no se cerro.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            positionId: { type: 'STRING', description: 'Ticket de la posicion abierta.' },
+            cantidad: { type: 'NUMBER', description: 'Lotes a cerrar. Sin esto cierra la posicion entera.' },
+          },
+          required: ['positionId'],
+        },
+      },
+      {
+        name: 'trader_modificar_posicion',
+        description:
+          'Mueve el stop loss y/o el take profit de una posicion abierta en MetaTrader 5 (demo o real), sin cartel de confirmacion. Pedi positionId y simbolo tal como figuran en get_trading_open_positions, y el precio nuevo de stopLoss, takeProfit o ambos. El que no mandes queda como esta. Solo se movio si vuelve ejecutada=true; si no, deci el retcode.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            positionId: { type: 'STRING', description: 'Ticket de la posicion abierta.' },
+            simbolo: { type: 'STRING', description: 'Simbolo de la posicion, tal como figura en MT5.' },
+            stopLoss: { type: 'NUMBER', description: 'Precio nuevo del stop loss.' },
+            takeProfit: { type: 'NUMBER', description: 'Precio nuevo del take profit.' },
+          },
+          required: ['positionId', 'simbolo'],
         },
       },
       {

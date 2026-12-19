@@ -73,6 +73,8 @@ describe('Mt5Mcp', () => {
     expect(HERRAMIENTAS_MT5_PERMITIDAS).not.toContain('write_file');
     expect(HERRAMIENTAS_MT5_PERMITIDAS).not.toContain('read_file');
     expect(HERRAMIENTAS_MT5_PERMITIDAS).not.toContain('shell');
+    // La herramienta de lectura no puede abrir, cerrar ni mover órdenes.
+    for (const nombre of HERRAMIENTAS_MT5_PERMITIDAS) expect(nombre).not.toMatch(/^trade_/);
   });
 
   it('desenvuelve el contenido y devuelve el dato, no el cascarón MCP', async () => {

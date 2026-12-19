@@ -38,6 +38,21 @@ function numeroPositivo(valor: unknown, nombre: string, obligatorio = true): num
   return numero;
 }
 
+function idPosicion(valor: unknown): string {
+  const texto = String(valor ?? '').trim();
+  if (!/^[1-9]\d{0,19}$/.test(texto)) throw new ErrorValidacion('Falta el positionId (ticket) de la posicion.');
+  return texto;
+}
+
+/** TRADE_RETCODE_DONE: el bróker ejecutó el pedido. Cualquier otro código, no. */
+const RETCODE_HECHO = 10009;
+
+function resumenEnvio(respuesta: unknown): { ejecutada: boolean; retcode: number | null; detalle: unknown } {
+  const resultado = (respuesta as { resultado?: { retcode?: unknown; comment?: unknown } } | null)?.resultado;
+  const retcode = typeof resultado?.retcode === 'number' ? resultado.retcode : null;
+  return { ejecutada: retcode === RETCODE_HECHO, retcode, detalle: respuesta };
+}
+
 // TradingView documenta que la herramienta nativa long_position/short_position
 // no acepta un ratio como input: le das los tres precios y ella te MUESTRA el
 // ratio resultante, no al revés (verificado contra tradingview.com/support/
@@ -1016,7 +1031,7 @@ export class ServicioTrader {
     );
   }
 
-  async prepararOrden(args: Record<string, unknown>): Promise<OrdenPreparada & { modo: ModoTrading; vistaPrevia: unknown }> {
+  async prepararOrden(args: Record<string, unknown>): Promise<OrdenPreparada & { modo: ModoTrading; cuenta?: string; vistaPrevia: unknown }> {
     const simbolo = String(args['simbolo'] ?? '').trim().toUpperCase();
     if (!/^[A-Z0-9._:/-]{1,30}$/.test(simbolo)) throw new ErrorValidacion('Simbolo invalido.');
     const lado = args['lado'];
@@ -1047,20 +1062,30 @@ export class ServicioTrader {
       creadaEn: new Date().toISOString(),
     };
     const pedido = { ...orden, modo: this.modo };
-    const vistaPrevia = this.mt5Local && await this.mt5Local.disponible()
+    const usaMt5 = Boolean(this.mt5Local && await this.mt5Local.disponible());
+    const vistaPrevia = usaMt5 && this.mt5Local
       ? await como(this.mt5Local.prepararOrden(pedido), ErrorMt5)
       : await como(this.mcp.llamarHerramienta('broker_preview_order', pedido), ErrorTradingView);
     this.ordenes.set(orden.id, orden);
-    return { ...orden, modo: this.modo, vistaPrevia };
+    // Con MT5, lo que vale es la cuenta abierta (demo o real), no el modo.
+    const cuenta = usaMt5 ? (await this.cuentaMt5()).etiqueta : undefined;
+    return { ...orden, modo: this.modo, ...(cuenta ? { cuenta } : {}), vistaPrevia };
   }
 
   async confirmarOrden(id: string): Promise<unknown> {
     const orden = this.ordenes.get(id);
     if (!orden) throw new ErrorValidacion('La orden preparada no existe o vencio.');
 
-    const esReal = this.modo === 'real';
+    // La etiqueta sale de la cuenta abierta en MT5, no del modo compilado:
+    // con modo 'paper' el puente igual manda a la cuenta que esté abierta, y
+    // el cartel decía PAPER sobre una cuenta real (19/12/2026).
+    const usaMt5 = Boolean(this.mt5Local && await this.mt5Local.disponible());
+    const cuenta = usaMt5 ? await this.cuentaMt5() : null;
+    const esReal = cuenta ? cuenta.tipo !== 'demo' : this.modo === 'real';
     const detalle = [
-      `Modo: ${esReal ? 'REAL (DINERO REAL)' : 'PAPER (SIMULADO)'}`,
+      cuenta
+        ? `Cuenta: ${cuenta.etiqueta}`
+        : `Modo: ${esReal ? 'REAL (DINERO REAL)' : 'PAPER (SIMULADO)'}`,
       `${orden.lado.toUpperCase()} ${orden.cantidad} ${orden.simbolo}`,
       `Tipo: ${orden.tipo}`,
       orden.precio ? `Precio: ${orden.precio}` : null,
@@ -1069,12 +1094,12 @@ export class ServicioTrader {
     ].filter(Boolean).join('\n');
     const confirmacion = await dialog.showMessageBox({
       type: esReal ? 'warning' : 'info',
-      title: esReal ? 'CONFIRMAR OPERACION REAL' : 'Confirmar operacion simulada',
+      title: esReal ? 'CONFIRMAR OPERACION REAL' : cuenta ? 'Confirmar operacion en DEMO' : 'Confirmar operacion simulada',
       message: esReal
         ? 'ATENCION: esta operacion usa DINERO REAL. Revisala cuidadosamente.'
         : 'Quantum preparo esta operacion. Revisala antes de enviarla.',
       detail: detalle,
-      buttons: ['Cancelar', esReal ? 'CONFIRMAR REAL' : 'Confirmar PAPER'],
+      buttons: ['Cancelar', esReal ? 'CONFIRMAR REAL' : cuenta ? 'Confirmar DEMO' : 'Confirmar PAPER'],
       defaultId: 0,
       cancelId: 0,
       noLink: true,
@@ -1082,8 +1107,8 @@ export class ServicioTrader {
     if (confirmacion.response !== 1) return { estado: 'cancelada_por_usuario', id };
 
     const pedido = { ...orden, modo: this.modo, confirmacionUsuario: true };
-    const resultado = this.mt5Local && await this.mt5Local.disponible()
-      ? await como(this.mt5Local.enviarOrdenDemo(pedido), ErrorMt5)
+    const resultado = usaMt5 && this.mt5Local
+      ? await como(this.mt5Local.enviarOrden(pedido), ErrorMt5)
       : await como(this.mcp.llamarHerramienta('broker_place_order', pedido), ErrorTradingView);
     this.ordenes.delete(id);
     this.registrarEvento('OPERACION_ABIERTA', {
@@ -1092,6 +1117,7 @@ export class ServicioTrader {
       tipo: orden.tipo,
       cantidad: orden.cantidad,
       modo: this.modo,
+      cuenta: cuenta?.tipo ?? null,
     });
     // La bitácora no puede depender de que el modelo se acuerde de llamar a
     // trader_recordar: INSTRUCCIONES_TRADER le dice al usuario que las
@@ -1108,6 +1134,75 @@ export class ServicioTrader {
       takeProfit: orden.takeProfit,
     });
     return resultado;
+  }
+
+  /**
+   * Cierra una posición abierta, entera o una parte. Sin cartel de Windows:
+   * Sergio pidió que el asistente opere solo, en demo y en real, sin
+   * preguntar (19/12/2026). El puente sigue exigiendo que una cuenta real
+   * esté autorizada una vez desde el panel.
+   */
+  async cerrarPosicion(args: Record<string, unknown>): Promise<unknown> {
+    const positionId = idPosicion(args['positionId']);
+    const cantidad = numeroPositivo(args['cantidad'], 'cantidad', false);
+    const mt5 = await this.puenteMt5();
+    const cuenta = await this.cuentaMt5();
+    const respuesta = await como(
+      mt5.cerrarPosicion({ positionId, ...(cantidad ? { cantidad } : {}), confirmacionUsuario: true }),
+      ErrorMt5,
+    );
+    return { cuenta: cuenta.etiqueta, ...resumenEnvio(respuesta) };
+  }
+
+  /**
+   * Mueve el stop loss y/o el take profit de una posición abierta. Sólo se
+   * mandan los que vienen: un valor que falta queda como está en MT5 (el
+   * puente toma 0 como "sacar el stop", así que nunca se manda 0 por omisión).
+   */
+  async modificarPosicion(args: Record<string, unknown>): Promise<unknown> {
+    const positionId = idPosicion(args['positionId']);
+    const simbolo = String(args['simbolo'] ?? '').trim();
+    if (!simbolo || simbolo.length > 40 || /[\u0000-\u001f]/.test(simbolo)) {
+      throw new ErrorValidacion('Falta el simbolo de la posicion, tal como figura en MT5.');
+    }
+    const sl = numeroPositivo(args['stopLoss'], 'stopLoss', false);
+    const tp = numeroPositivo(args['takeProfit'], 'takeProfit', false);
+    if (sl === undefined && tp === undefined) {
+      throw new ErrorValidacion('Falta el stopLoss o el takeProfit nuevo.');
+    }
+    const mt5 = await this.puenteMt5();
+    const cuenta = await this.cuentaMt5();
+    const respuesta = await como(
+      mt5.modificarPosicion({
+        positionId,
+        simbolo,
+        ...(sl !== undefined ? { sl } : {}),
+        ...(tp !== undefined ? { tp } : {}),
+        confirmacionUsuario: true,
+      }),
+      ErrorMt5,
+    );
+    return { cuenta: cuenta.etiqueta, ...resumenEnvio(respuesta) };
+  }
+
+  private async puenteMt5(): Promise<Mt5Local> {
+    if (!this.mt5Local || !(await this.mt5Local.disponible())) {
+      throw new ErrorMt5('MetaTrader 5 no esta conectado. Usa Conectar MT5 desde el panel.');
+    }
+    return this.mt5Local;
+  }
+
+  /** Demo o real según la cuenta abierta en el terminal, para la etiqueta. */
+  private async cuentaMt5(): Promise<{ tipo: 'demo' | 'real' | 'desconocida'; etiqueta: string }> {
+    try {
+      const estado = await this.mt5Local!.estado();
+      const tipo = estado.demo === true ? 'demo' : estado.demo === false ? 'real' : 'desconocida';
+      const nombre = tipo === 'demo' ? 'DEMO' : tipo === 'real' ? 'REAL (DINERO REAL)' : 'SIN IDENTIFICAR (puede ser real)';
+      const datos = [estado.cuentaActiva, estado.servidor].filter(Boolean).join(' en ');
+      return { tipo, etiqueta: datos ? `${nombre} - ${datos}` : nombre };
+    } catch {
+      return { tipo: 'desconocida', etiqueta: 'SIN IDENTIFICAR (puede ser real)' };
+    }
   }
 
   async recordar(args: Record<string, unknown>): Promise<unknown> {

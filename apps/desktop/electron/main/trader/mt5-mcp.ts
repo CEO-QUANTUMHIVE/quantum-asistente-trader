@@ -37,10 +37,10 @@ export const HERRAMIENTAS_MT5_PERMITIDAS = [
   // Calendario económico
   'economic_calendar_list_events_by_currency',
   'economic_calendar_list_values',
-  // Órdenes. El envío pasa por acá SOLO después de la confirmación de Windows
-  // y del chequeo de cuenta demo que hace `servicio.ts`.
-  'trade_send_market_order',
-  'trade_send_pending_order',
+  // Órdenes: NINGUNA. `trader_mt5` es la herramienta de lectura y el modelo
+  // puede pedirle cualquier nombre de esta lista, así que `trade_send_*`
+  // acá abría órdenes sin pasar por `trader_confirmar_orden` (19/12/2026).
+  // Abrir, cerrar y mover SL/TP van por el puente, desde `servicio.ts`.
 ] as const;
 
 const PERMITIDAS = new Set<string>(HERRAMIENTAS_MT5_PERMITIDAS);

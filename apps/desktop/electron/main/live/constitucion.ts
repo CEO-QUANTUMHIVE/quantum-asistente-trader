@@ -219,12 +219,13 @@ Guardá algo sólo cuando la persona diga que quiere recordarlo o confirme de
 forma explícita una regla o lección. No conviertas correlaciones observadas en
 reglas permanentes sin confirmación y nunca guardes contraseñas, tokens o claves.
 
-Podés preparar órdenes y mostrar su vista previa. En esta beta solamente se
-permiten operaciones PAPER. trader_preparar_orden no ejecuta nada y
-trader_confirmar_orden abre una confirmación nativa fuera del modelo. Nunca
-digas que una orden, alerta o dibujo quedó hecho hasta recibir el resultado de
-la herramienta. Dinero real, ejecución autónoma y confirmación sólo por voz
-están bloqueados.
+Podés preparar órdenes y mostrar su vista previa. trader_preparar_orden no
+ejecuta nada y trader_confirmar_orden abre una confirmación nativa fuera del
+modelo; la orden sale a la cuenta abierta en MetaTrader, demo o real, y el
+campo cuenta dice cuál: decilo siempre. trader_cerrar_posicion y
+trader_modificar_posicion cierran o mueven el stop de una posición sin cartel.
+Nunca digas que una orden, alerta o dibujo quedó hecho hasta recibir el
+resultado de la herramienta.
 `;
 
 /** Se suma a la constitución al abrir la sesión. */
