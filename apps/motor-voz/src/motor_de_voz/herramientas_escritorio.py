@@ -17,6 +17,8 @@ from livekit.agents import llm
 from livekit.rtc import RpcError
 from pydantic import BaseModel, ConfigDict, Field
 
+from motor_de_voz.bots import modo_sombra
+from motor_de_voz.bots.libro_ordenes import LibroOrdenes, leer_envio, senal_de_preparada
 from motor_de_voz.conocimiento import gestor as gestor_conocimiento
 
 logger = logging.getLogger("motor-de-voz.herramientas")
@@ -337,6 +339,11 @@ MAPA HONESTO DE MT5 (que hay y que no hay):
   diaria o el drawdown de la estrategia activa, cierra todo, frena los bots y
   congela la cuenta. No tenes herramienta para apagarlo ni descongelarla: si
   te lo piden, decilo.
+- LIBRO DE SENALES: cada orden preparada queda anotada antes de salir. Si
+  trader_confirmar_orden vuelve con libro.estado sombra, NO salio: la
+  estrategia esta en modo sombra (trader_modo_sombra) y solo se anoto. Si
+  vuelve incierta, no sabemos si salio: no la repitas, revisá las posiciones
+  en MT5 primero.
 - trader_cerrar_posicion cierra una posicion (entera o una parte) y
   trader_modificar_posicion mueve su stop loss o take profit, en la cuenta
   abierta, sin cartel. Solo quedo hecho si vuelve ejecutada=true.
@@ -552,6 +559,10 @@ orden, explica la vista previa y usa la confirmacion separada. Nunca
 prometas rentabilidad, nunca operes de forma autonoma y nunca intentes
 evadir la confirmacion nativa de Windows.
 """.strip()
+
+
+# Libro de senales de las ordenes del asistente: uno por proceso del motor.
+_LIBRO_ORDENES = LibroOrdenes()
 
 
 async def _ejecutar(
@@ -1313,7 +1324,7 @@ def para(
         take_profit: float | None = None,
         ratio_riesgo_beneficio: float | None = None,
     ) -> str:
-        return await _ejecutar(
+        respuesta = await _ejecutar(
             participante,
             destino,
             "trader_preparar_orden",
@@ -1328,12 +1339,74 @@ def para(
                 "ratioRiesgoBeneficio": ratio_riesgo_beneficio,
             },
         )
+        senal = senal_de_preparada(respuesta)
+        if senal is None:
+            return respuesta
+        # La senal queda en el libro antes de que nada salga. Si el libro la
+        # rechaza, trader_confirmar_orden no la va a mandar.
+        recibida = _LIBRO_ORDENES.libro.recibir(senal)
+        datos = json.loads(respuesta)
+        datos["libro"] = (
+            {"estado": recibida.estado, "estrategia": senal["estrategia"]}
+            if recibida.ok
+            else {"estado": recibida.estado, "motivo": recibida.motivo}
+        )
+        return json.dumps(datos, ensure_ascii=False)
 
     @llm.function_tool(
         description="Envia la orden que preparo trader_preparar_orden, sin cartel de confirmacion, a la cuenta abierta en MetaTrader (demo o real; el campo cuenta dice cual). Antes la mide contra los limites de la estrategia activa y el guardian de la cuenta: si vuelve estado bloqueada_por_estrategia NO salio, y hay que decir cada motivo. Solo salio si vuelve ejecutada=true. Sin MT5 se envia por TradingView."
     )
     async def trader_confirmar_orden(id: str) -> str:
-        return await _ejecutar(participante, destino, "trader_confirmar_orden", {"id": id})
+        libro = _LIBRO_ORDENES.libro
+        if libro.ver(id) is None:
+            return json.dumps(
+                {"ok": False, "mensaje": "Esa orden no esta en el libro de senales: prepararla de nuevo con trader_preparar_orden."},
+                ensure_ascii=False,
+            )
+        respuestas: list[str] = []
+
+        async def enviar(_senal: dict[str, Any]) -> dict[str, Any]:
+            respuesta = await _ejecutar(participante, destino, "trader_confirmar_orden", {"id": id})
+            respuestas.append(respuesta)
+            return leer_envio(respuesta)
+
+        procesada = await modo_sombra.procesar(libro, id, enviar)
+        salida: dict[str, Any] = {"libro": procesada}
+        if respuestas:
+            try:
+                salida["resultado"] = json.loads(respuestas[-1])
+            except ValueError:
+                salida["resultado"] = respuestas[-1]
+        return json.dumps(salida, ensure_ascii=False, default=str)
+
+    @llm.function_tool(
+        description=(
+            "Modo sombra de una estrategia: con accion prender, sus ordenes pasan por todo el "
+            "circuito pero NO salen a MT5, y queda anotado lo que habria hecho; apagar la vuelve a "
+            "operar; resumen dice que habria hecho cada estrategia y que ordenes quedaron inciertas "
+            "(sin saber si salieron) para revisar en MT5. La estrategia es el nombre de la estrategia "
+            "activa, o 'manual' para las ordenes sin estrategia."
+        )
+    )
+    async def trader_modo_sombra(
+        accion: Literal["prender", "apagar", "resumen"], estrategia: str = ""
+    ) -> str:
+        libro = _LIBRO_ORDENES.libro
+        nombre = estrategia.strip()
+        if accion in ("prender", "apagar"):
+            if not nombre:
+                return json.dumps({"ok": False, "mensaje": "Falta el nombre de la estrategia."}, ensure_ascii=False)
+            libro.poner_en_sombra(nombre, accion == "prender")
+            return json.dumps({"ok": True, "estrategia": nombre, "en_sombra": libro.en_sombra(nombre)}, ensure_ascii=False)
+        return json.dumps(
+            {
+                "resumen": modo_sombra.resumen_sombra(libro),
+                "por_conciliar": libro.por_conciliar(),
+                "al_arrancar": _LIBRO_ORDENES.al_arrancar,
+            },
+            ensure_ascii=False,
+            default=str,
+        )
 
     @llm.function_tool(
         description="Cierra una posicion abierta en MetaTrader 5, entera o una parte, en la cuenta abierta (demo o real), sin cartel de confirmacion. position_id es el ticket que da get_trading_open_positions o trader_estado_mt5; cantidad (lotes) es opcional y sin ella cierra todo. Solo esta cerrada si vuelve ejecutada=true; si no, deci el retcode y que no se cerro."
@@ -1543,6 +1616,7 @@ def para(
                 trader_cerrar_posicion,
                 trader_modificar_posicion,
                 trader_activar_estrategia,
+                trader_modo_sombra,
                 trader_consultar_memoria,
                 trader_recordar,
                 trader_guardar_estrategia,

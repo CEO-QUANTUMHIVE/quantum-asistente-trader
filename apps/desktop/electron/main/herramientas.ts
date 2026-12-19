@@ -521,6 +521,10 @@ async function ejecutarUna(
         output = JSON.stringify({ nota: 'Herramienta gestionada por el motor de voz, no por Electron.' });
         break;
       }
+      case 'trader_modo_sombra': {
+        output = JSON.stringify({ nota: 'Herramienta gestionada por el motor de voz, no por Electron.' });
+        break;
+      }
       case 'trader_cargar_estrategia': {
         output = JSON.stringify({ nota: 'Herramienta gestionada por el motor de voz, no por Electron.' });
         break;

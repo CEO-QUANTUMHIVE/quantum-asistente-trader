@@ -36,3 +36,14 @@ sesión: solo agrega módulos nuevos en `apps/motor-voz/src/motor_de_voz/bots/`.
 - Llamar a `al_arrancar()` al iniciar el motor y conciliar las inciertas contra
   las posiciones de MT5.
 - Una herramienta o un panel para prender la sombra y leer el resumen.
+
+## Enchufado (19/12/2026, rama `quantumcore/bloqueantes-ordenes-mt5`)
+
+- `bots/libro_ordenes.py` arma la señal con la orden que devuelve
+  `trader_preparar_orden` (estrategia = la activa, o `manual`) y lee lo que
+  contesta `trader_confirmar_orden`.
+- `trader_preparar_orden` la guarda en el libro; `trader_confirmar_orden` pasa
+  por `modo_sombra.procesar`. Un timeout o error de RPC la deja incierta.
+- `trader_modo_sombra` prende, apaga y resume. El SQLite vive en
+  `%LOCALAPPDATA%\QuantumTrader\libro-senales.sqlite` (o `QH_LIBRO_SENALES`).
+- Falta: conciliar las inciertas contra MT5 en automático; hoy se listan en el resumen.
