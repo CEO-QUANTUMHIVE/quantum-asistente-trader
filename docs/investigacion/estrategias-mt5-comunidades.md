@@ -2,6 +2,7 @@
 
 19/12/2026. Amplía [estrategias-strategyquant.md](estrategias-strategyquant.md).
 Los EAs están en [`eas/comunidad/`](../../eas/comunidad/).
+Foco: índices (US30 primero), pedido de Sergio el 19/12.
 
 ## Cómo se hizo y qué no se pudo ver
 
@@ -20,38 +21,22 @@ Los EAs están en [`eas/comunidad/`](../../eas/comunidad/).
   tienen papers y réplicas, no cuentas. Por eso el ranking pesa más la
   evidencia independiente que la rentabilidad anunciada.
 
-## Las 3 mejores
+## Las 3 elegidas para índices (US30 primero)
 
-### 1. Tendencia: ruptura Donchian 55/20 en FX mayores (D1)
+Foco pedido por Sergio: que el asistente opere **índices** con trading
+algorítmico. Las tres corren en US30, US500, US100 y GER40.
 
-EA: `QH_Tendencia_Donchian.mq5`
+| # | EA | Lógica | Temporalidad | Evidencia más fuerte |
+| --- | --- | --- | --- | --- |
+| 1 | `QH_RSI2_Indices.mq5` | compra de caídas con tendencia | D1 | fuera de muestra, autodeclarada |
+| 2 | `QH_FinDeMes_Indices.mq5` | efecto cambio de mes | D1 + hora | académica, 34 de 38 países |
+| 3 | `QH_MomentoIntradia_Ruido.mq5` | momentum en sesión de NY | M30 | backtest académico neto de costos |
 
-- **Reglas:**
-  - entra cuando el cierre rompe el máximo o el mínimo de las 55 velas previas;
-  - sale cuando rompe el canal opuesto de 20;
-  - stop a 2×ATR(20);
-  - el lote se calcula para que tocar el stop cueste un % fijo del capital.
+Las dos primeras son solo compras y pasan poco tiempo en el mercado: menos
+swap, pero también menos operaciones para juzgarlas. La tercera es la única
+que vende y la única intradía (no paga swap).
 
-  Es la forma del "Sistema 2" de las reglas Turtle, que son públicas.
-- **Evidencia, nivel dinero real:** el momentum de series temporales (Moskowitz,
-  Ooi y Pedersen 2012, *Journal of Financial Economics*) aparece en futuros de
-  índices, divisas, materias primas y bonos. Hurst, Ooi y Pedersen (AQR, 2017)
-  lo encuentran rentable en promedio a lo largo de 137 años, también en
-  forwards de divisas. Es lo que operan los CTAs con dinero de clientes.
-- **Abogado del diablo:**
-  - la evidencia es de **cartera diversificada**; en FX solo el edge es más
-    flaco y una BIS (WP 366) muestra que es sensible a los costos;
-  - hay rachas planas o negativas que duran años (no tengo las fechas
-    verificadas acá);
-  - en un test con canal 20, citado en Wikipedia, salió 35% de acierto y
-    ninguna ventaja.
-
-  Que haya pocas operaciones y muchas pérdidas chicas es lo esperado en esta
-  familia, no una señal de que está rota.
-- **Cómo probarla:** EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD y USDCHF, en D1,
-  10 años o más. Juzgala por cartera, no por par.
-
-### 2. RSI(2) de Connors: compra de caídas en índices (D1)
+### 1. RSI(2) de Connors: compra de caídas en índices (D1)
 
 EA: `QH_RSI2_Indices.mq5`
 
@@ -79,6 +64,31 @@ EA: `QH_RSI2_Indices.mq5`
   - depende de que el mercado esté en tendencia alcista, y en una caída fuerte
     el filtro SMA(200) llega tarde.
 - **Cómo probarla:** US30, US500 y US100 en D1. Modelá el swap real del broker.
+
+### 2. Cambio de mes en índices (D1, con hora de entrada)
+
+EA: `QH_FinDeMes_Indices.mq5`
+
+- **Reglas:**
+  - compra cerca del cierre del último día hábil del mes;
+  - vende cerca del cierre del 3.er día hábil del mes nuevo;
+  - stop de emergencia a 3×ATR(14) y un filtro SMA opcional, apagado por
+    defecto (los estudios no lo usan).
+- **Evidencia, nivel académico, con réplicas fuera de muestra:**
+  - Ariel (1987) y Lakonishok y Smidt (1988) en EE.UU.; hay además un estudio
+    del Dow desde 1900 (no pude ver hasta qué año ni qué concluye);
+  - McConnell y Xu (2008) lo confirman en 34 de 38 índices de distintos países;
+  - Giovanis (2014): presente en 19 de 20 países.
+- **Abogado del diablo:**
+  - no encontré ningún test en US30 o US500 de 2015 en adelante;
+  - Giovanis lo ve más débil en 2010–2013;
+  - el EA calcula el último día hábil por calendario (lunes a viernes), así que
+    un feriado de EE.UU. a fin de mes lo corre un día;
+  - son unas 12 operaciones por año, así que hacen falta muchos años de datos
+    para distinguir ventaja de suerte.
+- **Cómo probarla:** US30 y US500, D1, desde el historial más largo que dé el
+  broker, con el swap real. Con servidor GMT+2/+3, la hora 22:45 equivale a
+  las 15:45 de Nueva York.
 
 ### 3. Momentum intradía por "zona de ruido" (Zarattini, Aziz y Barbon), US500/US30 (M30)
 
@@ -109,6 +119,38 @@ EA: `QH_MomentoIntradia_Ruido.mq5`
   hora de la sesión va en hora del servidor (16:30 = 9:30 de NY con un
   servidor GMT+2/+3).
 
+## Fuera del top de índices: tendencia Donchian
+
+EA: `QH_Tendencia_Donchian.mq5`. Era la n.º 1 cuando la búsqueda incluía FX,
+y sigue siendo la de **evidencia más fuerte** (dinero real de CTAs). Quedó
+afuera porque esa evidencia es de carteras diversificadas, no de un solo
+índice. Corre igual en US30 D1, si se quiere comparar.
+
+- **Reglas:**
+  - entra cuando el cierre rompe el máximo o el mínimo de las 55 velas previas;
+  - sale cuando rompe el canal opuesto de 20;
+  - stop a 2×ATR(20);
+  - el lote se calcula para que tocar el stop cueste un % fijo del capital.
+
+  Es la forma del "Sistema 2" de las reglas Turtle, que son públicas.
+- **Evidencia, nivel dinero real:** el momentum de series temporales (Moskowitz,
+  Ooi y Pedersen 2012, *Journal of Financial Economics*) aparece en futuros de
+  índices, divisas, materias primas y bonos. Hurst, Ooi y Pedersen (AQR, 2017)
+  lo encuentran rentable en promedio a lo largo de 137 años, también en
+  forwards de divisas. Es lo que operan los CTAs con dinero de clientes.
+- **Abogado del diablo:**
+  - la evidencia es de **cartera diversificada**; en FX solo el edge es más
+    flaco y una BIS (WP 366) muestra que es sensible a los costos;
+  - hay rachas planas o negativas que duran años (no tengo las fechas
+    verificadas acá);
+  - en un test con canal 20, citado en Wikipedia, salió 35% de acierto y
+    ninguna ventaja.
+
+  Que haya pocas operaciones y muchas pérdidas chicas es lo esperado en esta
+  familia, no una señal de que está rota.
+- **Cómo probarla:** EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD y USDCHF, en D1,
+  10 años o más. Juzgala por cartera, no por par.
+
 ## Descartada: ruptura del rango de apertura (ORB, Zarattini y Aziz 2023)
 
 Era la candidata obvia para índices: reglas completas, un paper muy citado
@@ -134,9 +176,23 @@ justo donde más se pierde. No se escribió EA.
 3. Separar los datos: elegir parámetros con lo anterior a 2020 y mirar el
    resultado de 2020 en adelante sin tocar nada. Si solo anda con los
    parámetros por defecto en todo el período, eso no prueba nada.
-4. Recién después, la cuenta demo. Los tres traen `InpSoloDemo = true` y
-   números mágicos distintos (26121901, 26121902 y 26121903) para poder
-   correrlos juntos.
+4. Recién después, la cuenta demo. Los cuatro traen `InpSoloDemo = true` y
+   números mágicos distintos (26121901 a 26121904), para poder correrlos juntos.
+
+## Pedidos puntuales para la PC (desde la nube no abren)
+
+Abrir y anotar el dato, sin adivinarlo:
+
+1. https://www.mql5.com/en/blogs/post/778376 y https://www.mql5.com/en/blogs/post/783059:
+   parámetros exactos de la compra de caídas (umbral, salida, costos) y si
+   publica la lista de 28 mercados.
+2. https://www.mql5.com/en/blogs/post/776235: tabla neta por índice, sobre todo
+   US30 (DJ).
+3. PDF del paper de Zarattini, Aziz y Barbon (SFI WP 24-97): fórmula exacta de
+   la banda (ajuste por gap), del stop y del tamaño. Cotejar con
+   `QH_MomentoIntradia_Ruido.mq5`.
+4. En el MT5 del broker: swap largo y corto de US30 y US500, y la hora del
+   servidor contra la de Nueva York en verano e invierno.
 
 ## Fuentes
 
@@ -149,6 +205,7 @@ justo donde más se pierde. No se escribió EA.
 - Compra de caídas fuera de muestra: https://www.mql5.com/en/blogs/post/778376 y https://www.mql5.com/en/blogs/post/783059
 - Sesgo alcista y swap en backtests de índices: https://www.mql5.com/en/blogs/post/785103
 - IESE, BTD: https://blog.iese.edu/jestrada/files/2026/06/BTD-USA.pdf
+- Efecto cambio de mes (Giovanis 2014 y otros): https://e-space.mmu.ac.uk/620963/8/Turn%20of%20the%20Month%20effect.pdf y https://quantpedia.com/an-examination-of-the-turn-of-the-month-effect/
 - Moskowitz, Ooi y Pedersen: https://papers.ssrn.com/abstract=2089463 (datos: https://www.aqr.com/insights/datasets/time-series-momentum-original-paper-data)
 - Hurst, Ooi y Pedersen (137 años): https://fairmodel.econ.yale.edu/ec439/hurst.pdf
 - BIS WP 366, momentum en divisas y costos: https://www.bis.org/publ/work366.pdf

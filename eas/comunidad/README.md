@@ -5,9 +5,10 @@ Por qué se eligieron y qué evidencia tienen está en
 
 | EA | Símbolos | Temporalidad | Magic |
 | --- | --- | --- | --- |
-| `QH_Tendencia_Donchian.mq5` | FX mayores | D1 | 26121902 |
 | `QH_RSI2_Indices.mq5` | US30, US500, US100 | D1 | 26121901 |
+| `QH_FinDeMes_Indices.mq5` | US30, US500, US100, GER40 | D1 + hora del servidor | 26121904 |
 | `QH_MomentoIntradia_Ruido.mq5` | US500, US30 | M30 (fijo en el código) | 26121903 |
+| `QH_Tendencia_Donchian.mq5` (fuera del top de índices) | FX mayores, o US30 | D1 | 26121902 |
 
 - **Solo demo por defecto.** Con `InpSoloDemo = true` el EA no arranca en una
   cuenta real. En el probador corre siempre.
