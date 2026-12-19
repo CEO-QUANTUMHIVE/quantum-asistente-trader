@@ -48,6 +48,7 @@ input double InpApalancamientoMax  = 1.0;  // el paper usaba 4
 input double InpStopEmergenciaSigma = 2.0; // stop en el servidor, en sigmas mas alla de la banda
 input bool   InpPermitirCompras    = true;
 input bool   InpPermitirVentas     = true;
+input int    InpSpreadMaxPuntos    = 0;    // 0 = sin filtro; ajustalo al spread normal del broker
 input long   InpMagic              = 26121903;
 input bool   InpSoloDemo           = true; // se niega a operar en cuenta real
 
@@ -282,6 +283,12 @@ void OnTick()
    bool corto = InpPermitirVentas && cierre < bandaInf;
    if(!largo && !corto)
       return;
+   long spread = SymbolInfoInteger(_Symbol, SYMBOL_SPREAD);
+   if(InpSpreadMaxPuntos > 0 && spread > InpSpreadMaxPuntos)
+   {
+      Avisar(StringFormat("spread %d puntos > maximo %d. No se entra.", spread, InpSpreadMaxPuntos));
+      return;
+   }
 
    double vol = VolatilidadDiaria(diaHoy + 1, InpDiasRuido);
    if(vol <= 0.0)

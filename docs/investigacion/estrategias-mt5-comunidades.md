@@ -4,6 +4,55 @@
 Los EAs están en [`eas/comunidad/`](../../eas/comunidad/).
 Foco: índices (US30 primero), pedido de Sergio el 19/12.
 
+## Resultado (19/12, solo intradía, índices, US30 primero)
+
+Sergio pidió estrategias intradía que operen varias veces por semana, sin swing,
+probadas en el Strategy Tester con el último año (dic 2025 a dic 2026).
+
+| # | EA | Lógica | Velas | Operaciones esperadas en 1 año | Evidencia |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `QH_UltimaMediaHora.mq5` | si de ayer a las 10:00 NY subió, compra a las 15:30 y cierra a las 16:00 (al revés si bajó) | M1 | hasta unas 250 (una por día de bolsa) | **la mejor:** revista arbitrada (Gao, Han, Li y Zhou, *JFE* 2018), replicada en otros activos de 1974 a 2020 |
+| 2 | `QH_MomentoIntradia_Ruido.mq5` | rompe la "zona de ruido" del día, sigue el movimiento y sale bajo el VWAP o al cierre | M30 | no lo sé: puede entrar más de una vez por día, hay que contarlas en el probador | backtest académico neto de costos, sin réplica independiente |
+| 3 | `QH_FadeGap.mq5` | si NY abre lejos del cierre de ayer, opera en contra buscando cerrar el gap | M1 | no lo sé: depende del filtro de gap (0,15% a 0,60%); contarlas en el probador | **floja:** un solo estudio práctico, sin stops y sin fuera de muestra |
+
+**Abogado del diablo, lo que más importa:**
+
+- **Los costos son el riesgo número uno.** En el paper de la última media hora
+  la ganancia es del orden del 6,7% anual **antes de costos**, repartida en
+  unas 250 operaciones. Eso deja muy poco por operación, y el spread del CFD
+  de US30 puede comérselo entero.
+  - Los tres EAs traen `InpSpreadMaxPuntos`, un filtro de spread máximo para
+    entrar.
+  - En el probador hay que cargar el spread real (o "spread actual") y la
+    comisión del broker. Si no, el resultado no sirve.
+- **Un año es poco.** Con 100 a 250 operaciones de ventaja chica, un año bueno
+  o malo puede ser suerte.
+  - Recomiendo mirar también 2023–2025 como control: no para elegir
+    parámetros, sino para ver si el resultado se sostiene.
+  - Regla práctica: con menos de unas 100 operaciones en el año, no saquemos
+    conclusiones.
+- **La ruptura del rango de apertura (ORB) sigue descartada.** Dos réplicas
+  independientes dan neto cero después de costos.
+- **Quedan los archivos, fuera de foco.** RSI(2), cambio de mes y Donchian son
+  swing; se pueden retomar más adelante.
+
+### Alta frecuencia en índices sintéticos: lo que haría falta (para después)
+
+- **No es HFT de verdad.** Con MT5 de minorista no se hace HFT: cada orden va y
+  vuelve al servidor del broker en decenas de milisegundos o más, y la ejecuta
+  el broker. Lo posible es scalping rápido, no HFT.
+- **No hay de dónde sacar ventaja.** Los índices sintéticos (Deriv) no tienen
+  un mercado detrás. Según el propio broker, salen de un generador de números
+  aleatorios.
+  - Si eso es cierto, no hay flujo de órdenes ni información que aprovechar.
+  - El resultado esperado de cualquier estrategia es menos el spread y la
+    comisión. Un backtest que gana ahí es, casi seguro, sobreajuste.
+- **La infraestructura no crea ventaja.** Un VPS en el mismo datacenter que el
+  servidor del broker baja la latencia pero no crea ventaja. Además, el
+  arbitraje de latencia suele estar prohibido en los términos del broker.
+- **Antes de invertir tiempo:** leer los términos del broker sobre EAs de alta
+  frecuencia y medir en demo el spread y el deslizamiento reales.
+
 ## Cómo se hizo y qué no se pudo ver
 
 - Desde la nube **no abren** mql5.com, strategyquant.com, darwinex.com ni Reddit.
@@ -183,6 +232,9 @@ justo donde más se pierde. No se escribió EA.
 
 Abrir y anotar el dato, sin adivinarlo:
 
+0. https://c.mql5.com/forextsd/forum/173/intraday_momentum_-_the_first_half-hour_return_predicts_the_last_half-hour_return.pdf
+   (paper de la última media hora): confirmar si la señal usa también la
+   media hora 12 (15:00–15:30) y cuál es el retorno medio por operación.
 1. https://www.mql5.com/en/blogs/post/778376 y https://www.mql5.com/en/blogs/post/783059:
    parámetros exactos de la compra de caídas (umbral, salida, costos) y si
    publica la lista de 28 mercados.
@@ -196,6 +248,8 @@ Abrir y anotar el dato, sin adivinarlo:
 
 ## Fuentes
 
+- Gao, Han, Li y Zhou 2018: https://econpapers.repec.org/RePEc:eee:jfinec:v:129:y:2018:i:2:p:394-414 y https://www3.nd.edu/~zda/intramom.pdf
+- Gap fade en ES: https://mypivots.com/gapfill
 - Zarattini y Aziz, ORB: https://papers.ssrn.com/abstract=4416622
 - Réplica del ORB en 5 índices: https://www.mql5.com/en/blogs/post/776235
 - Réplica pre-registrada del ORB en NQ: https://www.quantconnect.com/forum/discussion/21814/opening-range-breakout-on-nasdaq-100-futures-pre-registered-replicated-with-real-orders-failed-out-of-sample/
