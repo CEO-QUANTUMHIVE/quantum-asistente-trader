@@ -49,6 +49,7 @@ import { ClaveMt5 } from './trader/clave-mt5.js';
 import { Mt5Mcp } from './trader/mt5-mcp.js';
 import { AlmacenLimites } from './trader/limites-estrategia.js';
 import { GuardianCuenta } from './trader/guardian-cuenta.js';
+import { PerfilTrader, copiarDatosDelNombreAnterior, nombreDelTrader } from './trader/perfil-trader.js';
 import { ServicioTrader, type ModoTrading } from './trader/servicio.js';
 import { ConexionesTrader } from './trader/conexiones.js';
 import { TradingViewDesktop } from './trader/tradingview-desktop.js';
@@ -153,6 +154,9 @@ let servicioTrader: ServicioTrader | null = null;
 let conexionesTrader: ConexionesTrader | null = null;
 let botsMt5: BotsMt5 | null = null;
 let guardianCuenta: GuardianCuenta | null = null;
+let perfilTrader: PerfilTrader | null = null;
+/** El nombre del trader de esta instalación; vacío hasta que arranca el servicio. */
+let nombreTrader = '';
 let mt5Local: Mt5Local | null = null;
 /** El motor de voz propio de esta PC, si el instalador lo trae. Sin él, se usa el remoto. */
 let motorLocal: MotorLocal | null = null;
@@ -580,7 +584,7 @@ function registrarIpc(): void {
       body: JSON.stringify({
         // Con agente propio, la memoria es de quien usa esta PC: el usuario
         // compilado en el instalador sería el mismo para todos los que lo usen.
-        usuario: motorLocal ? usuarioDelEquipo() : __QH_USUARIO__ || 'usuario',
+        usuario: motorLocal ? nombreTrader || usuarioDelEquipo() : __QH_USUARIO__ || 'usuario',
         // Nivel 1 = pipeline (Groq STT+LLM + Fish TTS). El nivel 3 (openai)
         // revienta con MotorNoDisponible porque el servidor no tiene
         // OPENAI_API_KEY ni AZURE_OPENAI_ENDPOINT: la sesion moria al
@@ -784,6 +788,20 @@ function registrarIpc(): void {
     return { eventos: eventosLista.slice(-100) };
   });
 
+  ipcMain.handle(CANALES.centroPerfil, async () => ({
+    enUso: nombreTrader,
+    guardado: perfilTrader?.leer()?.nombre ?? null,
+    estrategiaActiva: servicioTrader ? await servicioTrader.estrategiaActiva() : null,
+  }));
+  ipcMain.handle(CANALES.centroPerfilGuardar, (_evento, nombre: unknown) => {
+    try {
+      const datos = perfilTrader!.guardar(String(nombre ?? ''));
+      return { ok: true, mensaje: `Perfil ${datos.nombre} guardado. Se aplica al reiniciar la app.` };
+    } catch (error) {
+      return { ok: false, mensaje: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
   ipcMain.handle(CANALES.centroEstado, async () => {
     const conexiones = conexionesTrader?.actual() ?? null;
     return { conexiones, modo: servicioTrader ? 'disponible' : 'no_disponible' };
@@ -886,7 +904,22 @@ app.whenReady().then(() => {
 
   const modoConfigurado = process.env['QH_TRADING_MODE']?.trim() || __QH_TRADING_MODE__;
   const modo = (modoConfigurado === 'real' ? 'real' : 'paper') as ModoTrading;
-  const usuario = process.env['QH_USUARIO']?.trim() || __QH_USUARIO__ || 'usuario';
+  // Un solo nombre de trader para todo (memoria local, estrategias, límites,
+  // bitácora y la memoria del agente): ver `trader/perfil-trader.ts`.
+  perfilTrader = new PerfilTrader(join(app.getPath('userData'), 'perfil-trader.json'));
+  const nombreAnterior = process.env['QH_USUARIO']?.trim() || __QH_USUARIO__ || 'usuario';
+  const usuario = nombreDelTrader(perfilTrader.leer(), process.env, () => os.userInfo().username);
+  nombreTrader = usuario;
+  try {
+    copiarDatosDelNombreAnterior(
+      ['memoria-trader', 'eventos-trader', 'bitacora-trader'].map((c) => join(app.getPath('userData'), c)),
+      nombreAnterior,
+      usuario,
+      nombreSeguro,
+    );
+  } catch (error) {
+    console.error('[perfil-trader] no se pudo copiar lo del nombre anterior:', error instanceof Error ? error.message : error);
+  }
   memoriaTrader = new MemoriaTrader(join(app.getPath('userData'), 'memoria-trader'), usuario);
   eventosTrader = new EventosTrader(join(app.getPath('userData'), 'eventos-trader'), usuario);
   const mcp = new ClienteMcpTrader({
@@ -926,8 +959,10 @@ app.whenReady().then(() => {
   );
   const almacenLimites = new AlmacenLimites(
     join(app.getPath('userData'), 'memoria-trader', `limites-${nombreSeguro(usuario)}.json`),
+    // Congelamientos y saldos de referencia van con la cuenta, no con el perfil.
+    join(app.getPath('userData'), 'memoria-trader', 'limites-cuentas.json'),
   );
-  servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader, mt5Mcp, bitacoraTrader, almacenLimites);
+  servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader, mt5Mcp, bitacoraTrader, almacenLimites, usuario);
   conexionesTrader = new ConexionesTrader({ navegador, mt5Local, mt5Mcp });
   const conexiones = conexionesTrader;
   botsMt5 = new BotsMt5({

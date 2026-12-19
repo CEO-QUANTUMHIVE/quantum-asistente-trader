@@ -360,16 +360,23 @@ interface DatosAlmacen {
 }
 
 /** La estrategia activa y los saldos de referencia, en un archivo por trader. */
+/**
+ * La estrategia activa va con el perfil del trader; los saldos de referencia
+ * y los congelamientos van con la cuenta de MT5, en un archivo común a todos
+ * los perfiles: cambiar de perfil no descongela una cuenta frenada.
+ */
 export class AlmacenLimites {
-  private readonly archivo: string;
+  private readonly archivoPerfil: string;
+  private readonly archivoCuentas: string;
 
-  constructor(archivo: string) {
-    this.archivo = archivo;
+  constructor(archivoPerfil: string, archivoCuentas: string = archivoPerfil) {
+    this.archivoPerfil = archivoPerfil;
+    this.archivoCuentas = archivoCuentas;
   }
 
-  private async leer(): Promise<DatosAlmacen> {
+  private async leer(archivo: string): Promise<DatosAlmacen> {
     try {
-      const datos = JSON.parse(await readFile(this.archivo, 'utf8')) as Partial<DatosAlmacen>;
+      const datos = JSON.parse(await readFile(archivo, 'utf8')) as Partial<DatosAlmacen>;
       return {
         estrategiaActiva: typeof datos.estrategiaActiva === 'string' ? datos.estrategiaActiva : null,
         referencias: datos.referencias && typeof datos.referencias === 'object' ? datos.referencias : {},
@@ -381,26 +388,26 @@ export class AlmacenLimites {
     }
   }
 
-  private async escribir(datos: DatosAlmacen): Promise<void> {
-    await mkdir(dirname(this.archivo), { recursive: true });
-    const temporal = `${this.archivo}.${process.pid}.tmp`;
+  private async escribir(archivo: string, datos: DatosAlmacen): Promise<void> {
+    await mkdir(dirname(archivo), { recursive: true });
+    const temporal = `${archivo}.${process.pid}.tmp`;
     await writeFile(temporal, JSON.stringify(datos, null, 2), 'utf8');
-    await rename(temporal, this.archivo);
+    await rename(temporal, archivo);
   }
 
   async estrategiaActiva(): Promise<string | null> {
-    return (await this.leer()).estrategiaActiva;
+    return (await this.leer(this.archivoPerfil)).estrategiaActiva;
   }
 
   async activar(nombre: string | null): Promise<void> {
-    const datos = await this.leer();
-    await this.escribir({ ...datos, estrategiaActiva: nombre });
+    const datos = await this.leer(this.archivoPerfil);
+    await this.escribir(this.archivoPerfil, { ...datos, estrategiaActiva: nombre });
   }
 
   /** El guardián frena la cuenta por el resto del día del bróker (o para siempre, si fue drawdown). */
   async congelar(cuenta: string, dia: string, motivo: string, permanente = false): Promise<void> {
-    const datos = await this.leer();
-    await this.escribir({
+    const datos = await this.leer(this.archivoCuentas);
+    await this.escribir(this.archivoCuentas, {
       ...datos,
       congeladas: { ...datos.congeladas, [cuenta]: { dia, motivo, ...(permanente ? { permanente } : {}) } },
     });
@@ -408,17 +415,17 @@ export class AlmacenLimites {
 
   /** El motivo si la cuenta está frenada hoy; null si no. `dia` es el del servidor. */
   async congelada(cuenta: string, dia: string): Promise<string | null> {
-    const registro = (await this.leer()).congeladas[cuenta];
+    const registro = (await this.leer(this.archivoCuentas)).congeladas[cuenta];
     if (!registro) return null;
     return registro.permanente || registro.dia === dia ? registro.motivo : null;
   }
 
   /** Devuelve el saldo de referencia de la cuenta y, si no había, guarda el actual. */
   async referencia(cuenta: string, balanceActual: number): Promise<number> {
-    const datos = await this.leer();
+    const datos = await this.leer(this.archivoCuentas);
     const guardada = datos.referencias[cuenta];
     if (typeof guardada === 'number' && guardada > 0) return guardada;
-    await this.escribir({ ...datos, referencias: { ...datos.referencias, [cuenta]: balanceActual } });
+    await this.escribir(this.archivoCuentas, { ...datos, referencias: { ...datos.referencias, [cuenta]: balanceActual } });
     return balanceActual;
   }
 }

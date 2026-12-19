@@ -138,7 +138,25 @@ export class ServicioTrader {
     private readonly bitacora?: BitacoraTrader,
     /** Estrategia activa y saldos de referencia: de acá salen los límites que se hacen cumplir. */
     private readonly almacenLimites?: AlmacenLimites,
+    /** El trader de esta instalación (`trader/perfil-trader.ts`). */
+    private readonly nombrePerfil?: string,
   ) {}
+
+  async estrategiaActiva(): Promise<string | null> {
+    return this.almacenLimites ? this.almacenLimites.estrategiaActiva() : null;
+  }
+
+  /** Sólo lectura: cambiar de perfil es del panel, no del modelo. */
+  async perfil(): Promise<unknown> {
+    const estrategias = await this.memoria.buscarPorCategoria('estrategia', 200);
+    const nombres = [...new Set(estrategias.map((e) => String(e.datos?.['nombre'] ?? '')).filter(Boolean))];
+    return {
+      perfil: this.nombrePerfil ?? null,
+      estrategiaActiva: await this.estrategiaActiva(),
+      estrategiasGuardadas: nombres,
+      comoCambiarlo: 'El perfil se cambia desde el Centro de control, pestaña Resumen, y se aplica al reiniciar la app.',
+    };
+  }
 
   /** Nunca frena ni hace fallar la accion real que lo dispara. */
   private registrarEvento(tipo: Parameters<EventosTrader['registrar']>[0], datos: Record<string, unknown> = {}): void {

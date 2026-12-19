@@ -671,6 +671,47 @@ function EditorRegla({ regla, onGuardar }: {
   );
 }
 
+/**
+ * El perfil del trader de esta instalación. Cambiarlo es de la persona, no del
+ * asistente: con el perfil cambian la estrategia activa y sus límites.
+ */
+function TarjetaPerfil() {
+  const [perfil, setPerfil] = useState<{ enUso: string; guardado: string | null; estrategiaActiva: string | null } | null>(null);
+  const [nombre, setNombre] = useState('');
+  const [mensaje, setMensaje] = useState('');
+
+  useEffect(() => {
+    void window.qh.centroPerfil().then(setPerfil).catch(() => setPerfil(null));
+  }, []);
+
+  const guardar = async () => {
+    const r = await window.qh.centroPerfilGuardar(nombre);
+    setMensaje(r.mensaje);
+    if (r.ok) setPerfil(await window.qh.centroPerfil());
+  };
+
+  return (
+    <div className="centro-card">
+      <h3>Perfil del trader</h3>
+      <p>En uso: <strong>{perfil?.enUso || '—'}</strong></p>
+      <p>Estrategia activa: {perfil?.estrategiaActiva ?? 'ninguna (las órdenes salen sin límites)'}</p>
+      {perfil?.guardado && perfil.guardado !== perfil.enUso && (
+        <p>Guardado {perfil.guardado}: se aplica al reiniciar la app.</p>
+      )}
+      <input
+        value={nombre}
+        onChange={(e) => setNombre(e.target.value)}
+        placeholder="Nombre del trader"
+        maxLength={40}
+      />
+      <button type="button" disabled={nombre.trim().length < 2} onClick={() => void guardar()}>
+        Guardar perfil
+      </button>
+      {mensaje && <p>{mensaje}</p>}
+    </div>
+  );
+}
+
 function PestanaResumen({ conexiones, memoria, eventos }: {
   conexiones: EstadoConexiones | null;
   memoria: EntradaMemoria[];
@@ -689,6 +730,8 @@ function PestanaResumen({ conexiones, memoria, eventos }: {
           <EstadoLinea label="MT5" estado={conexiones?.mt5?.estado ?? 'desconectado'} detalle={conexiones?.mt5?.titulo ?? ''} />
         </div>
       </div>
+
+      <TarjetaPerfil />
 
       <div className="centro-card">
         <h3>Estadísticas</h3>

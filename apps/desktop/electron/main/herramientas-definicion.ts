@@ -858,6 +858,12 @@ export const HERRAMIENTAS_LIVE = [
         },
       },
       {
+        name: 'trader_perfil',
+        description:
+          'Dice el perfil del trader de esta instalacion (con su nombre se guardan su memoria, sus estrategias, su estrategia activa y su bitacora), la estrategia activa y las estrategias guardadas. Solo lectura: el perfil se cambia desde el Centro de control y se aplica al reiniciar la app.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+      {
         name: 'trader_activar_estrategia',
         description:
           'Elige la estrategia guardada cuyos limites de riesgo el codigo hace cumplir antes de cada orden: activos, horario, lote maximo, riesgo por operacion, perdida diaria, drawdown, stop obligatorio y beneficio/riesgo minimo. Con nombre vacio la desactiva y las ordenes salen sin limites: decilo. Devuelve la estrategia activa y sus limites.',

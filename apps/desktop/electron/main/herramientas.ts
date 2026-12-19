@@ -370,6 +370,11 @@ async function ejecutarUna(
         );
         break;
       }
+      case 'trader_perfil': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        output = JSON.stringify(await servicios.trader.perfil());
+        break;
+      }
       case 'trader_activar_estrategia': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(await servicios.trader.activarEstrategia(args as Record<string, unknown>));

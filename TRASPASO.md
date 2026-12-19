@@ -42,8 +42,13 @@ y que los límites salgan de la estrategia de cada trader, no del código.
   tiene `/riesgo` y el `.exe` versionado no. El chequeo del build lo va a frenar.
 - Sin probar en vivo: nada de esta rama. Los tests de la app no se corrieron
   (no había dependencias instaladas); los del puente sí (21 pasan).
-- No cubre: los bots (EAs) ni el replicador, que mandan al puente sin pasar por
-  los límites.
+- Sin cartel al abrir. Guardián de cuenta (`trader/guardian-cuenta.ts`), bots en
+  demo y real con límites, replicador con límites, magic por bot.
+- Libro de señales y modo sombra enchufados (`bots/libro_ordenes.py`).
+- Perfil por trader (`trader/perfil-trader.ts`): un solo nombre para memoria,
+  estrategias, límites, bitácora y la memoria del agente. Se cambia en el
+  Centro de control y se aplica al reiniciar. Al arrancar copia lo guardado con
+  el nombre anterior. La sesión de nube que lo empezó no dejó nada en GitHub.
 
 ## Bots, 19/12/2026
 

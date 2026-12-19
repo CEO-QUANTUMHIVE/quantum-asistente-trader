@@ -139,6 +139,12 @@ const api = {
     ipcRenderer.invoke(CANALES.centroEventos),
   centroEstado: (): Promise<{ conexiones: EstadoConexionesTrader | null; modo: string }> =>
     ipcRenderer.invoke(CANALES.centroEstado),
+  /** El perfil del trader de esta instalación: el nombre en uso y el guardado. */
+  centroPerfil: (): Promise<{ enUso: string; guardado: string | null; estrategiaActiva: string | null }> =>
+    ipcRenderer.invoke(CANALES.centroPerfil),
+  /** Guarda el perfil. Se aplica al reiniciar la app. */
+  centroPerfilGuardar: (nombre: string): Promise<{ ok: boolean; mensaje: string }> =>
+    ipcRenderer.invoke(CANALES.centroPerfilGuardar, nombre),
   /**
    * Lee la bitácora sin pasar por el modelo. `accion: 'resumen'` trae el
    * calendario agregado; `'dia'` el detalle de una fecha. Si MT5 no contesta,

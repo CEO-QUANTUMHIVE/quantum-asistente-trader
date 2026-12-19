@@ -54,6 +54,8 @@ export const CANALES = {
   centroMemoria: 'centro:memoria',
   centroEventos: 'centro:eventos',
   centroEstado: 'centro:estado',
+  centroPerfil: 'centro:perfil',
+  centroPerfilGuardar: 'centro:perfil-guardar',
   centroBitacora: 'centro:bitacora',
   centroBots: 'centro:bots',
   // Escritura desde el panel: la persona anota su psicología y sus errores.

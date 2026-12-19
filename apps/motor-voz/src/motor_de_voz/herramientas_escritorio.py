@@ -1522,6 +1522,10 @@ def para(
     async def trader_activar_estrategia(nombre: str) -> str:
         return await _ejecutar(participante, destino, "trader_activar_estrategia", {"nombre": nombre})
 
+    @llm.function_tool(description="Dice el perfil del trader de esta instalacion (con su nombre se guardan su memoria, sus estrategias, su estrategia activa y su bitacora), la estrategia activa y las estrategias guardadas. Solo lectura: el perfil se cambia desde el Centro de control y se aplica al reiniciar la app.")
+    async def trader_perfil() -> str:
+        return await _ejecutar(participante, destino, "trader_perfil", {})
+
     @llm.function_tool(
         description="Carga conocimiento de trading bajo demanda. Temas: psicologia, disciplina, gestion_riesgo, estructura_mercado, accion_precio, indicadores, sesiones, errores_comunes, multi_temporalidad, volumen, glosario. Usar cuando el usuario pregunta sobre un concepto o cuando necesitas fundamentar un analisis."
     )
@@ -1616,6 +1620,7 @@ def para(
                 trader_cerrar_posicion,
                 trader_modificar_posicion,
                 trader_activar_estrategia,
+                trader_perfil,
                 trader_modo_sombra,
                 trader_consultar_memoria,
                 trader_recordar,
