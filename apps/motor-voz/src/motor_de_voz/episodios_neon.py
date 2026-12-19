@@ -28,9 +28,13 @@ CREATE TABLE IF NOT EXISTS temas (
     texto             TEXT NOT NULL,
     vector            vector(384) NOT NULL,
     veces             INT NOT NULL DEFAULT 1,
+    cita              TEXT NOT NULL DEFAULT '',
     creado_en         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     actualizado_en    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Para tablas creadas antes de la cita (2026-12-19).
+ALTER TABLE temas ADD COLUMN IF NOT EXISTS cita TEXT NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS ix_temas_agente ON temas(agente_id, actualizado_en DESC);
 """
@@ -58,7 +62,7 @@ class TemasEnNeon:
             self._asegurar(cur)
             cur.execute(
                 """
-                SELECT id, texto, vector::text AS vector, veces, actualizado_en
+                SELECT id, texto, vector::text AS vector, veces, actualizado_en, cita
                 FROM temas WHERE agente_id = %s
                 ORDER BY actualizado_en DESC, id DESC
                 LIMIT %s
@@ -68,37 +72,38 @@ class TemasEnNeon:
             filas = cur.fetchall()
             conn.commit()
         return [
-            Tema(f["id"], f["texto"], _de_vector(f["vector"]), f["actualizado_en"], f["veces"]) for f in filas
+            Tema(f["id"], f["texto"], _de_vector(f["vector"]), f["actualizado_en"], f["veces"], f["cita"]) for f in filas
         ]
 
-    def _agregar(self, texto: str, vector: list[float]) -> int:
+    def _agregar(self, texto: str, vector: list[float], cita: str) -> int:
         with self._conectar() as conn, conn.cursor() as cur:
             self._asegurar(cur)
             cur.execute(
-                "INSERT INTO temas (agente_id, texto, vector) VALUES (%s, %s, %s::vector) RETURNING id",
-                (self._agente_id, texto, _como_vector(vector)),
+                "INSERT INTO temas (agente_id, texto, vector, cita) VALUES (%s, %s, %s::vector, %s) RETURNING id",
+                (self._agente_id, texto, _como_vector(vector), cita),
             )
             id_: int = cur.fetchone()["id"]
             conn.commit()
         return id_
 
-    def _actualizar(self, id_: int, texto: str, vector: list[float]) -> None:
+    def _actualizar(self, id_: int, texto: str, vector: list[float], cita: str) -> None:
         with self._conectar() as conn, conn.cursor() as cur:
             cur.execute(
                 """
-                UPDATE temas SET texto = %s, vector = %s::vector, veces = veces + 1, actualizado_en = NOW()
+                UPDATE temas SET texto = %s, vector = %s::vector, cita = %s, veces = veces + 1,
+                    actualizado_en = NOW()
                 WHERE id = %s AND agente_id = %s
                 """,
-                (texto, _como_vector(vector), id_, self._agente_id),
+                (texto, _como_vector(vector), cita, id_, self._agente_id),
             )
             conn.commit()
 
     async def cargar(self, limite: int = TEMAS_CARGADOS) -> list[Tema]:
         return await asyncio.to_thread(self._cargar, limite)
 
-    async def agregar(self, texto: str, vector: list[float]) -> int:
-        return await asyncio.to_thread(self._agregar, texto, vector)
+    async def agregar(self, texto: str, vector: list[float], cita: str = "") -> int:
+        return await asyncio.to_thread(self._agregar, texto, vector, cita)
 
-    async def actualizar(self, id_: int, texto: str, vector: list[float]) -> None:
-        await asyncio.to_thread(self._actualizar, id_, texto, vector)
+    async def actualizar(self, id_: int, texto: str, vector: list[float], cita: str = "") -> None:
+        await asyncio.to_thread(self._actualizar, id_, texto, vector, cita)
 

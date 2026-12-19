@@ -376,3 +376,29 @@ limpio.
 5. Confirmar que la tabla `mensajes` ya no crece.
 6. Medir la latencia del saludo contra la de antes: no debería cambiar, porque
    los temas cargan en segundo plano.
+
+## Temas con cita de origen (19/12/2026)
+
+- **Cita de origen.** Cada tema guarda una `cita`: un fragmento textual de lo
+  que dijo el **usuario** y que respalda el tema. Se muestra en el turno como
+  `[el usuario dijo: "…"]`, recortada a 80 caracteres.
+- **Validación antes de guardar.** `interpretar()` descarta un tema sin cita, o
+  con una cita que no aparece en lo que dijo el usuario en ese tramo. Tolera
+  que la transcripción cambie alguna palabra: alcanza con que esté el 80% de
+  las palabras de la cita. Así no se guarda algo que solo dijo el asistente,
+  o que el modelo inventó.
+- **Neon.** La tabla `temas` suma la columna `cita TEXT NOT NULL DEFAULT ''`.
+  Si la tabla ya existe, el esquema la agrega solo al arrancar
+  (`ALTER TABLE … ADD COLUMN IF NOT EXISTS`). Retroceso:
+  `migraciones/retrocesos/2026-12-19-temas-cita.sql`.
+- **Probado en la nube:**
+  - 17 tests de episodios;
+  - 3 contra Postgres 16 + pgvector local, incluido el `ALTER` sobre una tabla
+    vieja y el retroceso;
+  - prueba negativa: sacando la validación, falla el test de la cita;
+  - suite completa: 180 pasan, 3 saltados (los de Postgres, sin
+    `PRUEBA_POSTGRES_URL`).
+- **Sin probar:** que el modelo de Groq (`MEMORIA_LLM_MODEL`) devuelva citas
+  textuales de verdad. Para la PC: revisar en el log cuántos `descarto un tema
+  sin cita del usuario` aparecen en una charla real. Si son casi todos, hay
+  que ajustar el prompt, no bajar la validación.

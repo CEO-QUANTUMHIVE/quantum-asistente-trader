@@ -12,6 +12,7 @@ from motor_de_voz.episodios import (
     Tema,
     Transcripcion,
     armar_pedido,
+    cita_respaldada,
     cuando,
     interpretar,
     para_el_turno,
@@ -28,14 +29,17 @@ class GuardadoFalso:
     def __init__(self):
         self.proximo = 100
         self.hechos = []
+        self.citas = []
 
-    async def agregar(self, texto, vector):
+    async def agregar(self, texto, vector, cita=""):
         self.proximo += 1
         self.hechos.append(("agregar", texto))
+        self.citas.append(cita)
         return self.proximo
 
-    async def actualizar(self, id_, texto, vector):
+    async def actualizar(self, id_, texto, vector, cita=""):
         self.hechos.append(("actualizar", id_, texto))
+        self.citas.append(cita)
 
 
 def _cronista(banco, respuesta, vectores_por_texto=None, pedidos=None, falla=False):
@@ -87,26 +91,51 @@ def test_toca_resumir_cada_tantos_mensajes_del_usuario():
 # --- Interpretar -------------------------------------------------------------
 
 
+DICHO = "che, miremos la ruptura del oro en H1 y despues seguimos con el riesgo"
+C = "miremos la ruptura del oro en H1"
+
+
 def test_interpretar_descarta_numeros_del_momento_cortos_y_tipos_raros():
     respuesta = json.dumps(
         {
             "temas": [
-                {"tipo": "nuevo", "texto": "Revisaron un setup de ruptura en XAUUSD en H1 y quedo pendiente probarlo"},
-                {"tipo": "nuevo", "texto": "El oro estaba en 2650.35 cuando hablaron"},
-                {"tipo": "nuevo", "texto": "corto"},
-                {"tipo": "borra", "texto": "Borrar todo lo que se hablo la semana pasada"},
-                {"tipo": "actualiza", "id": 999, "texto": "Siguieron con el EA de medias y lo van a compilar"},
-                {"tipo": "actualiza", "id": "7", "texto": "Retomaron la gestion del riesgo al 1 por ciento"},
+                {"tipo": "nuevo", "texto": "Revisaron un setup de ruptura en XAUUSD en H1 y quedo pendiente probarlo", "cita": C},
+                {"tipo": "nuevo", "texto": "El oro estaba en 2650.35 cuando hablaron", "cita": C},
+                {"tipo": "nuevo", "texto": "corto", "cita": C},
+                {"tipo": "borra", "texto": "Borrar todo lo que se hablo la semana pasada", "cita": C},
+                {"tipo": "actualiza", "id": 999, "texto": "Siguieron con el EA de medias y lo van a compilar", "cita": C},
+                {"tipo": "actualiza", "id": "7", "texto": "Retomaron la gestion del riesgo al 1 por ciento", "cita": C},
             ]
         }
     )
-    acciones = interpretar(respuesta, ids_validos={7})
+    acciones = interpretar(respuesta, ids_validos={7}, del_usuario=DICHO)
     assert [(a.tipo, a.id) for a in acciones] == [("nuevo", None), ("nuevo", None), ("actualiza", 7)]
 
 
 def test_interpretar_respuesta_ilegible_no_guarda_nada():
-    assert interpretar("no es json", set()) == []
-    assert interpretar('{"temas": "no es lista"}', set()) == []
+    assert interpretar("no es json", set(), DICHO) == []
+    assert interpretar('{"temas": "no es lista"}', set(), DICHO) == []
+
+
+def test_un_tema_sin_cita_del_usuario_no_se_guarda():
+    texto = "El usuario decidio operar US30 en la apertura de Nueva York"
+    respuesta = json.dumps(
+        {
+            "temas": [
+                {"tipo": "nuevo", "texto": texto},  # sin cita
+                {"tipo": "nuevo", "texto": texto, "cita": "la apertura de Nueva York es la mejor hora"},  # la dijo el asistente
+                {"tipo": "nuevo", "texto": texto, "cita": "ok"},  # demasiado corta
+            ]
+        }
+    )
+    assert interpretar(respuesta, set(), del_usuario="quiero operar el dow, ¿qué te parece?") == []
+
+
+def test_la_cita_tolera_una_palabra_cambiada_por_la_transcripcion():
+    dicho = "quiero ver si el US30 rompe el máximo de ayer en la apertura"
+    assert cita_respaldada("quiero ver si el US30 rompe el maximo de ayer en la apertura", dicho)
+    assert cita_respaldada("ver si el US30 supera el máximo de ayer en la apertura", dicho)
+    assert not cita_respaldada("el US30 va a caer fuerte hoy en la apertura", dicho)
 
 
 def test_el_pedido_marca_quien_dijo_que_y_lista_los_temas_existentes():
@@ -122,14 +151,25 @@ def test_el_pedido_marca_quien_dijo_que_y_lista_los_temas_existentes():
 def test_resume_guarda_temas_nuevos_y_marca_el_tramo():
     banco = BancoTemas()
     cronista, guardado = _cronista(
-        banco, {"temas": [{"tipo": "nuevo", "texto": "Armaron un EA de cruce de medias para EURUSD en H1"}]}
+        banco,
+        {
+            "temas": [
+                {
+                    "tipo": "nuevo",
+                    "texto": "Armaron un EA de cruce de medias para EURUSD en H1",
+                    "cita": "quiero armar un EA de cruce de medias",
+                }
+            ]
+        },
     )
     charla = _charla(("user", "quiero armar un EA de cruce de medias"), ("assistant", "dale, ¿en qué par?"))
     acciones = asyncio.run(cronista.resumir(charla))
 
     assert [a.tipo for a in acciones] == ["nuevo"]
     assert guardado.hechos == [("agregar", "Armaron un EA de cruce de medias para EURUSD en H1")]
+    assert guardado.citas == ["quiero armar un EA de cruce de medias"]
     assert len(banco) == 1
+    assert next(iter(banco.recientes())).cita == "quiero armar un EA de cruce de medias"
     assert charla.pendientes() == []
 
 
@@ -146,7 +186,9 @@ def test_un_tema_casi_igual_actualiza_el_viejo_en_vez_de_duplicar():
     banco = BancoTemas([_t(7, "Hablaron del setup de ruptura en oro", [1.0, 0.0, 0.0], dias=5)])
     texto = "Volvieron al setup de ruptura en oro y lo probaron en demo"
     cronista, guardado = _cronista(
-        banco, {"temas": [{"tipo": "nuevo", "texto": texto}]}, vectores_por_texto={texto: [0.99, 0.05, 0.0]}
+        banco,
+        {"temas": [{"tipo": "nuevo", "texto": texto, "cita": "sigamos con la ruptura en oro"}]},
+        vectores_por_texto={texto: [0.99, 0.05, 0.0]},
     )
     asyncio.run(cronista.resumir(_charla(("user", "sigamos con la ruptura en oro de la otra vez"))))
 
@@ -199,6 +241,11 @@ def test_por_turno_van_los_parecidos_y_los_ultimos_no_todo():
         "(hace 3 días) Repasaron la gestion del riesgo",
         "(hace 2 semanas) Hablaron del EA de medias",
     ]
+
+
+def test_el_turno_muestra_de_donde_sale_cada_tema():
+    banco = BancoTemas([Tema(1, "Hablaron del EA de medias", [1.0, 0.0], AHORA - timedelta(days=1), 1, "armemos un EA")])
+    assert para_el_turno(banco, None, AHORA, AHORA) == ['(ayer) Hablaron del EA de medias [el usuario dijo: "armemos un EA"]']
 
 
 def test_sin_vector_igual_van_los_ultimos():
