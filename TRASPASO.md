@@ -89,6 +89,17 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/integracion-072`, 20/12/2026 (para probar todo junto)
+
+Junta la 0.7.2 (`arreglos-071` 0227eec) con supervisor-riesgo (6d8c9e5),
+corte-desvio-ea (69befc3), prueba-sobreajuste (150c831) y filtro-noticias
+(ec1720c). Conflictos solo en `index.ts` (supervisor y corte arrancan los dos) y
+en este archivo. Además:
+- El código del EA va comprimido al instalarlo (`codigo_gz`, gzip en base64):
+  el EA generado ya pesaba 13,4 KB de los 15 KB del RPC; comprimido, 6 KB.
+- `trader_noticias` queda en la memoria de herramientas con cómo se pide; la
+  tabla se actualiza sola al arrancar (hash nuevo). Chequeo de herramientas: 88.
+
 ## Rama `quantumcore/supervisor-riesgo`, 20/12/2026 (etapa 3)
 
 Sale de `quantumcore/arreglos-071` (0227eec). Supervisor de exposición total

@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib';
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, stat, statfs, writeFile } from 'node:fs/promises';
@@ -264,7 +265,7 @@ export class BotsMt5 {
   /** Guarda el .mq5 en la carpeta de expertos del terminal en uso y lo compila. */
   async instalar(args: Record<string, unknown>): Promise<unknown> {
     const nombre = nombreValido(args['nombre']);
-    const codigo = String(args['codigo'] ?? '');
+    const codigo = codigoDelPedido(args);
     if (!codigo.includes('OnTick')) throw new ErrorValidacion('Falta el código del bot.');
     this.exigirLibre();
     await this.conectado();
@@ -927,4 +928,17 @@ export class BotsMt5 {
       return `no pude leer el registro de MetaTrader (${error instanceof Error ? error.message : String(error)})`;
     }
   }
+}
+
+/**
+ * El código del EA: plano en `codigo`, o comprimido (gzip en base64) en
+ * `codigo_gz`. El motor lo comprime porque un pedido por RPC no pasa de 15 KB y
+ * el EA generado ya andaba por los 13 KB (20/12/2026).
+ */
+export function codigoDelPedido(args: Record<string, unknown>): string {
+  const comprimido = args['codigo_gz'];
+  if (typeof comprimido === 'string' && comprimido) {
+    return gunzipSync(Buffer.from(comprimido, 'base64')).toString('utf8');
+  }
+  return String(args['codigo'] ?? '');
 }

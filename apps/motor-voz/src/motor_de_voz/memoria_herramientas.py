@@ -58,6 +58,7 @@ COMO_LO_PIDEN: dict[str, str] = {
     "trader_confirmar_orden": "confirma la orden, dale manda la orden",
     "trader_detener_ea": "para el bot, apaga el EA",
     "abrir_url": "abri la pagina, entra a la web",
+    "trader_noticias": "hay noticias hoy, que datos salen, calendario economico, NFP, FOMC, CPI, se puede operar",
 }
 
 

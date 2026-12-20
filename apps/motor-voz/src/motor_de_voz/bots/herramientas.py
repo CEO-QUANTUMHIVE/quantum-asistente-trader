@@ -16,6 +16,8 @@ correr el probador de estrategias y ponerlo en un grafico.
 from __future__ import annotations
 
 import asyncio
+import base64
+import gzip
 import json
 import logging
 import re
@@ -109,6 +111,16 @@ def diferencia_servidor(respuesta: Any) -> int | None:
     if abs(horas - redondo) > 0.25 or abs(redondo) > 14:
         return None
     return redondo
+
+
+def para_rpc(pedido: dict[str, Any]) -> dict[str, Any]:
+    """El codigo del EA va comprimido: un pedido por RPC no pasa de 15 KB y el EA
+    generado ya andaba por 13 KB. La app lo descomprime (`codigoDelPedido`)."""
+    codigo = pedido.get("codigo")
+    if not isinstance(codigo, str):
+        return pedido
+    sin_codigo = {k: v for k, v in pedido.items() if k != "codigo"}
+    return {**sin_codigo, "codigo_gz": base64.b64encode(gzip.compress(codigo.encode("utf-8"))).decode("ascii")}
 
 
 def generar(datos: dict[str, Any], pedido: str = "") -> dict[str, Any]:
@@ -343,7 +355,7 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
         pedido = generar(datos, regla_pedida)
         if pedido.pop("ok") is not True:
             return json.dumps({"ok": False, **pedido}, ensure_ascii=False)
-        respuesta = await _rpc(participante, destino, "trader_instalar_ea", pedido)
+        respuesta = await _rpc(participante, destino, "trader_instalar_ea", para_rpc(pedido))
         if isinstance(respuesta, dict) and respuesta.get("ok"):
             respuesta = {**respuesta, "regla_del_ea": pedido["estrategia"],
                          "decir": "Contale a la persona la regla exacta que usa el EA."}

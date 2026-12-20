@@ -344,3 +344,13 @@ it('con poco disco no baja ticks, y avisa cuánto falta', async () => {
   await expect(bots.probar({ nombre: 'Cruce', ticks_reales: true })).rejects.toThrow(/1\.6 GB libres/);
   expect(carteles).toHaveLength(0);
 });
+
+describe('código del EA comprimido por el motor', () => {
+  it('acepta codigo_gz y codigo plano', async () => {
+    const { codigoDelPedido } = await import('../electron/main/trader/bots-mt5.js');
+    const { gzipSync } = await import('node:zlib');
+    const codigo = 'void OnTick() {}';
+    expect(codigoDelPedido({ codigo_gz: gzipSync(codigo).toString('base64') })).toBe(codigo);
+    expect(codigoDelPedido({ codigo })).toBe(codigo);
+  });
+});

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import gzip
 import json
 
 from livekit.agents.llm import utils as llm_utils
@@ -46,9 +48,10 @@ def test_generar_manda_el_codigo_a_la_app(monkeypatch) -> None:
     assert json.loads(asyncio.run(generar(**EA)))["compilado"] is True
     [(rpc, datos)] = pedidos
     assert rpc == "trader_instalar_ea"
-    assert "OnTick" in datos["codigo"] and datos["nombre"] == "Cruce9_21"
-    # LiveKit corta los pedidos de mas de 15 KB.
-    assert len(json.dumps(datos).encode()) < 14_000
+    codigo = gzip.decompress(base64.b64decode(datos["codigo_gz"])).decode()
+    assert "OnTick" in codigo and datos["nombre"] == "Cruce9_21" and "codigo" not in datos
+    # LiveKit corta los pedidos de mas de 15 KB: comprimido queda muy lejos.
+    assert len(json.dumps(datos).encode()) < 8_000
 
 
 def test_generar_rechaza_spec_invalida_sin_llamar_a_la_app(monkeypatch) -> None:

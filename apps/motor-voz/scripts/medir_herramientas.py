@@ -32,6 +32,7 @@ FRASES = [
     ("activá la estrategia Bollinger Apertura", "trader_activar_estrategia"),
     ("pará el bot de ruptura", "trader_detener_ea"),
     ("abrí la página de Deriv", "abrir_url"),
+    ("¿hay noticias fuertes hoy para el US30?", "trader_noticias"),
 ]
 
 
