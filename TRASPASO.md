@@ -8,7 +8,9 @@ escribas acá datos privados.
 
 Rama `quantumcore/bloqueantes-ordenes-mt5`, con `fabrica-estrategias` (8403b1e)
 por fast-forward. Demo de FTMO, sin enviar órdenes. Puente recompilado.
-Instalador 0.7.1 compilado sin publicar e instalado en esta PC.
+Instalador 0.7.1 compilado sin publicar e instalado en las dos PC (la segunda, por
+SSH en la red local con `PREPARAR-OTRA-PC.cmd`, rama `puente-pc-marcos`; motor listo
+en 47 s la primera vez). MetaTrader y la voz no se probaron en la segunda.
 
 Tests: motor 336, app 410, puente 23. Sin fallos.
 
