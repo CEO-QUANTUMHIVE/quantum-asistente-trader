@@ -297,6 +297,11 @@ properties`) y el texto que ya salió queda como una mentira. Se apaga en
 que hizo algo y no pasó, buscá `did not match schema` en `agente.log` antes de
 culpar al prompt.
 
+`llamada_rechazada.py` atrapa esos rechazos (también `Failed to call a function`
+y nombres de herramienta mal escritos): le pasa el motivo al modelo una vez y, si
+vuelve a fallar, dice que no se hizo nada. Si ya salió otra llamada no reintenta,
+para no ejecutarla dos veces.
+
 ## MetaTrader 5: permisos
 
 `operacionPermitida` combina dos banderas distintas. Cuando da `false`, medí cuál
@@ -324,8 +329,8 @@ que no le exijas al usuario tenerlo abierto. Alcanza con que esté instalado.
 - Para bucles con `setTimeout`, usá `vi.useFakeTimers()` +
   `advanceTimersByTimeAsync`, si no el test tarda lo que tarda el bucle.
 
-Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-19): **358 pasan,
-11 se saltean, 0 fallan**. Motor (`pytest` en `apps/motor-voz`): **213 pasan**.
+Estado esperado hoy (`npm test` en `apps/desktop`, 2026-12-19): **377 pasan,
+11 se saltean, 0 fallan**. Motor (`pytest` en `apps/motor-voz`): **260 pasan**.
 El fallo que hubo antes en `electron/main/live/sesion-motor-voz.test.ts`
 (`FakeRoom is not a constructor`) ya no reproduce -- verificado el 2026-08-17
 corriendo la suite completa. Si vuelve a aparecer, no asumas que es el mismo

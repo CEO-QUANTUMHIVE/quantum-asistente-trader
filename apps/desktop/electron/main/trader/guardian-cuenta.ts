@@ -18,6 +18,9 @@ import type { MemoriaTrader } from './memoria.js';
 import type { Mt5Local } from './mt5-local.js';
 import { configuracionDeEstrategia, motivoParaFrenar, type AlmacenLimites } from './limites-estrategia.js';
 
+/** TRADE_RETCODE_DONE: el bróker ejecutó el pedido. Cualquier otro código, no. */
+const RETCODE_HECHO = 10009;
+
 export interface DependenciasGuardian {
   almacen: AlmacenLimites;
   memoria: Pick<MemoriaTrader, 'estrategia'>;
@@ -96,8 +99,12 @@ export class GuardianCuenta {
     const fallidas: string[] = [];
     for (const posicion of datos.posiciones) {
       try {
-        await puente.cerrarPosicion({ positionId: String(posicion.ticket), confirmacionUsuario: true });
-        cerradas += 1;
+        const respuesta = await puente.cerrarPosicion({ positionId: String(posicion.ticket), confirmacionUsuario: true });
+        // El puente contesta aunque el bróker rechace el cierre (mercado cerrado,
+        // Algo Trading apagado): sólo el código dice si la posición se cerró.
+        const resultado = (respuesta as { resultado?: { retcode?: unknown; comment?: unknown } } | null)?.resultado;
+        if (resultado?.retcode === RETCODE_HECHO) cerradas += 1;
+        else fallidas.push(`${posicion.ticket}: el bróker no la cerró (${String(resultado?.retcode ?? 'sin código')} ${String(resultado?.comment ?? '')})`.trim());
       } catch (error) {
         fallidas.push(`${posicion.ticket}: ${error instanceof Error ? error.message : String(error)}`);
       }

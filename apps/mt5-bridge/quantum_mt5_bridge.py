@@ -61,7 +61,7 @@ class AdaptadorMt5:
     def preparar(self, datos: dict[str, Any]) -> dict[str, Any]:
         self.estado()
         pedido = self._pedido(datos)
-        resultado = self.mt5.order_check(pedido)
+        resultado = self._mandar_con_llenado(pedido, self.mt5.order_check)
         if resultado is None:
             raise RuntimeError(f"MT5 no pudo revisar la orden: {self.mt5.last_error()}")
         return {"pedido": pedido, "revision": serializar(resultado)}
@@ -292,13 +292,15 @@ class AdaptadorMt5:
     # orden NO se ejecutó, así que reintentar con otro no la duplica.
     RETCODE_LLENADO_INVALIDO = 10030
 
-    def _mandar_con_llenado(self, pedido: dict[str, Any]) -> Any:
+    def _mandar_con_llenado(self, pedido: dict[str, Any], mandar: Any = None) -> Any:
         """Manda con RETURN, como siempre; si el bróker no lo acepta, con el que acepte.
 
         Deriv y otros brókers con ejecución de mercado sólo aceptan FOK o IOC.
         Se mira `filling_mode` del símbolo (1 = FOK, 2 = IOC).
         """
-        resultado = self.mt5.order_send(pedido)
+        # La vista previa usa lo mismo con order_check, que valida y no opera.
+        mandar = mandar or self.mt5.order_send
+        resultado = mandar(pedido)
         if resultado is None or getattr(resultado, "retcode", None) != self.RETCODE_LLENADO_INVALIDO:
             return resultado
         info = self.mt5.symbol_info(pedido["symbol"])
@@ -306,7 +308,7 @@ class AdaptadorMt5:
         for bandera, nombre in ((1, "ORDER_FILLING_FOK"), (2, "ORDER_FILLING_IOC")):
             if modos & bandera and hasattr(self.mt5, nombre):
                 pedido["type_filling"] = getattr(self.mt5, nombre)
-                resultado = self.mt5.order_send(pedido)
+                resultado = mandar(pedido)
                 if resultado is None or getattr(resultado, "retcode", None) != self.RETCODE_LLENADO_INVALIDO:
                     return resultado
         return resultado

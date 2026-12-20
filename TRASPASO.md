@@ -38,10 +38,21 @@ y que los límites salgan de la estrategia de cada trader, no del código.
   `trader_activar_estrategia`. Preparar y confirmar miden la orden contra la
   cuenta con la ruta nueva `/riesgo` del puente. Sin datos de MT5, un límite
   puesto frena la orden.
-- **Hay que recompilar el puente** (`apps\mt5-bridge\CONSTRUIR.cmd`): el `.py`
-  tiene `/riesgo` y el `.exe` versionado no. El chequeo del build lo va a frenar.
-- Sin probar en vivo: nada de esta rama. Los tests de la app no se corrieron
-  (no había dependencias instaladas); los del puente sí (21 pasan).
+- **Probada en la PC de Sergio el 20/12/2026** (sesión local, instalador 0.7.0).
+  El puente quedó recompilado. Arreglado ahí:
+  - Toda orden válida reventaba después de prepararse (`recibida.ok` no existe,
+    es `aceptada`). Lo cubre `tests/test_recorrido_orden.py`.
+  - El guardián contaba como cerrada una posición que el bróker rechazó cerrar.
+  - Groq rechazaba la llamada y el asistente seguía como si nada:
+    `llamada_rechazada.py` reintenta una vez y, si no, dice que no se hizo.
+  - `argumentos_orden.py` acepta "market", "" y números entre comillas.
+  - Con el comité en pausa (hasta producción) el asistente no lo conoce; se
+    prende solo con las dos claves y `COMITE_OPENAI_MODELO`.
+- En la app se vio: activar una estrategia, frenar una compra de 5 lotes sin stop
+  y preparar una válida. **Sin probar con órdenes reales ni demo**: abrir, mover
+  SL/TP, cerrar y el guardián cerrando. Eso lo hace Sergio, con el mercado abierto.
+- Ojo: sin estrategia activa no hay límite ninguno, y el modelo puede activar una
+  guardada sin límites o volver a guardar la activa con límites más flojos.
 - Sin cartel al abrir. Guardián de cuenta (`trader/guardian-cuenta.ts`), bots en
   demo y real con límites, replicador con límites, magic por bot.
 - Libro de señales y modo sombra enchufados (`bots/libro_ordenes.py`).

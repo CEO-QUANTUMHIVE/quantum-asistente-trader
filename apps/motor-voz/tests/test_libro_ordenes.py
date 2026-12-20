@@ -3,6 +3,7 @@
 import asyncio
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -68,4 +69,4 @@ def test_el_libro_vive_en_la_pc_de_quien_opera():
     assert str(ruta_libro({"LOCALAPPDATA": "C:/Users/s/AppData/Local"})).replace("\\", "/").endswith(
         "QuantumTrader/libro-senales.sqlite"
     )
-    assert str(ruta_libro({"QH_LIBRO_SENALES": "/x/y.sqlite"})) == "/x/y.sqlite"
+    assert ruta_libro({"QH_LIBRO_SENALES": "/x/y.sqlite"}) == Path("/x/y.sqlite")

@@ -122,11 +122,21 @@ def test_la_captura_se_pide_solo_con_aprender(aprendiendo, pide_cuadro):
 def test_el_modelo_cambia_con_el_boton(monkeypatch, aprendiendo, usa_vision):
     a, _ = _agente(aprendiendo, llm_vision="modelo-vision")
     usados = []
-    monkeypatch.setattr(a, "_llm_node_con", lambda modelo, *args: usados.append(modelo) or "vision")
-    monkeypatch.setattr(agente.Agent.default, "llm_node", lambda *args: usados.append("texto") or "texto")
+
+    async def nada():
+        return
+        yield
+
+    monkeypatch.setattr(a, "_llm_node_con", lambda modelo, *args: usados.append(modelo) or nada())
+    monkeypatch.setattr(agente.Agent.default, "llm_node", lambda *args: usados.append("texto") or nada())
     monkeypatch.setattr(agente.notas_del_turno, "avisos_como_mensaje", lambda ctx: ctx)
     monkeypatch.setattr(agente.notas_del_turno, "pegar_en", lambda ctx, **kw: ctx)
     monkeypatch.setattr(type(a), "session", property(lambda self: SimpleNamespace(output=SimpleNamespace(audio_enabled=False))))
     ctx = SimpleNamespace(messages=lambda: [SimpleNamespace(role="user")])
-    a.llm_node(ctx, [], None)
+
+    async def correr():
+        async for _ in a.llm_node(ctx, [], None):
+            pass
+
+    asyncio.run(correr())
     assert usados == (["modelo-vision"] if usa_vision else ["texto"])

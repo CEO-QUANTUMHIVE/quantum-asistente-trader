@@ -17,6 +17,7 @@ from livekit.agents import llm
 from livekit.rtc import RpcError
 from pydantic import BaseModel, ConfigDict, Field
 
+from motor_de_voz import argumentos_orden
 from motor_de_voz.bots import modo_sombra
 from motor_de_voz.bots.libro_ordenes import LibroOrdenes, leer_envio, senal_de_preparada
 from motor_de_voz.comite import Comite
@@ -340,9 +341,6 @@ MAPA HONESTO DE MT5 (que hay y que no hay):
   diaria o el drawdown de la estrategia activa, cierra todo, frena los bots y
   congela la cuenta. No tenes herramienta para apagarlo ni descongelarla: si
   te lo piden, decilo.
-- COMITE: antes de preparar una orden, llama a trader_comite con todos los
-  datos que leiste y la estrategia activa. Contá lo que dijo cada cerebro y si
-  hubo consenso; sin consenso, la recomendacion es esperar.
 - LIBRO DE SENALES: cada orden preparada queda anotada antes de salir. Si
   trader_confirmar_orden vuelve con libro.estado sombra, NO salio: la
   estrategia esta en modo sombra (trader_modo_sombra) y solo se anoto. Si
@@ -569,6 +567,21 @@ evadir la confirmacion nativa de Windows.
 _LIBRO_ORDENES = LibroOrdenes()
 # El comite de dos cerebros (Anthropic y OpenAI): uno por proceso, guarda el ultimo consenso.
 _COMITE = Comite()
+
+INSTRUCCIONES_COMITE = """
+- COMITE: antes de preparar una orden, llama a trader_comite con todos los
+  datos que leiste y la estrategia activa. Contá lo que dijo cada cerebro y si
+  hubo consenso; sin consenso, la recomendacion es esperar.
+"""
+
+
+def instrucciones_trader() -> str:
+    """Las del trader, con el comite solo si esta encendido.
+
+    En pausa nunca hay consenso, y el asistente terminaria recomendando esperar
+    en cada orden.
+    """
+    return INSTRUCCIONES_TRADER + (INSTRUCCIONES_COMITE if _COMITE.encendido else "")
 
 
 async def _ejecutar(
@@ -1319,18 +1332,31 @@ def para(
         )
 
     @llm.function_tool(
-        description='Prepara y valida una orden pero NO la envia: devuelve un id y una vista previa que deben mostrarse al usuario. Con MT5 conectado la validacion la hace el propio broker contra la cuenta de MT5; sin MT5 se previsualiza contra TradingView. Nunca afirmes que quedo enviada o ejecutada: eso solo puede decirlo trader_confirmar_orden cuando vuelva con el resultado. Si el usuario dio una relacion riesgo/beneficio (ej. "1 a 2") en vez de un take profit explicito, mandá "ratio_riesgo_beneficio" junto con "precio" y "stop_loss" -- el take profit se calcula solo.'
+        description='Prepara y valida una orden pero NO la envia: devuelve un id y una vista previa que deben mostrarse al usuario. Con MT5 conectado la validacion la hace el propio broker contra la cuenta de MT5; sin MT5 se previsualiza contra TradingView. Nunca afirmes que quedo enviada o ejecutada: eso solo puede decirlo trader_confirmar_orden cuando vuelva con el resultado. Si el usuario dio una relacion riesgo/beneficio (ej. "1 a 2") en vez de un take profit explicito, mandá "ratio_riesgo_beneficio" junto con "precio" y "stop_loss" -- el take profit se calcula solo. lado: compra o venta. tipo: mercado, limite o stop.'
     )
     async def trader_preparar_orden(
         simbolo: str,
-        lado: Literal["compra", "venta"],
-        tipo: Literal["mercado", "limite", "stop"],
-        cantidad: float,
-        precio: float | None = None,
-        stop_loss: float | None = None,
-        take_profit: float | None = None,
-        ratio_riesgo_beneficio: float | None = None,
+        lado: str,
+        cantidad: float | str,
+        tipo: str = "mercado",
+        precio: float | str | None = None,
+        stop_loss: float | str | None = None,
+        take_profit: float | str | None = None,
+        ratio_riesgo_beneficio: float | str | None = None,
     ) -> str:
+        # Tipos abiertos a proposito: ver `argumentos_orden`.
+        try:
+            lado, tipo = argumentos_orden.lado(lado), argumentos_orden.tipo(tipo)
+            cantidad = argumentos_orden.numero("cantidad", cantidad)
+            precio = argumentos_orden.numero("precio", precio)
+            stop_loss = argumentos_orden.numero("stop_loss", stop_loss)
+            take_profit = argumentos_orden.numero("take_profit", take_profit)
+            ratio_riesgo_beneficio = argumentos_orden.numero("ratio_riesgo_beneficio", ratio_riesgo_beneficio)
+        except ValueError as error:
+            return json.dumps(
+                {"ok": False, "tipo": "VALIDATION_ERROR", "mensaje": f"No se preparo nada: {error}"},
+                ensure_ascii=False,
+            )
         respuesta = await _ejecutar(
             participante,
             destino,
@@ -1355,7 +1381,7 @@ def para(
         datos = json.loads(respuesta)
         datos["libro"] = (
             {"estado": recibida.estado, "estrategia": senal["estrategia"]}
-            if recibida.ok
+            if recibida.aceptada
             else {"estado": recibida.estado, "motivo": recibida.motivo}
         )
         return json.dumps(datos, ensure_ascii=False)
@@ -1651,7 +1677,7 @@ def para(
                 trader_activar_estrategia,
                 trader_perfil,
                 trader_modo_sombra,
-                trader_comite,
+                *([trader_comite] if _COMITE.encendido else []),
                 trader_consultar_memoria,
                 trader_recordar,
                 trader_guardar_estrategia,
