@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from motor_de_voz.analisis_tecnico.indicadores import ema, rsi, sma
 from motor_de_voz.bots.especificacion import Especificacion
@@ -65,8 +66,32 @@ def calcular(especificacion: Especificacion, velas: Sequence[Vela]) -> list[int]
             elif velas[i].close < minimo:
                 salida[i] = -1
 
+    if e.con_horario:
+        # La senal de la vela i entra en la apertura de i+1: el horario se
+        # mide ahi, igual que el EA mira la hora del servidor al abrir.
+        for i in range(n):
+            if salida[i] and (i + 1 >= n or not e.abre_a_las(hora_de(velas[i + 1].time))):
+                salida[i] = 0
+
     if e.lado == "compra":
         salida = [s if s == 1 else 0 for s in salida]
     elif e.lado == "venta":
         salida = [s if s == -1 else 0 for s in salida]
     return salida
+
+
+def hora_de(tiempo: str | int | float) -> int:
+    """La hora (0-23) de una vela: segundos o milisegundos epoch, o texto.
+
+    Texto: ISO ("2026-03-02T14:30:00") o el de MT5 ("2026.03.02 14:30").
+    Se toma la hora tal cual viene: las velas exportadas de MT5 estan en hora
+    del servidor, que es la que usa el EA.
+    """
+    if isinstance(tiempo, (int, float)):
+        segundos = tiempo / 1000 if tiempo > 10**11 else tiempo
+        return datetime.fromtimestamp(segundos, UTC).hour
+    texto = str(tiempo).strip()
+    if texto.isdigit():
+        return hora_de(int(texto))
+    texto = texto.replace(".", "-", 2) if texto[:4].isdigit() and texto[4:5] == "." else texto
+    return datetime.fromisoformat(texto.replace(" ", "T", 1)).hour

@@ -1,0 +1,139 @@
+"""Lo que hacen las herramientas y la linea de comandos, sin livekit ni MT5.
+
+Recibe velas ya leidas (CSV del exportador o MCP) y un Registro; devuelve
+diccionarios cortos para la voz. Lo comparten `herramientas.py` (el asistente)
+y `__main__.py` (correr la fabrica sola en la PC, por ejemplo cada noche).
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from motor_de_voz import evaluar_backtest
+from motor_de_voz.bots import mql5
+from motor_de_voz.fabrica import circuito, evaluacion, orquestador, proponer, resumenes
+from motor_de_voz.fabrica.datos import Historial, spread_de
+from motor_de_voz.fabrica.registro import PROPUESTA, Registro
+
+logger = logging.getLogger("motor-de-voz.fabrica")
+
+
+def base_de(h: Historial, hora_desde: int = -1, hora_hasta: int = -1, lote: float = 0.01,
+            costo_puntos: float | None = None) -> dict[str, Any]:
+    rango = sorted(v.high - v.low for v in h.velas[-2000:])
+    tipico = rango[len(rango) // 2] if rango else 0
+    # stop base: unas 8 velas tipicas (intradia), en puntos
+    stop_base = int(max(10, tipico * 8 / h.punto)) if h.punto else 300
+    return {"simbolo": h.simbolo, "temporalidad": h.temporalidad, "lote": lote, "punto": h.punto,
+            "hora_desde": hora_desde, "hora_hasta": hora_hasta, "costo_puntos": costo_puntos,
+            "stop_base": stop_base}
+
+
+async def proponer_y_probar(reg: Registro, h: Historial, cantidad: int, *, hora_desde: int = -1,
+                            hora_hasta: int = -1, lote: float = 0.01, comision_puntos: float = 0.0,
+                            deslizamiento_puntos: float = 0.0, spread_puntos: float | None = None,
+                            usar_ia: bool = True, riesgo: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Una vuelta de la fabrica: la IA propone `cantidad` y se filtran todas."""
+    if not h.punto:
+        return {"ok": False, "mensaje": "falta el punto del simbolo (SYMBOL_POINT)"}
+    base = base_de(h, hora_desde, hora_hasta, lote)
+    probadas = [c for c in reg.listar(simbolo=h.simbolo) if c["especificacion"]["temporalidad"] == h.temporalidad]
+    via = "azar"
+    nuevas = []
+    if usar_ia:
+        try:
+            nuevas = await proponer.con_groq(base, probadas, cantidad)
+            via = "ia"
+        except Exception as error:  # noqa: BLE001 - sin IA se sigue al azar y se avisa
+            logger.warning("fabrica | Groq no respondio: %s", error)
+            via = f"azar (la IA fallo: {str(error)[:120]})"
+    if not nuevas:
+        nuevas = proponer.al_azar(base, cantidad)
+    resultados = []
+    for e in nuevas:
+        c, nueva = reg.agregar(e, "ia", fuente=via, riesgo=riesgo)
+        if nueva:
+            resultados.append(probar_una(reg, c["nombre"], h, spread_puntos, comision_puntos, deslizamiento_puntos))
+    return {"ok": True, "propuestas_por": via, "probadas": len(resultados),
+            "pasaron": [r["nombre"] for r in resultados if r.get("pasa")],
+            "descartadas": len([r for r in resultados if r.get("ok") and not r.get("pasa")]),
+            "pruebas_totales": reg.pruebas(), "detalle": [_corto(r) for r in resultados]}
+
+
+def probar_una(reg: Registro, nombre: str, h: Historial, spread_puntos: float | None,
+               comision_puntos: float = 0.0, deslizamiento_puntos: float = 0.0) -> dict[str, Any]:
+    c = reg.ver(nombre)
+    if c is None:
+        return {"ok": False, "mensaje": f"no hay estrategia {nombre}"}
+    e = circuito.especificacion_de(c)
+    spread = spread_puntos if spread_puntos else spread_de(h, e)
+    if not spread:
+        return {"ok": False, "nombre": nombre,
+                "mensaje": "sin spread real: exporta las velas con QH_ExportarVelas o pasa spread_puntos"}
+    costos = evaluacion.Costos(spread, comision_puntos, deslizamiento_puntos)
+    try:
+        return circuito.probar(reg, nombre, h.velas, h.punto, costos)
+    except ValueError as error:
+        return {"ok": False, "nombre": nombre, "mensaje": str(error)}
+
+
+def _corto(r: dict[str, Any]) -> dict[str, Any]:
+    if not r.get("ok"):
+        return {"nombre": r.get("nombre"), "error": r.get("mensaje")}
+    return {"nombre": r["nombre"], "pasa": r["pasa"], "motivos": r["motivos"][:3], "p": r.get("p"),
+            "alfa": r.get("alfa_corregido")}
+
+
+async def cargar_resumen(reg: Registro, ruta: str) -> dict[str, Any]:
+    try:
+        r = resumenes.leer_archivo(ruta)
+    except resumenes.ResumenInvalido as error:
+        return {"ok": False, "mensaje": str(error)}
+    t = await resumenes.traducir(r)
+    if not t.ok:
+        return {"ok": True, "traducible": False, "por_que": t.por_que, "falta": t.falta,
+                "siguiente": "escribir el EA a mano (trader_cargar_ea) y entrar por el probador de MT5"}
+    c, nueva = reg.agregar(t.especificacion, "youtube", fuente=r.fuente, riesgo=r.riesgo)
+    return {"ok": True, "traducible": True, "nombre": c["nombre"], "nueva": nueva, "via": t.via,
+            "supuestos": t.supuestos, "estrategia": t.especificacion.describir(), "etapa": c["etapa"]}
+
+
+def confirmar_mt5(reg: Registro, nombre: str, ruta_informe: str) -> dict[str, Any]:
+    try:
+        informe = evaluar_backtest.evaluar_archivo(ruta_informe)
+    except (evaluar_backtest.InformeIlegible, OSError) as error:
+        return {"ok": False, "mensaje": str(error)}
+    return circuito.confirmar_mt5(reg, nombre, informe)
+
+
+def codigo_ea(reg: Registro, nombre: str, cuenta_real: int = 0) -> dict[str, Any]:
+    """El .mq5 para la etapa en la que esta: solo demo, salvo aprobada para real."""
+    c = reg.ver(nombre)
+    if c is None:
+        return {"ok": False, "mensaje": f"no hay estrategia {nombre}"}
+    e = circuito.especificacion_de(c)
+    real = c["etapa"] == "real"
+    if real and cuenta_real <= 0:
+        for paso in reversed(c["historial"]):
+            cuenta_real = int((paso.get("datos") or {}).get("cuenta") or 0)
+            if cuenta_real:
+                break
+    return {"ok": True, "nombre": e.nombre, "etapa": c["etapa"], "solo_demo": not real,
+            "codigo": mql5.generar(e, solo_demo=not real, cuenta=cuenta_real if real else 0)}
+
+
+def estado(reg: Registro) -> dict[str, Any]:
+    filas = reg.listar()
+    vivas = [
+        {"nombre": c["nombre"], "etapa": c["etapa"], "origen": c["origen"],
+         "activo": c["especificacion"]["simbolo"], "temporalidad": c["especificacion"]["temporalidad"],
+         "ultimo_motivo": (c["historial"][-1].get("motivo") or "")[:160]}
+        for c in filas if c["etapa"] not in ("descartada", PROPUESTA)
+    ]
+    return {"ok": True, "por_etapa": reg.resumen(), "pruebas_totales": reg.pruebas(),
+            "vivas": vivas, "esperan_ok_real": [v["nombre"] for v in vivas if v["etapa"] == "esperando_ok_real"]}
+
+
+def plan(reg: Registro, puestos: dict[str, str] | None = None) -> dict[str, Any]:
+    return {"ok": True, **orquestador.planificar(reg.listar(), puestos or {})}

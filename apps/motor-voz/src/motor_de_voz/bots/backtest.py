@@ -92,8 +92,51 @@ def correr(
         raise ValueError("punto tiene que ser mayor que 0.")
 
     e = especificacion
+    operaciones, ambiguas = simular(e, velas, punto, spread_puntos)
+    n = len(velas)
+
+    metricas = _metricas(operaciones)
+    if ambiguas:
+        advertencias.append(
+            f"En {ambiguas} operaciones la misma vela toco SL y TP: se conto SL (lo prudente)."
+        )
+    if metricas["operaciones"] < OPERACIONES_MINIMAS:
+        advertencias.append(
+            f"Solo {metricas['operaciones']} operaciones: con menos de {OPERACIONES_MINIMAS} "
+            "el resultado no es estadisticamente confiable."
+        )
+    return {
+        "estrategia": e.describir(),
+        "velas": n,
+        "desde": velas[0].time,
+        "hasta": velas[-1].time,
+        "punto": punto,
+        "spread_puntos": spread_puntos,
+        **metricas,
+        "advertencias": advertencias,
+        "aviso": "Backtest aproximado sobre velas, sin ticks ni comisiones. "
+        "El probador de estrategias de MT5 es el que manda.",
+        "ultimas_operaciones": [asdict(o) for o in operaciones[-10:]],
+    }
+
+
+
+def simular(
+    especificacion: Especificacion,
+    velas: Sequence[Vela],
+    punto: float,
+    spread_puntos: float = 0.0,
+    indices: list[int] | None = None,
+) -> tuple[list[Operacion], int]:
+    """Todas las operaciones (en orden) y cuantas fueron ambiguas (SL y TP en la misma vela).
+
+    `indices`, si se pasa, se llena con el indice de la vela de entrada de cada
+    operacion: la fabrica lo usa para separar datos vistos y no vistos.
+    """
+    e = especificacion
     senal = senales.calcular(e, velas)
     operaciones: list[Operacion] = []
+    entradas: list[int] = []
     ambiguas = 0
     i = 0
     n = len(velas)
@@ -120,6 +163,7 @@ def correr(
                 motivo = "sl" if toca_sl else "tp"
                 salida = sl if toca_sl else tp
                 operaciones.append(_operacion(e, compra, velas[j], entrada, v, salida, motivo, punto))
+                entradas.append(j)
                 cerrada = True
                 break
             k += 1
@@ -127,33 +171,13 @@ def correr(
             ultima = velas[-1]
             salida = ultima.close - (0.0 if compra else -spread_puntos * punto)
             operaciones.append(_operacion(e, compra, velas[j], entrada, ultima, salida, "fin_de_datos", punto))
+            entradas.append(j)
             break
         # La senal de la vela de salida puede abrir la siguiente.
         i = k
-
-    metricas = _metricas(operaciones)
-    if ambiguas:
-        advertencias.append(
-            f"En {ambiguas} operaciones la misma vela toco SL y TP: se conto SL (lo prudente)."
-        )
-    if metricas["operaciones"] < OPERACIONES_MINIMAS:
-        advertencias.append(
-            f"Solo {metricas['operaciones']} operaciones: con menos de {OPERACIONES_MINIMAS} "
-            "el resultado no es estadisticamente confiable."
-        )
-    return {
-        "estrategia": e.describir(),
-        "velas": n,
-        "desde": velas[0].time,
-        "hasta": velas[-1].time,
-        "punto": punto,
-        "spread_puntos": spread_puntos,
-        **metricas,
-        "advertencias": advertencias,
-        "aviso": "Backtest aproximado sobre velas, sin ticks ni comisiones. "
-        "El probador de estrategias de MT5 es el que manda.",
-        "ultimas_operaciones": [asdict(o) for o in operaciones[-10:]],
-    }
+    if indices is not None:
+        indices.extend(entradas)
+    return operaciones, ambiguas
 
 
 def _operacion(

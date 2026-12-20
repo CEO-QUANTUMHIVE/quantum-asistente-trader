@@ -70,7 +70,24 @@ class Especificacion:
     # ruptura
     ruptura_velas: int = 20
     magic: int = 0
+    # Horario para ABRIR, en hora del servidor de MT5 (la de sus velas). -1 y
+    # -1: todo el dia. hasta es exclusivo; si es menor que desde, cruza la
+    # medianoche. Lo usan senales.py (backtest) y mql5.py (el EA) igual.
+    hora_desde: int = -1
+    hora_hasta: int = -1
     extras: dict[str, Any] = field(default_factory=dict, compare=False)
+
+    @property
+    def con_horario(self) -> bool:
+        return self.hora_desde >= 0 and self.hora_hasta >= 0
+
+    def abre_a_las(self, hora: int) -> bool:
+        """Si a esa hora del servidor se puede abrir."""
+        if not self.con_horario:
+            return True
+        if self.hora_desde < self.hora_hasta:
+            return self.hora_desde <= hora < self.hora_hasta
+        return hora >= self.hora_desde or hora < self.hora_hasta
 
     @property
     def periodo_mql5(self) -> str:
@@ -94,9 +111,14 @@ class Especificacion:
             )
         else:
             regla = f"cierre fuera del rango de las ultimas {self.ruptura_velas} velas"
+        horario = (
+            f", abre de {self.hora_desde}:00 a {self.hora_hasta}:00 (hora del servidor)"
+            if self.con_horario
+            else ""
+        )
         return (
             f"{self.nombre}: {self.simbolo} {self.temporalidad}, {regla}, {lados}, "
-            f"lote {self.lote:g}, SL {self.stop_puntos} pts, TP {self.tp_puntos} pts"
+            f"lote {self.lote:g}, SL {self.stop_puntos} pts, TP {self.tp_puntos} pts{horario}"
         )
 
 
@@ -166,7 +188,13 @@ def validar(datos: dict[str, Any]) -> Especificacion:
         rsi_sobrecompra=_real(valor("rsi_sobrecompra", 70), "rsi_sobrecompra", 1, 99),
         ruptura_velas=_entero(valor("ruptura_velas", 20), "ruptura_velas", 2, 1000),
         magic=_entero(valor("magic", magico_para(nombre)), "magic", 1, 2_147_483_647),
+        hora_desde=_entero(valor("hora_desde", -1), "hora_desde", -1, 23),
+        hora_hasta=_entero(valor("hora_hasta", -1), "hora_hasta", -1, 24),
     )
+    if (especificacion.hora_desde < 0) != (especificacion.hora_hasta < 0):
+        raise EspecificacionInvalida("hora_desde y hora_hasta van juntas (o las dos en -1: todo el dia).")
+    if especificacion.con_horario and especificacion.hora_desde == especificacion.hora_hasta % 24:
+        raise EspecificacionInvalida("hora_desde y hora_hasta no pueden ser iguales.")
     if especificacion.magic == MAGICO_MANUAL:
         raise EspecificacionInvalida(
             f"El número mágico {MAGICO_MANUAL} es de las órdenes que manda el asistente; elegí otro."

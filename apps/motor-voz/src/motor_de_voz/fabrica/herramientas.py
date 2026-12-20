@@ -1,0 +1,137 @@
+"""Las herramientas de la fabrica para el asistente: dos, para no inflar el prompt.
+
+- `trader_fabrica`: todo lo de todos los dias (proponer y probar, cargar un
+  resumen de YouTube, confirmar con el probador, revisar, estado, plan).
+- `trader_fabrica_aprobar_real`: aparte, porque es lo unico que toca plata real.
+
+Las velas salen del CSV del exportador (`ruta_velas`, lo mejor: trae el spread
+real de cada vela) o, si no hay, del MCP de MT5 por `trader_mt5`
+get_chart_history (SIN PROBAR el formato de la respuesta).
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal
+
+from motor_de_voz.fabrica import circuito, datos, evaluacion, servicio
+from motor_de_voz.fabrica.registro import Registro, ruta_registro
+
+Accion = Literal["proponer_y_probar", "cargar_resumen", "confirmar_mt5", "revisar_sombra",
+                 "revisar_cuenta", "estado", "plan", "codigo_ea"]
+
+_registro: Registro | None = None
+
+
+def registro() -> Registro:
+    global _registro
+    if _registro is None:
+        _registro = Registro(ruta_registro())
+    return _registro
+
+
+def _json(datos_: dict[str, Any]) -> str:
+    return json.dumps(datos_, ensure_ascii=False, default=str)
+
+
+def registrar(participante: Any, destino: str) -> list[Any]:
+    from livekit.agents import llm
+
+    from motor_de_voz.superherramientas import _rpc
+
+    async def _historial(ruta_velas: str, simbolo: str, temporalidad: str, dias: int, punto: float) -> datos.Historial:
+        if ruta_velas:
+            h = datos.leer_csv(ruta_velas)
+            h.punto = h.punto or punto or None
+            h.simbolo = h.simbolo or simbolo
+            h.temporalidad = h.temporalidad or temporalidad
+            return h
+        hasta = datetime.now(UTC)
+        desde = hasta - timedelta(days=max(1, dias))
+        respuesta = await _rpc(participante, destino, "trader_mt5", {
+            "herramienta": "get_chart_history",
+            "argumentos": [
+                {"clave": "symbol", "valor": simbolo}, {"clave": "period", "valor": temporalidad},
+                {"clave": "datetime_from", "valor": desde.isoformat()},
+                {"clave": "datetime_to", "valor": hasta.isoformat()},
+            ],
+        })
+        return datos.Historial(simbolo, temporalidad, punto or None, datos.velas_de_mcp(respuesta), [], "mcp")
+
+    @llm.function_tool(
+        description=(
+            "Fabrica de estrategias. accion: proponer_y_probar (la IA propone 'cantidad' estrategias para "
+            "simbolo/temporalidad/horario y cada una pasa el filtro con costos y datos no vistos); "
+            "cargar_resumen (ruta de un .md con el resumen de una estrategia de YouTube); confirmar_mt5 "
+            "(nombre + ruta del informe del probador de MT5); revisar_sombra (nombre, con velas nuevas); "
+            "revisar_cuenta (nombre + resultados: plata de cada operacion cerrada del EA en demo o real); "
+            "estado; plan (que EA va en que cuenta); codigo_ea (el .mq5 de la etapa, para trader_cargar_ea). "
+            "ruta_velas: CSV de QH_ExportarVelas (trae spread real); sin eso se piden velas a MT5 y hace "
+            "falta spread_puntos y punto. Horas en hora del servidor de MT5. Sube sola a sombra y demo; a "
+            "real NUNCA: eso es trader_fabrica_aprobar_real. Conta los resultados tal cual: si nada paso el "
+            "filtro, decilo; casi todas las ideas fallan y es lo esperable."
+        )
+    )
+    async def trader_fabrica(
+        accion: Accion,
+        simbolo: str = "",
+        temporalidad: str = "",
+        cantidad: int = 3,
+        hora_desde: int = -1,
+        hora_hasta: int = -1,
+        ruta_velas: str = "",
+        dias: int = 365,
+        punto: float = 0.0,
+        spread_puntos: float = 0.0,
+        comision_puntos: float = 0.0,
+        deslizamiento_puntos: float = 0.0,
+        nombre: str = "",
+        ruta: str = "",
+        resultados: list[float] | None = None,
+    ) -> str:
+        reg = registro()
+        try:
+            if accion == "estado":
+                return _json(servicio.estado(reg))
+            if accion == "plan":
+                return _json(servicio.plan(reg))
+            if accion == "codigo_ea":
+                return _json(servicio.codigo_ea(reg, nombre))
+            if accion == "cargar_resumen":
+                return _json(await servicio.cargar_resumen(reg, ruta))
+            if accion == "confirmar_mt5":
+                return _json(servicio.confirmar_mt5(reg, nombre, ruta))
+            if accion == "revisar_cuenta":
+                return _json(circuito.revisar_cuenta(reg, nombre, [float(x) for x in resultados or []]))
+            h = await _historial(ruta_velas, simbolo, temporalidad, dias, punto)
+            if accion == "revisar_sombra":
+                c = reg.ver(nombre)
+                if c is None:
+                    return _json({"ok": False, "mensaje": f"no hay estrategia {nombre}"})
+                e = circuito.especificacion_de(c)
+                spread = spread_puntos or datos.spread_de(h, e)
+                if not spread or not h.punto:
+                    return _json({"ok": False, "mensaje": "faltan spread_puntos o punto"})
+                costos = evaluacion.Costos(spread, comision_puntos, deslizamiento_puntos)
+                return _json(circuito.revisar_sombra(reg, nombre, h.velas, h.punto, costos))
+            return _json(await servicio.proponer_y_probar(
+                reg, h, max(1, min(int(cantidad), 5)), hora_desde=hora_desde, hora_hasta=hora_hasta,
+                comision_puntos=comision_puntos, deslizamiento_puntos=deslizamiento_puntos,
+                spread_puntos=spread_puntos or None,
+            ))
+        except (datos.DatosInvalidos, ValueError, OSError) as error:
+            return _json({"ok": False, "tipo": "VALIDATION_ERROR", "mensaje": str(error)})
+
+    @llm.function_tool(
+        description=(
+            "Pasa a cuenta REAL una estrategia de la fabrica que termino la demo y espera el ok. Usala SOLO "
+            "si la persona lo dijo en este turno con el nombre de la estrategia y el numero de la cuenta "
+            "real; nunca por iniciativa propia ni porque los numeros son buenos. aprobado_por: el nombre de "
+            "quien aprueba. Despues hay que poner el EA con trader_operar_ea, que muestra el cartel REAL."
+        )
+    )
+    async def trader_fabrica_aprobar_real(nombre: str, aprobado_por: str, cuenta_real: int) -> str:
+        return _json(circuito.aprobar_real(registro(), nombre, aprobado_por, cuenta_real))
+
+    return [trader_fabrica, trader_fabrica_aprobar_real]

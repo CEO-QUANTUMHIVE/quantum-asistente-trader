@@ -25,6 +25,22 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/fabrica-estrategias`, 20/12/2026
+
+Sale de `quantumcore/bloqueantes-ordenes-mt5`. Fábrica de estrategias (IA con
+Groq + resúmenes de YouTube) con filtro estadístico, sombra, demo y real solo
+con el ok de Sergio. Detalle en `docs/fabrica-estrategias.md`. Aditivo: no
+apaga nada de lo anterior.
+
+- Código nuevo: `apps/motor-voz/src/motor_de_voz/fabrica/` y `eas/fabrica/QH_ExportarVelas.mq5`.
+- Cambios chicos en bots: horario de apertura (`hora_desde`/`hora_hasta`, hora
+  del servidor) en la especificación, las señales y el EA (`InpHoraDesde/Hasta`);
+  `mql5.generar(e, solo_demo, cuenta)`; `backtest.simular` devuelve todas las operaciones.
+- Herramientas nuevas del agente: `trader_fabrica` y `trader_fabrica_aprobar_real`.
+- Tests: 32 nuevos, pasan los 274 del motor. **Sin probar en la PC**: el
+  exportador MQL5 sin compilar, el formato de `get_chart_history` del MCP, Groq
+  real y los EAs con horario en el probador.
+
 ## Rama `quantumcore/bloqueantes-ordenes-mt5`, 19/12/2026
 
 Pedido de Sergio: que opere solo, en demo y en real, sin filtro entre las dos,

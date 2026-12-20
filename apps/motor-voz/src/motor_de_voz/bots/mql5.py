@@ -45,8 +45,10 @@ input int    InpTakeProfitPuntos = $tp;
 input bool   InpPermitirCompras = $compras;
 input bool   InpPermitirVentas = $ventas;
 input long   InpMagic = $magic;
-input bool   InpSoloDemo = true;   // la beta solo opera en cuentas demo
-input long   InpCuenta = 0;        // numero de cuenta confirmado; 0 = sin restriccion
+input bool   InpSoloDemo = $solo_demo;   // la beta solo opera en cuentas demo
+input long   InpCuenta = $cuenta;        // numero de cuenta confirmado; 0 = sin restriccion
+input int    InpHoraDesde = $hora_desde;  // hora del servidor desde la que abre; -1 = todo el dia
+input int    InpHoraHasta = $hora_hasta;  // hora del servidor hasta la que abre (exclusiva)
 """
 )
 
@@ -175,6 +177,17 @@ void Abrir(bool compra)
                   trade.ResultRetcode(), trade.ResultRetcodeDescription());
 }
 
+bool EnHorario(const datetime t)
+{
+   if(InpHoraDesde < 0 || InpHoraHasta < 0)
+      return(true);
+   MqlDateTime d;
+   TimeToStruct(t, d);
+   if(InpHoraDesde < InpHoraHasta)
+      return(d.hour >= InpHoraDesde && d.hour < InpHoraHasta);
+   return(d.hour >= InpHoraDesde || d.hour < InpHoraHasta);
+}
+
 void OnTick()
 {
    datetime t = iTime(_Symbol, InpTemporalidad, 0);
@@ -182,6 +195,10 @@ void OnTick()
       return;
    ultimaVela = t;
    if(HayPosicion())
+      return;
+   // La hora de apertura de la vela nueva, en hora del servidor: la misma que
+   // mira el backtest de senales.py.
+   if(!EnHorario(t))
       return;
    int s = Senal();
    if(s == 1 && InpPermitirCompras)
@@ -312,8 +329,12 @@ def _numero(valor: float) -> str:
     return texto + "0" if texto.endswith(".") else texto
 
 
-def generar(e: Especificacion) -> str:
-    """El archivo .mq5 completo."""
+def generar(e: Especificacion, solo_demo: bool = True, cuenta: int = 0) -> str:
+    """El archivo .mq5 completo.
+
+    `solo_demo=False` es solo para una estrategia que Sergio aprobo para real
+    (fabrica/circuito.py); aun asi `cuenta` la ata a esa cuenta.
+    """
     descripcion = e.describir().replace('"', "'")
     partes = [
         _CABECERA.substitute(
@@ -326,6 +347,10 @@ def generar(e: Especificacion) -> str:
             compras="true" if e.lado in ("compra", "ambos") else "false",
             ventas="true" if e.lado in ("venta", "ambos") else "false",
             magic=e.magic,
+            solo_demo="true" if solo_demo else "false",
+            cuenta=int(cuenta),
+            hora_desde=e.hora_desde,
+            hora_hasta=e.hora_hasta,
         ),
         _GLOBALES.substitute(nombre=e.nombre),
     ]

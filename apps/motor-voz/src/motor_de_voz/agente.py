@@ -547,6 +547,10 @@ async def entrypoint(ctx: JobContext) -> None:
             )
             # Python puro, no pasa por la app: lee el informe del probador.
             tools.extend(evaluar_backtest.registrar())
+            # Fabrica de estrategias: proponer, filtrar y subir de etapa.
+            from motor_de_voz.fabrica import herramientas as fabrica_herramientas
+
+            tools.extend(fabrica_herramientas.registrar(ctx.room.local_participant, participante.identity))
 
     modo_aprendizaje = aprendizaje.ModoAprendizaje()
 
