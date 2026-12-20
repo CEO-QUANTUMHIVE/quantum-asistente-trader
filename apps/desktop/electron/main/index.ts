@@ -11,7 +11,8 @@
  * cuando el copiloto pueda ejecutar algo con consecuencias.
  */
 
-import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, Tray } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, safeStorage, Tray } from 'electron';
+import { confirmarVisible } from './trader/cartel.js';
 import { autoUpdater } from 'electron-updater';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -974,19 +975,20 @@ app.whenReady().then(() => {
     rutaTerminal: () => conexiones.rutaTerminalMt5(),
     carpetaDatos: join(app.getPath('appData'), 'MetaQuotes', 'Terminal'),
     verificarBot: (bot) => servicioTrader!.violacionesParaBot(bot),
-    confirmar: async (pedido) => {
-      const { response } = await dialog.showMessageBox({
-        type: pedido.advertencia ? 'warning' : 'info',
-        title: pedido.titulo,
-        message: pedido.mensaje,
-        detail: pedido.detalle,
-        buttons: ['Cancelar', pedido.aceptar],
-        defaultId: 0,
-        cancelId: 0,
-        noLink: true,
-      });
-      return response === 1;
-    },
+    // El cartel sale al frente, atado a una ventana de la app, con aviso de
+    // Windows: detrás de MetaTrader parecía que la prueba tardaba (20/12/2026).
+    confirmar: (pedido) =>
+      confirmarVisible(
+        {
+          ventanas: () => [centroControl, orbe],
+          mostrar: (padre, opciones) =>
+            padre ? dialog.showMessageBox(padre as BrowserWindow, opciones) : dialog.showMessageBox(opciones),
+          avisar: (titulo, cuerpo) => {
+            if (Notification.isSupported()) new Notification({ title: titulo, body: cuerpo }).show();
+          },
+        },
+        pedido,
+      ),
   });
 
   // Cuando se cierra una operación, el orbe se lo cuenta al agente y él
