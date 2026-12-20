@@ -53,6 +53,7 @@ import { ClaveMt5 } from './trader/clave-mt5.js';
 import { Mt5Mcp } from './trader/mt5-mcp.js';
 import { AlmacenLimites } from './trader/limites-estrategia.js';
 import { GuardianCuenta } from './trader/guardian-cuenta.js';
+import { fotoDesdePuente, LibroExposicion, leerConfigSupervisor, SupervisorRiesgo } from './trader/supervisor-riesgo.js';
 import { PerfilTrader, copiarDatosDelNombreAnterior, nombreDelTrader } from './trader/perfil-trader.js';
 import { ServicioTrader, type ModoTrading } from './trader/servicio.js';
 import { ConexionesTrader } from './trader/conexiones.js';
@@ -175,6 +176,7 @@ let servicioTrader: ServicioTrader | null = null;
 let conexionesTrader: ConexionesTrader | null = null;
 let botsMt5: BotsMt5 | null = null;
 let guardianCuenta: GuardianCuenta | null = null;
+let supervisorRiesgo: SupervisorRiesgo | null = null;
 let perfilTrader: PerfilTrader | null = null;
 /** El nombre del trader de esta instalación; vacío hasta que arranca el servicio. */
 let nombreTrader = '';
@@ -1111,6 +1113,27 @@ app.whenReady().then(() => {
   });
   guardianCuenta.iniciar();
 
+  // Supervisor de exposición entre cuentas (etapa 3). Sin topes configurados
+  // en supervisor.json o QH_SUPERVISOR_* no hace nada.
+  const carpetaQt = join(process.env['LOCALAPPDATA'] ?? app.getPath('userData'), 'QuantumTrader');
+  const configSupervisor = leerConfigSupervisor(process.env, join(carpetaQt, 'supervisor.json'), join(carpetaQt, 'exposicion'));
+  supervisorRiesgo = new SupervisorRiesgo({
+    config: configSupervisor,
+    libro: new LibroExposicion(configSupervisor.carpeta),
+    foto: fotoDesdePuente(mt5Local),
+    ...(botsParaGuardian ? { detenerBots: async () => { await botsParaGuardian.detenerTodos(); } } : {}),
+    avisar: (titulo, texto) => {
+      console.warn(`[supervisor-riesgo] ${texto}`);
+      void eventosTrader?.registrar('SUPERVISOR_TOPE', { texto }).catch(() => {});
+      void avisosCelular.enviar(titulo, texto);
+    },
+  });
+  console.log('[supervisor-riesgo]', supervisorRiesgo.activo ? `activo, carpeta ${configSupervisor.carpeta}` : 'sin topes configurados');
+  if (supervisorRiesgo.activo) {
+    servicioTrader?.usarSupervisor(supervisorRiesgo);
+    supervisorRiesgo.iniciar();
+  }
+
   registrarIpc();
   orbe = crearOrbe();
 
@@ -1230,6 +1253,7 @@ app.on('will-quit', () => {
   bandeja?.destroy();
   navegador.cerrar();
   guardianCuenta?.detener();
+  supervisorRiesgo?.detener();
   tradingViewDesktop.cerrar();
   panelReplicacion?.detener();
   vigiaCierres?.detener();

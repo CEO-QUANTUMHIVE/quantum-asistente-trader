@@ -43,7 +43,12 @@ export interface RiesgoMt5 {
   resultadoCerradoHoy: number;
   operacionesHoy: number;
   posicionesAbiertas: number;
-  posiciones: Array<{ ticket: number; simbolo: string; magico: number; volumen: number; flotante: number; sl?: number; tp?: number }>;
+  posiciones: Array<{
+    ticket: number; simbolo: string; magico: number; volumen: number; flotante: number; sl?: number; tp?: number;
+    /** Desde el puente de la 0.7.2 (supervisor de riesgo). */
+    precioApertura?: number; lado?: 'compra' | 'venta';
+  }>;
+  moneda?: string;
   horaServidor: number;
   /** AAAA-MM-DD del servidor del bróker. */
   diaServidor: string;

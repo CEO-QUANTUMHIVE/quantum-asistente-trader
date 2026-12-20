@@ -89,6 +89,30 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/supervisor-riesgo`, 20/12/2026 (etapa 3)
+
+Sale de `quantumcore/arreglos-071` (0227eec). Supervisor de exposición total
+entre cuentas (`trader/supervisor-riesgo.ts`), aditivo: sin topes no hace nada.
+
+- Cada app escribe cada 15 s una foto de su cuenta (saldo, moneda y riesgo de
+  cada posición hasta su stop) en `%LOCALAPPDATA%\QuantumTrader\exposicion\`, o
+  en la carpeta que diga la config (puede ser compartida por la red para que las
+  dos PC se vean). Lee las fotos de menos de 2 minutos y suma por moneda.
+- Topes en `%LOCALAPPDATA%\QuantumTrader\supervisor.json` o variables:
+  `riesgoTotalMaxPct` (QH_SUPERVISOR_RIESGO_TOTAL_PCT), `riesgoPorActivoMaxPct`
+  (QH_SUPERVISOR_RIESGO_ACTIVO_PCT), `posicionesMax` (QH_SUPERVISOR_POSICIONES_MAX),
+  `alPasarse` "avisar" o "frenar_bots" (QH_SUPERVISOR_AL_PASARSE),
+  `carpeta` (QH_SUPERVISOR_CARPETA), `frescuraSegundos`.
+  Ejemplo: `{"riesgoTotalMaxPct": 3, "riesgoPorActivoMaxPct": 2, "posicionesMax": 6, "alPasarse": "avisar"}`.
+- Una orden del asistente o del replicador que pase un tope no sale; un EA
+  nuevo no se pone si el total ya está en el tope; si los EAs lo pasan solos,
+  aviso al celular una vez y, con "frenar_bots", frena los bots de esa cuenta.
+  No cierra posiciones (eso sigue siendo del guardián).
+- Puente: `riesgo()` ahora trae `moneda`, y por posición `precioApertura` y
+  `lado`. Hay que recompilar el puente (CONSTRUIR.cmd); sin eso el riesgo de las
+  posiciones sale sin medir y el supervisor solo cuenta posiciones.
+- Una posición sin stop se lista aparte (no se puede medir su riesgo).
+
 ## Rama `quantumcore/arreglos-071`, 20/12/2026
 
 Sale de `quantumcore/fabrica-estrategias` (8403b1e) unida con la 0.7.1 de

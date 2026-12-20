@@ -323,7 +323,7 @@ def test_riesgo_cuenta_lo_del_dia_del_servidor(tmp_path):
     assert datos["ask"] == 40_001.0
     assert datos["posiciones"] == [
         {"ticket": 5, "simbolo": "US30.cash", "magico": 81000001, "volumen": 0.5, "flotante": -21.0,
-         "sl": 0.0, "tp": 0.0}
+         "sl": 0.0, "tp": 0.0, "precioApertura": 0.0, "lado": "compra"}
     ]
     assert datos["diaServidor"] == "2024-10-04"
 

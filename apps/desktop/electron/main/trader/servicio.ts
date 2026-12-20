@@ -1,4 +1,5 @@
 import { faltanLimitesMinimos } from './riesgo-minimo.js';
+import type { SupervisorRiesgo } from './supervisor-riesgo.js';
 import { csvDeVelas, nombreDeArchivo, TEMPORALIDADES, tramos, velasDe } from './exportar-velas.js';
 import { anotarSpread, contextoDeMercado, LECTURAS_DE_PRECIO, nombresDeLaLista, resolverSimbolo } from './lectura-mt5.js';
 import { randomUUID } from 'node:crypto';
@@ -1414,7 +1415,8 @@ export class ServicioTrader {
       sinOperacionesDelDia: true,
       soloLoQueSeConoce: !conDatosFijos,
     });
-    return evaluacion.violaciones;
+    const supervisor = this.supervisor ? await this.supervisor.violacionesParaEA().catch(() => [] as string[]) : [];
+    return [...evaluacion.violaciones, ...supervisor];
   }
 
   /** Mide la orden contra la estrategia activa, con la cuenta real del terminal. */
@@ -1426,10 +1428,12 @@ export class ServicioTrader {
     const nombre = this.almacenLimites ? await this.almacenLimites.estrategiaActiva() : null;
     const base = { simbolo: orden.simbolo, lado: orden.lado, cantidad: orden.cantidad, precio: orden.precio, stopLoss: orden.stopLoss, takeProfit: orden.takeProfit };
     let cuenta: DatosCuenta | null = null;
+    let moneda: string | undefined;
     let balanceReferencia: number | undefined;
     if (this.almacenLimites && this.mt5Local && await this.mt5Local.disponible()) {
       try {
         const datos = await this.mt5Local.riesgo(orden.simbolo);
+        moneda = datos.moneda;
         // El guardián congeló la cuenta: no sale nada, haya o no estrategia activa.
         const congelada = await this.almacenLimites.congelada(datos.cuenta, datos.diaServidor);
         if (congelada) {
@@ -1487,7 +1491,7 @@ export class ServicioTrader {
       }
       return copia;
     };
-    return evaluarLimites({
+    const evaluacion = evaluarLimites({
       estrategia: nombre,
       config: {
         activos: config.activos,
@@ -1499,6 +1503,27 @@ export class ServicioTrader {
       balanceReferencia,
       ahora,
     });
+    return orden.id === 'bot' ? evaluacion : this.conSupervisor(evaluacion, orden, cuenta, moneda);
+  }
+
+  private supervisor?: Pick<SupervisorRiesgo, 'violacionesParaOrden' | 'violacionesParaEA'>;
+
+  /** El supervisor de exposición entre cuentas (`supervisor-riesgo.ts`). Opcional. */
+  usarSupervisor(supervisor: Pick<SupervisorRiesgo, 'violacionesParaOrden' | 'violacionesParaEA'>): void {
+    this.supervisor = supervisor;
+  }
+
+  private async conSupervisor(evaluacion: Evaluacion, orden: OrdenPreparada, cuenta: DatosCuenta | null, moneda?: string): Promise<Evaluacion> {
+    if (!this.supervisor) return evaluacion;
+    let riesgo: number | null = null;
+    if (cuenta && orden.stopLoss && cuenta.punto > 0 && cuenta.valorPunto > 0) {
+      const entrada = orden.precio ?? (orden.lado === 'compra' ? cuenta.ask : cuenta.bid);
+      riesgo = (Math.abs(entrada - orden.stopLoss) / cuenta.punto) * cuenta.valorPunto * orden.cantidad;
+    }
+    const extra = await this.supervisor
+      .violacionesParaOrden({ simbolo: orden.simbolo, moneda: moneda || 'USD', riesgo })
+      .catch(() => [] as string[]);
+    return extra.length ? { ...evaluacion, permitida: false, violaciones: [...evaluacion.violaciones, ...extra] } : evaluacion;
   }
 
   async recordar(args: Record<string, unknown>): Promise<unknown> {

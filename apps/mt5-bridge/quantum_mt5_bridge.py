@@ -189,6 +189,7 @@ class AdaptadorMt5:
         return {
             "cuenta": estado["cuentaActiva"],
             "demo": estado["demo"],
+            "moneda": estado["moneda"],
             "balance": float(cuenta.balance),
             "equity": float(cuenta.equity),
             "resultadoCerradoHoy": round(cerrado_hoy, 2),
@@ -204,6 +205,9 @@ class AdaptadorMt5:
                     # 0 = sin SL o sin TP en el broker: el guardian lo avisa.
                     "sl": float(getattr(p, "sl", 0) or 0),
                     "tp": float(getattr(p, "tp", 0) or 0),
+                    # Para el supervisor de riesgo: cuanto se pierde si salta el stop.
+                    "precioApertura": float(getattr(p, "price_open", 0) or 0),
+                    "lado": "compra" if int(getattr(p, "type", 0) or 0) == 0 else "venta",
                 }
                 for p in abiertas
             ],
