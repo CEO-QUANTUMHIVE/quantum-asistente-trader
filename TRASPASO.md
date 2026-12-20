@@ -25,6 +25,22 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/avisos-celular`, 20/12/2026
+
+Sale de `quantumcore/voz-rioplatense` (b063ddd). Sergio eligió "Telegram o
+WhatsApp, puede ser WhatsApp": Telegram anda primero y WhatsApp (Twilio) queda
+listo para prender.
+
+- `trader/avisos.ts`: manda por los canales completos. Claves en variables de
+  entorno o en `%LOCALAPPDATA%\QuantumTrader\avisos.json`, nunca en el chat ni
+  en el repo. El mismo aviso no se repite antes de 10 minutos.
+- Avisa cuando el guardián frena la cuenta (con las posiciones que no pudo
+  cerrar) y cuando el motor no arranca. `QH_AVISOS_PRUEBA=1` manda un aviso de
+  prueba al abrir la app.
+- WhatsApp: fuera de las 24 h de un mensaje de Sergio, Twilio solo entrega con
+  plantilla aprobada (`QH_WHATSAPP_PLANTILLA`).
+- Tests: 7 nuevos de la app pasan. Sin mandar mensajes reales.
+
 ## Rama `quantumcore/voz-rioplatense`, 20/12/2026
 
 Sale de `quantumcore/arreglos-generador-ea` (988e431). Sergio: la voz sonaba a
