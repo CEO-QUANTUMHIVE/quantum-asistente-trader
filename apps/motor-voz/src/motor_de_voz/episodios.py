@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from motor_de_voz.recuerdos import NUMERO_DEL_MOMENTO, _coseno, _json_de, vale_la_pena
+from motor_de_voz.recuerdos import NUMERO_DEL_MOMENTO, PUNTOS_POR_PALABRA, _coseno, _json_de, _raices, vale_la_pena
 
 logger = logging.getLogger("motor-de-voz.episodios")
 
@@ -130,6 +130,27 @@ class BancoTemas:
         puntajes = [(t, _coseno(vector, t.vector)) for t in self._temas.values()]
         return sorted((p for p in puntajes if p[1] >= minimo), key=lambda p: -p[1])[:k]
 
+    def relacionados(self, texto: str, vector: list[float] | None, k: int = TEMAS_POR_TURNO,
+                     minimo: float = UMBRAL_TEMA_RELACIONADO) -> list[tuple[Tema, float]]:
+        """Parecido del vector mas palabras en comun, como los recuerdos.
+
+        Solo por vector, "¿como iba el bot de Bollinger?" daba 0,41 contra el
+        tema de BollingerRebote y quedaba afuera (prueba de la 0.7.1). Sin
+        vector, cuentan solo las palabras.
+        """
+        raices = {t.id: _raices(t.texto) for t in self._temas.values()}
+        tope = max(2, len(raices) // 5)
+        del_mensaje = {p for p in _raices(texto) if sum(p in rs for rs in raices.values()) <= tope}
+        puntajes = []
+        for t in self._temas.values():
+            base = _coseno(vector, t.vector) if vector is not None else 0.0
+            comunes = min(2, len(del_mensaje & raices[t.id]))
+            if vector is None and not comunes:
+                continue
+            puntaje = base + PUNTOS_POR_PALABRA * comunes if vector is not None else 0.25 * comunes + minimo
+            puntajes.append((t, puntaje))
+        return sorted((p for p in puntajes if p[1] >= minimo), key=lambda p: -p[1])[:k]
+
     def recientes(self, n: int = TEMAS_RECIENTES, antes_de: datetime | None = None) -> list[Tema]:
         """Los ultimos temas guardados antes de `antes_de` (por defecto, todos)."""
         candidatos = [t for t in self._temas.values() if antes_de is None or t.fecha < antes_de]
@@ -155,6 +176,7 @@ def para_el_turno(
     vector: list[float] | None,
     ahora: datetime,
     inicio_sesion: datetime,
+    texto: str = "",
 ) -> list[str]:
     """Los temas que van en este pedido: los parecidos al mensaje y los ultimos.
 
@@ -163,7 +185,10 @@ def para_el_turno(
     hablamos la otra vez" no se parece a nada por vector.
     """
     elegidos: dict[int, Tema] = {}
-    if vector is not None:
+    if texto.strip():
+        for tema, _ in banco.relacionados(texto, vector):
+            elegidos[tema.id] = tema
+    elif vector is not None:
         for tema, _ in banco.parecidos(vector, k=TEMAS_POR_TURNO):
             elegidos[tema.id] = tema
     for tema in banco.recientes(antes_de=inicio_sesion):
@@ -172,8 +197,13 @@ def para_el_turno(
     return [_linea_tema(t, ahora) for t in ordenados]
 
 
+CARACTERES_TEMA_EN_PROMPT = 300
+"""Tope por tema en el pedido: con 3 parecidos y 2 recientes, unos 400 tokens como mucho."""
+
+
 def _linea_tema(tema: Tema, ahora: datetime) -> str:
-    linea = f"({cuando(tema.fecha, ahora)}) {tema.texto}"
+    texto = tema.texto if len(tema.texto) <= CARACTERES_TEMA_EN_PROMPT else tema.texto[:CARACTERES_TEMA_EN_PROMPT] + "…"
+    linea = f"({cuando(tema.fecha, ahora)}) {texto}"
     if tema.cita:
         cita = tema.cita if len(tema.cita) <= CARACTERES_CITA_EN_PROMPT else tema.cita[:CARACTERES_CITA_EN_PROMPT] + "…"
         linea += f' [el usuario dijo: "{cita}"]'

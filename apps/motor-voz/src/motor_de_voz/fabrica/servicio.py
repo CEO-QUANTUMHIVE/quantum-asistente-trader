@@ -8,6 +8,7 @@ y `__main__.py` (correr la fabrica sola en la PC, por ejemplo cada noche).
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from motor_de_voz import evaluar_backtest
@@ -44,13 +45,20 @@ async def proponer_y_probar(reg: Registro, h: Historial, cantidad: int, *, hora_
     via = "azar"
     nuevas = []
     if usar_ia:
+        # Si la IA falla (por ejemplo json_validate_failed de Groq) la vuelta se
+        # frena y se avisa: antes seguia con estrategias al azar sin decirlo
+        # claro (prueba de la 0.7.1). Al azar solo si se pide (--sin-ia).
         try:
             nuevas = await proponer.con_groq(base, probadas, cantidad)
-            via = "ia"
-        except Exception as error:  # noqa: BLE001 - sin IA se sigue al azar y se avisa
+        except Exception as error:  # noqa: BLE001 - se informa tal cual
             logger.warning("fabrica | Groq no respondio: %s", error)
-            via = f"azar (la IA fallo: {str(error)[:120]})"
-    if not nuevas:
+            return {"ok": False, "tipo": "IA_FALLO", "probadas": 0,
+                    "mensaje": f"la IA no pudo proponer estrategias: {str(error)[:200]}. No se probo nada al azar."}
+        if not nuevas:
+            return {"ok": False, "tipo": "IA_FALLO", "probadas": 0,
+                    "mensaje": "la IA no devolvio ninguna estrategia valida. No se probo nada al azar."}
+        via = "ia"
+    else:
         nuevas = proponer.al_azar(base, cantidad)
     resultados = []
     for e in nuevas:
@@ -127,7 +135,15 @@ def _corto(r: dict[str, Any]) -> dict[str, Any]:
             "alfa": r.get("alfa_corregido")}
 
 
-async def cargar_resumen(reg: Registro, ruta: str) -> dict[str, Any]:
+async def cargar_resumen(reg: Registro, ruta: str,
+                         obtener_historial: Callable[[str, str], Awaitable[Historial]] | None = None, *,
+                         spread_puntos: float | None = None, comision_puntos: float = 0.0,
+                         deslizamiento_puntos: float = 0.0) -> dict[str, Any]:
+    """Lee el resumen y, si se puede traducir, lo pasa por el mismo filtro que las de la IA.
+
+    Antes quedaba registrado en `propuesta` y nadie lo probaba (prueba de la 0.7.1).
+    `obtener_historial(simbolo, temporalidad)` trae las velas; sin eso solo se registra.
+    """
     try:
         r = resumenes.leer_archivo(ruta)
     except resumenes.ResumenInvalido as error:
@@ -137,8 +153,16 @@ async def cargar_resumen(reg: Registro, ruta: str) -> dict[str, Any]:
         return {"ok": True, "traducible": False, "por_que": t.por_que, "falta": t.falta,
                 "siguiente": "escribir el EA a mano (trader_cargar_ea) y entrar por el probador de MT5"}
     c, nueva = reg.agregar(t.especificacion, "youtube", fuente=r.fuente, riesgo=r.riesgo)
-    return {"ok": True, "traducible": True, "nombre": c["nombre"], "nueva": nueva, "via": t.via,
-            "supuestos": t.supuestos, "estrategia": t.especificacion.describir(), "etapa": c["etapa"]}
+    salida = {"ok": True, "traducible": True, "nombre": c["nombre"], "nueva": nueva, "via": t.via,
+              "supuestos": t.supuestos, "estrategia": t.especificacion.describir(), "etapa": c["etapa"]}
+    if c["etapa"] != PROPUESTA or obtener_historial is None:
+        return salida
+    try:
+        h = await obtener_historial(t.especificacion.simbolo, t.especificacion.temporalidad)
+    except Exception as error:  # noqa: BLE001 - se informa y queda en propuesta
+        return {**salida, "filtro": {"ok": False, "mensaje": f"sin velas para el filtro: {error}"}}
+    prueba = probar_una(reg, c["nombre"], h, spread_puntos, comision_puntos, deslizamiento_puntos)
+    return {**salida, "etapa": (reg.ver(c["nombre"]) or c)["etapa"], "filtro": _corto(prueba) if prueba.get("ok") else prueba}
 
 
 def confirmar_mt5(reg: Registro, nombre: str, ruta_informe: str) -> dict[str, Any]:

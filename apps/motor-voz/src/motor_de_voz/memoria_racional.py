@@ -85,3 +85,31 @@ def armar(
         guardar=GuardadoEnNeon(mem, agente_id),
     )
     return banco, aprendiz
+
+
+ESTRATEGIAS_EN_PROMPT = 8
+CARACTERES_ESTRATEGIA = 240
+
+
+def bloque_estrategias(estrategias: list[dict[str, Any]]) -> str:
+    """Las estrategias que enseno la persona, con tope de cantidad y de largo.
+
+    Antes iban todas enteras, sin tope (prueba de la 0.7.1). Las demas se
+    nombran, y el detalle sale de trader_consultar_memoria o trader_perfil.
+    """
+    if not estrategias:
+        return ""
+    lineas = []
+    for e in estrategias[:ESTRATEGIAS_EN_PROMPT]:
+        desc = str(e.get("descripcion") or "")
+        if len(desc) > CARACTERES_ESTRATEGIA:
+            desc = desc[:CARACTERES_ESTRATEGIA] + "…"
+        lineas.append(f"- {e.get('nombre')}: {desc}")
+    resto = [str(e.get("nombre")) for e in estrategias[ESTRATEGIAS_EN_PROMPT:]]
+    if resto:
+        lineas.append(f"- Tambien: {', '.join(resto[:30])} (detalle con trader_consultar_memoria).")
+    return (
+        "\n\n## Estrategias que te enseno este usuario (memoria persistente):\n" + "\n".join(lineas)
+        + "\nSi te preguntan por una estrategia, antes de decir que no existe buscala con trader_perfil, "
+        "trader_consultar_memoria o trader_fabrica estado, y mira los temas de charlas anteriores."
+    )

@@ -104,7 +104,9 @@ def _raices(texto: str) -> set[str]:
 
     El corte junta "operacion" con "operaciones" sin cargar un diccionario.
     """
-    plano = unicodedata.normalize("NFKD", texto.lower()).encode("ascii", "ignore").decode("ascii")
+    # "BollingerRebote" o "PropiaCruce" son dos palabras: se separan antes de bajar a minusculas.
+    separado = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Za-z])(?=[0-9])|(?<=[0-9])(?=[A-Za-z])", " ", texto)
+    plano = unicodedata.normalize("NFKD", separado.lower()).encode("ascii", "ignore").decode("ascii")
     return {p[:5] for p in re.findall(r"[a-z0-9]{4,}", plano) if p not in _PALABRAS_VACIAS}
 
 

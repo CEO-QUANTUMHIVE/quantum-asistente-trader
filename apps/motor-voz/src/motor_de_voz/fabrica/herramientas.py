@@ -12,7 +12,6 @@ get_chart_history (SIN PROBAR el formato de la respuesta).
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -54,23 +53,28 @@ def registrar(participante: Any, destino: str) -> list[Any]:
             h.simbolo = h.simbolo or simbolo
             h.temporalidad = h.temporalidad or temporalidad
             return h
-        hasta = datetime.now(UTC)
-        desde = hasta - timedelta(days=max(1, dias))
-        respuesta = await _rpc(participante, destino, "trader_mt5", {
-            "herramienta": "get_chart_history",
-            "argumentos": [
-                {"clave": "symbol", "valor": simbolo}, {"clave": "period", "valor": temporalidad},
-                {"clave": "datetime_from", "valor": desde.isoformat()},
-                {"clave": "datetime_to", "valor": hasta.isoformat()},
-            ],
+        # La app baja la historia del MCP en tramos y la deja en un CSV de la PC:
+        # por RPC no entran 30 dias de velas (tope de 15 KB por respuesta).
+        respuesta = await _rpc(participante, destino, "trader_exportar_velas", {
+            "simbolo": simbolo, "temporalidad": temporalidad, "dias": max(1, dias),
         })
-        return datos.Historial(simbolo, temporalidad, punto or None, datos.velas_de_mcp(respuesta), [], "mcp")
+        ruta = respuesta.get("ruta") if isinstance(respuesta, dict) else None
+        if not ruta:
+            error = respuesta.get("error") if isinstance(respuesta, dict) else None
+            mensaje = (error or {}).get("mensaje") if isinstance(error, dict) else None
+            raise datos.DatosInvalidos(
+                f"MT5 no entrego las velas: {mensaje or respuesta.get('mensaje') or str(respuesta)[:200]}"
+            )
+        h = datos.leer_csv(ruta)
+        h.punto = h.punto or punto or None
+        return h
 
     @llm.function_tool(
         description=(
             "Fabrica de estrategias. accion: proponer_y_probar (la IA propone 'cantidad' estrategias para "
             "simbolo/temporalidad/horario y cada una pasa el filtro con costos y datos no vistos); "
-            "cargar_resumen (ruta de un .md con el resumen de una estrategia de YouTube); confirmar_mt5 "
+            "cargar_resumen (ruta de un .md con el resumen de una estrategia de YouTube; si se traduce pasa "
+            "enseguida por el mismo filtro, con ruta_velas o velas de MT5); confirmar_mt5 "
             "(nombre + ruta del informe del probador de MT5); revisar_sombra (nombre, con velas nuevas); "
             "revisar_cuenta (nombre + resultados: plata de cada operacion cerrada del EA en demo o real); "
             "estado; plan (que EA va en que cuenta); codigo_ea (el .mq5 de la etapa, para trader_cargar_ea); "
@@ -118,7 +122,12 @@ def registrar(participante: Any, destino: str) -> list[Any]:
             if accion == "codigo_ea":
                 return _json(servicio.codigo_ea(reg, nombre))
             if accion == "cargar_resumen":
-                return _json(await servicio.cargar_resumen(reg, ruta))
+                async def _velas(simbolo_: str, temporalidad_: str) -> datos.Historial:
+                    return await _historial(ruta_velas, simbolo_, temporalidad_, dias, punto)
+
+                return _json(await servicio.cargar_resumen(
+                    reg, ruta, _velas, spread_puntos=spread_puntos or None, comision_puntos=comision_puntos,
+                    deslizamiento_puntos=deslizamiento_puntos))
             if accion == "confirmar_mt5":
                 return _json(servicio.confirmar_mt5(reg, nombre, ruta))
             if accion == "revisar_cuenta":

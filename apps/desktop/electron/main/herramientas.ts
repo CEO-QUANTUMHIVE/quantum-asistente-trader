@@ -1,6 +1,8 @@
 /** Ejecuta en Windows las herramientas declaradas a Gemini Live. */
 
 import { spawn } from 'node:child_process';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
 import { app, shell } from 'electron';
 import {
   esAccionNavegacion,
@@ -195,6 +197,12 @@ async function ejecutarUna(
       case 'trader_mt5': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         output = JSON.stringify(await servicios.trader.traderMt5(args as Record<string, unknown>));
+        break;
+      }
+      case 'trader_exportar_velas': {
+        if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        const carpeta = join(process.env['LOCALAPPDATA'] ?? homedir(), 'QuantumTrader', 'datos');
+        output = JSON.stringify(await servicios.trader.exportarVelas(args as Record<string, unknown>, carpeta));
         break;
       }
       case 'trader_buscar_en_pantalla': {

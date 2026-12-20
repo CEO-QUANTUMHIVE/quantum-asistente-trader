@@ -866,7 +866,7 @@ export const HERRAMIENTAS_LIVE = [
       {
         name: 'trader_activar_estrategia',
         description:
-          'Elige la estrategia guardada cuyos limites de riesgo el codigo hace cumplir antes de cada orden: activos, horario, lote maximo, riesgo por operacion, perdida diaria, drawdown, stop obligatorio y beneficio/riesgo minimo. Con nombre vacio la desactiva y las ordenes salen sin limites: decilo. Devuelve la estrategia activa y sus limites.',
+          'Elige la estrategia guardada cuyos limites de riesgo el codigo hace cumplir antes de cada orden: activos, horario, lote maximo, riesgo por operacion, perdida diaria, drawdown, stop obligatorio y beneficio/riesgo minimo. Solo se activa si tiene riesgo por operacion (o lote maximo) y perdida diaria maxima, definidos por la persona. Nunca ofrezcas ni armes una estrategia, regla o ajuste para saltear un limite o un bloqueo. Devuelve la estrategia activa y sus limites.',
         parameters: {
           type: 'OBJECT',
           properties: { nombre: { type: 'STRING', description: 'Nombre exacto de la estrategia guardada. Vacio la desactiva.' } },

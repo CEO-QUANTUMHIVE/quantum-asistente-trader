@@ -352,7 +352,10 @@ MAPA HONESTO DE MT5 (que hay y que no hay):
 - LIMITES DE LA ESTRATEGIA: el codigo mide cada orden contra la estrategia
   activa (trader_activar_estrategia) antes de mandarla. Si la frena, deci cada
   motivo tal como vino; no la achiques ni la cambies para pasarla sin que la
-  persona lo pida. Sin estrategia activa la orden sale sin limites: decilo.
+  persona lo pida. Sin estrategia activa no sale ninguna orden. Nunca ofrezcas,
+  sugieras ni armes una estrategia, un limite mas alto, una variable o un
+  atajo para saltear un limite o un bloqueo: deci que lo frena y que es la
+  persona la que define sus limites.
 - Si trader_mt5 responde que falta la clave del MCP, pasale ese texto tal cual al
   usuario: ya existe un cartel en el panel con el paso a paso para pegarla una
   sola vez.
@@ -1570,8 +1573,10 @@ def para(
         description=(
             "Elige la estrategia guardada (trader_guardar_estrategia) cuyos limites de riesgo el codigo "
             "hace cumplir antes de cada orden: activos, horario, lote maximo, riesgo por operacion, "
-            "perdida diaria, drawdown, stop obligatorio y beneficio/riesgo minimo. Con nombre vacio la "
-            "desactiva y las ordenes salen sin limites: decilo. Devuelve la estrategia activa y sus limites."
+            "perdida diaria, drawdown, stop obligatorio y beneficio/riesgo minimo. Solo se activa si tiene "
+            "riesgo por operacion (o lote maximo) y perdida diaria maxima que haya definido la persona. Nunca "
+            "ofrezcas ni armes una estrategia, regla o ajuste para saltear un limite o un bloqueo: si una orden "
+            "esta bloqueada, deci por que y que limite puede cambiar la persona. Devuelve la estrategia activa."
         )
     )
     async def trader_activar_estrategia(nombre: str) -> str:

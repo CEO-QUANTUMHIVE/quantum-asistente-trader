@@ -26,7 +26,8 @@ Este modulo no importa livekit, para poder probarlo sin sala ni worker.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from typing import Any
 
 TIPO_IMAGEN = "image_content"
@@ -37,7 +38,10 @@ DATOS = (
     "Saldo, posiciones, precios y si MT5 o TradingView están conectados: decilo "
     "solo si lo devolvió una herramienta. Si no lo tenés, llamá la herramienta "
     "antes de contestar. Nunca lo inventes, no lo supongas y no lo leas de una "
-    "imagen: una captura puede estar vieja o mal leída."
+    "imagen: una captura puede estar vieja o mal leída. Tampoco digas que una "
+    "estrategia, un bot, una cuenta o un archivo existe o no existe si en este "
+    "turno no lo consultaste con una herramienta ni está en la memoria de este "
+    "turno: consultalo primero, y si no podés, decí que no lo pudiste mirar."
 )
 
 VOZ = (
@@ -87,7 +91,7 @@ def armar(
     mas los ultimos (ver `episodios.py`), ya con cuando fueron.
     """
     # Sin la fecha, "el ultimo ano" salia de junio a junio estando en diciembre.
-    partes = [ENCABEZADO, f"Hoy es {date.today().isoformat()}.", DATOS]
+    partes = [ENCABEZADO, cuando(), DATOS]
     if hablada:
         partes.append(VOZ)
     if pantalla_posible and not vision:
@@ -106,6 +110,25 @@ def armar(
             + "; ".join(temas)
         )
     return "\n".join(partes)
+
+
+_DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+
+
+def cuando(ahora: datetime | None = None) -> str:
+    """Fecha y hora reales, en la PC y en Nueva York, en cada turno.
+
+    Sin esto el modelo inventaba la hora (prueba de la 0.7.1): decía que era la
+    apertura de Nueva York un domingo. El motor corre en la PC de la persona,
+    así que la hora local es la suya.
+    """
+    local = (ahora or datetime.now().astimezone()).astimezone()
+    ny = local.astimezone(ZoneInfo("America/New_York"))
+    return (
+        f"Ahora: {_DIAS[local.weekday()]} {local.date().isoformat()}, {local:%H:%M} en la PC de la persona; "
+        f"en Nueva York son las {ny:%H:%M} del {_DIAS[ny.weekday()]}. Usá esta hora, no otra; "
+        "la del servidor del bróker sale de las herramientas de MT5."
+    )
 
 
 def pegar_en(

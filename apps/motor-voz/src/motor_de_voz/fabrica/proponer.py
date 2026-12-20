@@ -118,15 +118,26 @@ async def con_groq(base: dict[str, Any], probadas: list[dict[str, Any]], cantida
     extra: dict[str, Any] = {}
     if modelo.startswith("openai/gpt-oss"):
         extra["reasoning_effort"] = "low"
+    # json_validate_failed (prueba de la 0.7.1): Groq corta cuando el modelo no
+    # cierra el JSON, casi siempre por falta de tokens. Mas tokens, menos
+    # temperatura y un reintento; si vuelve a fallar, el error sube y la vuelta
+    # se frena (no sigue al azar).
     async with AsyncOpenAI(api_key=clave, base_url=GROQ_URL) as cliente:
-        respuesta = await cliente.chat.completions.create(
-            model=modelo,
-            messages=[{"role": "system", "content": INSTRUCCIONES}, {"role": "user", "content": pedido}],
-            response_format={"type": "json_object"},
-            temperature=0.9,
-            max_tokens=1500,
-            **extra,
-        )
+        for intento in (1, 2):
+            try:
+                respuesta = await cliente.chat.completions.create(
+                    model=modelo,
+                    messages=[{"role": "system", "content": INSTRUCCIONES}, {"role": "user", "content": pedido}],
+                    response_format={"type": "json_object"},
+                    temperature=0.6,
+                    max_tokens=4000,
+                    **extra,
+                )
+                break
+            except Exception as error:  # noqa: BLE001 - solo se reintenta el JSON roto
+                if intento == 2 or "json_validate_failed" not in str(error):
+                    raise
+                logger.warning("fabrica | Groq devolvio JSON invalido, reintento")
     texto = respuesta.choices[0].message.content if respuesta.choices else ""
     return interpretar(texto or "", base)
 

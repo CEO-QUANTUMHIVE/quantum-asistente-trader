@@ -4,7 +4,7 @@
     uv run python -m motor_de_voz.fabrica resumen docs/fabrica/resumenes/ejemplo.md
     uv run python -m motor_de_voz.fabrica estado
 
-Usa GROQ_API_KEY del .env si esta; sin clave, propone al azar (--sin-ia lo fuerza).
+Usa GROQ_API_KEY del .env. Si la IA falla, la vuelta se frena y lo dice; al azar solo con --sin-ia.
 """
 
 from __future__ import annotations
@@ -39,6 +39,9 @@ def main(argv: list[str] | None = None) -> int:
     ciclo.add_argument("--sin-ia", action="store_true")
     resumen = sub.add_parser("resumen")
     resumen.add_argument("ruta")
+    resumen.add_argument("--velas", default="", help="CSV de QH_ExportarVelas para pasar el filtro")
+    resumen.add_argument("--punto", type=float, default=0.0)
+    resumen.add_argument("--spread", type=float, default=0.0)
     sub.add_parser("estado")
     sub.add_parser("plan")
     a = p.parse_args(argv)
@@ -48,7 +51,13 @@ def main(argv: list[str] | None = None) -> int:
     elif a.orden == "plan":
         salida = servicio.plan(reg)
     elif a.orden == "resumen":
-        salida = asyncio.run(servicio.cargar_resumen(reg, a.ruta))
+        async def _velas(simbolo: str, temporalidad: str) -> datos.Historial:
+            h = datos.leer_csv(a.velas)
+            h.punto = h.punto or a.punto or None
+            return h
+
+        salida = asyncio.run(servicio.cargar_resumen(reg, a.ruta, _velas if a.velas else None,
+                                                     spread_puntos=a.spread or None))
     else:
         h = datos.leer_csv(a.velas)
         h.punto = h.punto or a.punto or None

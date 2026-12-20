@@ -18,8 +18,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 import zlib
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from motor_de_voz import evaluar_backtest
@@ -56,6 +58,59 @@ FALLOS_SEGUIDOS = 3
 RECORDAR_CARTEL_S = 20
 
 
+_HORARIO = re.compile(
+    r"(?:\bde|\bentre|\bdesde)\s+(?:las\s+)?(\d{1,2})(?:[:.]\d{2})?\s*(?:hs|h|horas)?\s*"
+    r"(?:a|y|hasta)\s+(?:las\s+)?(\d{1,2})(?:[:.]\d{2})?\b",
+    re.IGNORECASE,
+)
+
+
+def horario_pedido(texto: str) -> tuple[int, int] | None:
+    """"de 16 a 18", "entre las 9 y las 11": el horario que dijo la persona."""
+    m = _HORARIO.search(texto or "")
+    if not m:
+        return None
+    a, b = int(m.group(1)), int(m.group(2))
+    return (a, b) if a <= 23 and b <= 24 and a != b else None
+
+
+def a_hora_servidor(hora: int, diferencia_persona: int, diferencia_servidor: int) -> int:
+    """Hora de la persona a hora del servidor (diferencias con UTC, en horas)."""
+    return (hora - diferencia_persona + diferencia_servidor) % 24
+
+
+def diferencia_servidor(respuesta: Any) -> int | None:
+    """Horas entre el servidor del broker y UTC, de get_time_information.
+
+    El servidor da la hora del ultimo tick: con el mercado cerrado puede estar
+    vieja. Si no cae cerca de una hora justa, no se usa.
+    """
+    dato = respuesta.get("resultado", respuesta) if isinstance(respuesta, dict) else None
+    if not isinstance(dato, dict):
+        return None
+
+    def _momento(valor: Any) -> datetime | None:
+        if isinstance(valor, (int, float)) and valor > 0:
+            return datetime.fromtimestamp(float(valor), UTC)
+        if isinstance(valor, str) and valor.strip():
+            try:
+                d = datetime.fromisoformat(valor.strip().replace("Z", "+00:00"))
+            except ValueError:
+                return None
+            return d if d.tzinfo else d.replace(tzinfo=UTC)
+        return None
+
+    utc = _momento(dato.get("utc_time"))
+    servidor = _momento(dato.get("trade_server_last_known_time") or dato.get("trade_server_time"))
+    if utc is None or servidor is None:
+        return None
+    horas = (servidor - utc).total_seconds() / 3600
+    redondo = round(horas)
+    if abs(horas - redondo) > 0.25 or abs(redondo) > 14:
+        return None
+    return redondo
+
+
 def generar(datos: dict[str, Any], pedido: str = "") -> dict[str, Any]:
     """El pedido para la app: el codigo y lo que hay que saber del bot.
 
@@ -71,6 +126,11 @@ def generar(datos: dict[str, Any], pedido: str = "") -> dict[str, Any]:
     motivo = coherencia(e, pedido)
     if motivo:
         return {"ok": False, "tipo": "NO_SE_GENERAR", "mensaje": motivo}
+    pedido_horario = horario_pedido(pedido)
+    if pedido_horario and not e.con_horario:
+        return {"ok": False, "tipo": "FALTA_HORARIO",
+                "mensaje": f"la persona pidio operar de {pedido_horario[0]} a {pedido_horario[1]}: pasa "
+                           "hora_desde y hora_hasta; sin horario no se genera."}
     return {
         "ok": True,
         "nombre": e.nombre,
@@ -233,7 +293,9 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
             "activa (trader_cargar_estrategia) o preguntaselos a la persona; nunca los inventes. Un stop "
             "menor a 3 veces el spread se rechaza. No opera. Devuelve la regla exacta del EA, el simbolo "
             "del broker y cuanta plata es el stop y el take profit: decilo todo. Repetir el nombre "
-            "reemplaza el bot anterior."
+            "reemplaza el bot anterior. Si la persona dijo un horario (ej. de 16 a 18), pasalo en "
+            "hora_desde y hora_hasta, en su hora (horario_en=persona): el codigo lo pasa a la hora del "
+            "servidor; sin eso el bot no se genera."
         )
     )
     async def trader_generar_ea(
@@ -255,13 +317,28 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
         rsi_sobreventa: float = 30.0,
         rsi_sobrecompra: float = 70.0,
         ruptura_velas: int = 20,
+        hora_desde: int = -1,
+        hora_hasta: int = -1,
+        horario_en: Literal["persona", "servidor"] = "persona",
     ) -> str:
+        if hora_desde >= 0 and hora_hasta >= 0 and horario_en == "persona":
+            dif_servidor = diferencia_servidor(await _rpc(participante, destino, "trader_mt5", {
+                "herramienta": "get_time_information", "argumentos": {}}))
+            if dif_servidor is None:
+                return json.dumps({"ok": False, "tipo": "SIN_HORA_SERVIDOR", "mensaje": (
+                    "No pude leer la hora del servidor del broker (con el mercado cerrado puede estar vieja). "
+                    "Pedile a la persona el horario en hora del servidor de MT5 y usa horario_en=servidor.")},
+                    ensure_ascii=False)
+            dif_persona = round((datetime.now().astimezone().utcoffset() or timedelta()).total_seconds() / 3600)
+            hora_desde = a_hora_servidor(hora_desde, dif_persona, dif_servidor)
+            hora_hasta = a_hora_servidor(hora_hasta, dif_persona, dif_servidor)
         datos = _datos(
             nombre=nombre, simbolo=simbolo, temporalidad=temporalidad, tipo=tipo, lado=lado, lote=lote,
             stop_puntos=stop_puntos, tp_puntos=tp_puntos, media_rapida=media_rapida,
             media_lenta=media_lenta, tipo_media=tipo_media, rsi_periodo=rsi_periodo,
             rsi_sobreventa=rsi_sobreventa, rsi_sobrecompra=rsi_sobrecompra, ruptura_velas=ruptura_velas,
             bollinger_periodo=bollinger_periodo, bollinger_desviaciones=bollinger_desviaciones,
+            hora_desde=hora_desde if hora_desde >= 0 else None, hora_hasta=hora_hasta if hora_hasta >= 0 else None,
         )
         pedido = generar(datos, regla_pedida)
         if pedido.pop("ok") is not True:

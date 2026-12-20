@@ -75,6 +75,10 @@ class Vectorizador:
     async def vector(self, texto: str) -> list[float]:
         return (await asyncio.to_thread(self._calcular, [texto]))[0]
 
+    async def vectores(self, textos: list[str]) -> list[list[float]]:
+        """Varios de una vez (las fichas de las herramientas al arrancar)."""
+        return await asyncio.to_thread(self._calcular, textos) if textos else []
+
     @property
     def listo(self) -> bool:
         return self._modelo is not None

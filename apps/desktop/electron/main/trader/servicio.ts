@@ -1,3 +1,5 @@
+import { faltanLimitesMinimos } from './riesgo-minimo.js';
+import { csvDeVelas, nombreDeArchivo, TEMPORALIDADES, tramos, velasDe } from './exportar-velas.js';
 import { anotarSpread, contextoDeMercado, LECTURAS_DE_PRECIO, nombresDeLaLista, resolverSimbolo } from './lectura-mt5.js';
 import { randomUUID } from 'node:crypto';
 import { CATEGORIAS_MEMORIA, type CategoriaMemoria, type MemoriaTrader } from './memoria.js';
@@ -64,7 +66,7 @@ const RETCODE_HECHO = 10009;
 
 export const SIN_ESTRATEGIA = '(ninguna activa)';
 export const MOTIVO_SIN_ESTRATEGIA =
-  'No hay estrategia activa: activá una con trader_activar_estrategia antes de operar. Sin estrategia no sale ninguna orden.';
+  'No hay estrategia activa: la persona tiene que elegir una de sus estrategias con limites de riesgo (riesgo por operacion o lote maximo, y perdida diaria). Sin estrategia no sale ninguna orden; no ofrezcas crear una para esquivar esto.';
 
 function resumenEnvio(respuesta: unknown): { ejecutada: boolean; retcode: number | null; detalle: unknown } {
   const resultado = (respuesta as { resultado?: { retcode?: unknown; comment?: unknown } } | null)?.resultado;
@@ -947,6 +949,49 @@ export class ServicioTrader {
     };
   }
 
+  /**
+   * Velas de MT5 de los últimos `dias` a un CSV en la PC: para la fábrica.
+   * Devuelve la ruta, no las velas (el RPC con el motor no lleva más de 15 KB).
+   */
+  async exportarVelas(args: Record<string, unknown>, carpeta: string): Promise<unknown> {
+    if (!this.mt5Mcp || !this.mt5Mcp.hayClave()) throw new ErrorMt5('MetaTrader 5 no esta conectado por su MCP.');
+    const pedido = String(args['simbolo'] ?? '').trim();
+    const temporalidad = String(args['temporalidad'] ?? '').trim().toUpperCase();
+    const dias = Math.min(400, Math.max(1, Math.round(Number(args['dias'] ?? 30)) || 30));
+    if (!pedido) throw new ErrorValidacion('Falta el simbolo.');
+    if (!TEMPORALIDADES[temporalidad]) throw new ErrorValidacion(`temporalidad: una de ${Object.keys(TEMPORALIDADES).join(', ')}.`);
+    const simbolo = await this.simboloDelBroker(pedido);
+    const hasta = new Date();
+    const desde = new Date(hasta.getTime() - dias * 86_400_000);
+    const velas: Array<Record<string, unknown>> = [];
+    for (const [a, b] of tramos(desde, hasta, temporalidad)) {
+      const dato = await como(
+        this.mt5Mcp.llamar('get_chart_history', {
+          symbol: simbolo, period: temporalidad, datetime_from: a.toISOString(), datetime_to: b.toISOString(),
+        }),
+        ErrorMt5,
+      );
+      try {
+        velas.push(...velasDe(dato));
+      } catch {
+        // Un tramo sin velas (fin de semana, feriado) no corta la exportación.
+      }
+    }
+    if (!velas.length) throw new ErrorMt5(`MT5 no devolvio velas de ${simbolo} ${temporalidad} en ${dias} dias.`);
+    let punto: number | null = null;
+    try {
+      if (this.mt5Local && (await this.mt5Local.disponible())) punto = (await this.mt5Local.simbolo(simbolo)).punto;
+    } catch {
+      punto = null;
+    }
+    const { mkdir, writeFile } = await import('node:fs/promises');
+    const { join } = await import('node:path');
+    await mkdir(carpeta, { recursive: true });
+    const ruta = join(carpeta, nombreDeArchivo(simbolo, temporalidad));
+    await writeFile(ruta, csvDeVelas(simbolo, temporalidad, punto, velas), 'utf8');
+    return { ok: true, ruta, simbolo, temporalidad, dias, velas: velas.length, punto };
+  }
+
   /** Nombres ya resueltos ("US30" → "US30.cash"), por sesión. */
   private readonly simbolosResueltos = new Map<string, string>();
 
@@ -1297,20 +1342,29 @@ export class ServicioTrader {
     const nombre = String(args['nombre'] ?? '').trim();
     if (!nombre) {
       // El modelo no puede dejar la cuenta sin límites: sólo cambiar de estrategia.
-      throw new ErrorValidacion('Hay que nombrar la estrategia a activar. Para operar sin limites, guarda y activa una estrategia sin limites.');
+      // (Hasta el 20/12/2026 este mensaje sugería "activá una estrategia sin
+      // límites", y el asistente lo ofreció para esquivar el bloqueo.)
+      throw new ErrorValidacion(
+        'Hay que nombrar la estrategia a activar. Sin estrategia activa con limites de riesgo, las ordenes quedan bloqueadas.',
+      );
     }
     const entrada = await this.memoria.estrategia(nombre);
     if (!entrada) throw new ErrorValidacion(`No hay una estrategia guardada con el nombre "${nombre}".`);
     const nombreGuardado = String(entrada.datos?.['nombre'] ?? nombre);
-    await this.almacenLimites.activar(nombreGuardado);
     const config = configuracionDeEstrategia(entrada.datos);
-    const sinLimites = Object.keys(config.limites).length === 0 && config.porActivo.length === 0;
+    const faltan = faltanLimitesMinimos(config.limites);
+    if (faltan.length) {
+      throw new ErrorValidacion(
+        `La estrategia "${nombreGuardado}" no tiene los limites minimos de riesgo (${faltan.join(' y ')}), asi que no se activa. ` +
+          'Los limites los define la persona; el asistente no los inventa ni arma estrategias para esquivarlos.',
+      );
+    }
+    await this.almacenLimites.activar(nombreGuardado);
     return {
       estrategiaActiva: nombreGuardado,
       activos: config.activos,
       limites: config.limites,
       limitesPorActivo: config.porActivo,
-      ...(sinLimites ? { aviso: 'La estrategia no tiene limites de riesgo guardados: solo se controlan sus activos.' } : {}),
     };
   }
 

@@ -89,6 +89,47 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/arreglos-071`, 20/12/2026
+
+Sale de `quantumcore/fabrica-estrategias` (8403b1e) unida con la 0.7.1 de
+`quantumcore/bloqueantes-ordenes-mt5` (d431352 y lo que Hola subió después).
+
+Arreglos de la prueba de la 0.7.1:
+- (a) Riesgo: `trader_activar_estrategia` solo activa una estrategia con riesgo
+  por operación (o lote máximo) y pérdida diaria definidos (`riesgo-minimo.ts`,
+  `QH_RIESGO_MINIMO=0` lo apaga en la PC). El mensaje que sugería "activá una
+  estrategia sin límites" ya no existe; prompt y descripciones prohíben ofrecer
+  atajos para saltear límites o bloqueos.
+- (b) Un resumen de YouTube que se traduce pasa enseguida por el filtro
+  (`cargar_resumen`, también por línea de comandos con `--velas`).
+- (c) Velas de 30 días: la app las baja del MCP en tramos (`trader_exportar_velas`,
+  `exportar-velas.ts`) a `%LOCALAPPDATA%\QuantumTrader\datos\<símbolo>_<tf>.csv` y
+  el motor lee el archivo. Causa: el RPC de LiveKit no lleva más de 15 KB y los
+  argumentos iban como lista.
+- (d) `trader_generar_ea` toma `hora_desde`/`hora_hasta` en hora de la persona y
+  las pasa a hora del servidor con `get_time_information`; si la persona dijo
+  un horario y no viene, no genera.
+- (e) Si Groq falla (json_validate_failed) la fábrica reintenta una vez y, si
+  sigue, frena y avisa; al azar solo con `--sin-ia`.
+- (f) Cada turno lleva la fecha y la hora reales (PC y Nueva York).
+
+Memoria:
+- Herramientas en la memoria vectorial (`memoria_herramientas.py`, tabla
+  `herramientas` en Neon, clave nombre+hash): por turno va un núcleo de 8 y las
+  10 que encuentra la búsqueda (vector más palabras), más las del turno anterior
+  y las usadas. `trader_buscar_herramientas` trae más. Mientras no hay vectores,
+  grupos por palabras (`seleccion_herramientas.py`). `QH_HERRAMIENTAS_TODAS=1`
+  vuelve a mandar todas; `QH_HERRAMIENTAS_POR_TURNO` cambia el tope. Las
+  órdenes pasan siempre por los límites en la app, vayan o no en el pedido.
+- Temas: vector más palabras en común (BollingerRebote ahora se separa en dos
+  palabras), tope de 300 caracteres por tema.
+- Estrategias enseñadas: 8 en el prompt, 240 caracteres cada una; las demás por
+  nombre.
+- Nota de cada turno: no afirmar que algo existe o no sin consultarlo.
+- Scripts para la PC: `scripts/medir_herramientas.py` (tokens y aciertos con
+  17 frases) y `scripts/verificar_memoria.py` (Neon: tablas, temas por turno,
+  topes).
+
 ## Rama `quantumcore/sinteticos`, 20/12/2026
 
 Sale de `quantumcore/fabrica-estrategias` (ed2ab53). Pedido de Sergio: índices

@@ -54,7 +54,7 @@ from motor_de_voz import (
     superherramientas,
     vectores,
 )
-from motor_de_voz import episodios, episodios_neon, evaluar_backtest, llamada_rechazada, sala
+from motor_de_voz import episodios, episodios_neon, evaluar_backtest, llamada_rechazada, memoria_herramientas, sala, seleccion_herramientas
 from motor_de_voz.bots import herramientas as bots_herramientas
 from motor_de_voz.config import cargar
 from motor_de_voz.transformaciones import normalizar_para_voz
@@ -101,6 +101,9 @@ class Agente(Agent):
         self.temas: episodios.BancoTemas | None = None
         self.inicio_sesion = datetime.now(timezone.utc)
         self._temas_turno: list[str] = []
+        self._vector_turno: list[float] | None = None
+        # Por pedido van solo las herramientas del tema (ver `seleccion_herramientas`).
+        self.seleccion = seleccion_herramientas.Seleccion()
 
     async def on_enter(self) -> None:
         """Lo primero que dice al entrar alguien.
@@ -145,6 +148,7 @@ class Agente(Agent):
             recuerdos=self._relacionados,
             temas=self._temas_turno,
         )
+        tools = self._herramientas_del_turno(chat_ctx, tools)
         if self._llm_vision is not None and self._con_vision():
             modelo = self._llm_vision
             return llamada_rechazada.corregir(
@@ -153,6 +157,22 @@ class Agente(Agent):
         return llamada_rechazada.corregir(
             lambda ctx: Agent.default.llm_node(self, ctx, tools, model_settings), chat_ctx
         )
+
+    def _herramientas_del_turno(self, chat_ctx: llm.ChatContext, tools: list[llm.Tool]) -> list[llm.Tool]:
+        texto = ""
+        for m in reversed(chat_ctx.messages()):
+            if getattr(m, "role", None) == "user":
+                texto = next((p for p in getattr(m, "content", None) or [] if isinstance(p, str)), "")
+                break
+        usadas = [
+            str(getattr(item, "name", ""))
+            for item in (getattr(chat_ctx, "items", None) or [])[-12:]
+            if getattr(item, "type", None) == "function_call"
+        ]
+        elegidas = self.seleccion.elegir(tools, texto, usadas, self._vector_turno)
+        logger.info("herramientas del turno | %d de %d | grupos=%s", len(elegidas), len(tools),
+                    ",".join(sorted(self.seleccion.activos())) or "-")
+        return elegidas
 
     def _con_vision(self) -> bool:
         """Modo ensenanza: el boton Aprender prende la vision (ver `aprendizaje.usa_vision`)."""
@@ -194,10 +214,12 @@ class Agente(Agent):
         """
         self._relacionados = []
         self._temas_turno = []
+        self._vector_turno = None
         banco = self.banco
         con_recuerdos = banco is not None and len(banco) > len(self.fijos)
         con_temas = self.temas is not None and len(self.temas) > 0
-        if not (con_recuerdos or con_temas):
+        con_herramientas = self.seleccion.indice is not None
+        if not (con_recuerdos or con_temas or con_herramientas):
             return
         texto = next((p for p in mensaje.content if isinstance(p, str)), "")
         vector: list[float] | None = None
@@ -206,13 +228,14 @@ class Agente(Agent):
                 vector = await vectores.compartido.vector(texto)
             except Exception:
                 logger.exception("no se pudo buscar en la memoria para este turno")
+        self._vector_turno = vector
         if con_recuerdos and banco is not None and vector is not None:
             self._relacionados = [r.texto for r, _ in banco.relacionados(texto, vector) if r.id not in self.fijos]
         if con_temas and self.temas is not None:
             # Sin vector igual van los ultimos temas: "lo de la otra vez" no
             # depende del modelo de vectores.
             self._temas_turno = episodios.para_el_turno(
-                self.temas, vector, datetime.now(timezone.utc), self.inicio_sesion
+                self.temas, vector, datetime.now(timezone.utc), self.inicio_sesion, texto
             )
 
     async def on_user_turn_completed(
@@ -573,6 +596,10 @@ async def entrypoint(ctx: JobContext) -> None:
 
             tools.extend(fabrica_herramientas.registrar(ctx.room.local_participant, participante.identity))
 
+    seleccion = seleccion_herramientas.Seleccion()
+    if tools and not seleccion.todas:
+        tools.append(seleccion_herramientas.herramienta(seleccion))
+
     modo_aprendizaje = aprendizaje.ModoAprendizaje()
 
     @ctx.room.local_participant.register_rpc_method("quantum.agente.modo")
@@ -589,10 +616,7 @@ async def entrypoint(ctx: JobContext) -> None:
     tareas_aprender: set[asyncio.Task[Any]] = set()
     if contexto_mem:
         if contexto_mem.estrategias:
-            bloque = "\n\n## Estrategias que te enseno este usuario (memoria persistente):\n" + "\n".join(
-                f"- {e['nombre']}: {e['descripcion']}" for e in contexto_mem.estrategias
-            )
-            prompt = prompt + bloque
+            prompt = prompt + memoria_racional.bloque_estrategias(contexto_mem.estrategias)
         if mem is not None and contexto_mem.hay_recuerdos:
             try:
                 banco, aprendiz = memoria_racional.armar(
@@ -619,6 +643,7 @@ async def entrypoint(ctx: JobContext) -> None:
         modo_aprendizaje=modo_aprendizaje,
         llm_vision=motores.llm_de_vision(config),
     )
+    agente.seleccion = seleccion
     if banco is not None:
         agente.banco = banco
         agente.fijos = {r.id for r in banco.fijos()}
@@ -776,8 +801,26 @@ async def entrypoint(ctx: JobContext) -> None:
     # El modelo de vectores se carga despues de arrancar: importarlo traba el
     # loop unos cientos de ms y la primera vez se baja (235 MB). Nada de eso
     # tiene que demorar el saludo.
-    if banco is not None and not vectores.compartido.listo:
+    if banco is not None and not vectores.compartido.listo and not (tools and not seleccion.todas):
         tarea = asyncio.create_task(vectores.compartido.precalentar())
+        tareas_memoria.add(tarea)
+        tarea.add_done_callback(tareas_memoria.discard)
+
+    # Las herramientas en la memoria vectorial (ver `memoria_herramientas`):
+    # mientras se arma el indice, se eligen por grupos de palabras.
+    if tools and not seleccion.todas:
+        async def _indice_de_herramientas() -> None:
+            try:
+                if not vectores.compartido.listo:
+                    await vectores.compartido.precalentar()
+                if not vectores.compartido.listo:
+                    return
+                almacen = memoria_herramientas.HerramientasEnNeon(config.database_url) if config.database_url else None
+                seleccion.indice = await memoria_herramientas.cargar(tools, vectores.compartido, almacen)
+            except Exception:
+                logger.exception("no se pudo armar la memoria de herramientas; sigo por grupos de palabras")
+
+        tarea = asyncio.create_task(_indice_de_herramientas())
         tareas_memoria.add(tarea)
         tarea.add_done_callback(tareas_memoria.discard)
 
