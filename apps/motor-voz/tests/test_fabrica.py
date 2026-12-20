@@ -396,3 +396,11 @@ def test_cli_estado(tmp_path, monkeypatch, capsys):
     assert main(["ciclo", "--velas", str(_csv(tmp_path, _serie(3000, 0.0))), "--cantidad", "2", "--sin-ia"]) == 0
     assert main(["estado"]) == 0
     assert "pruebas_totales" in capsys.readouterr().out
+
+
+def test_un_resumen_de_bollinger_no_se_traduce_a_otra_regla():
+    r = resumenes.leer(RESUMEN.replace("Ruptura_Apertura_NY", "Bollinger_Squeeze").replace("tipo: ruptura\n", ""))
+    t = resumenes.interpretar_ia(
+        '{"traducible": true, "tipo": "ruptura", "ruptura_velas": 20, "lado": "ambos",'
+        ' "stop_puntos": 400, "tp_puntos": 800}', r)
+    assert not t.ok and "no coincide" in t.por_que

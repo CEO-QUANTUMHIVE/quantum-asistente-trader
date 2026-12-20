@@ -38,19 +38,21 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from motor_de_voz.bots.especificacion import EspecificacionInvalida, Especificacion, validar
+from motor_de_voz.bots.especificacion import EspecificacionInvalida, Especificacion, coherencia, validar
 
 OBLIGATORIOS = ("nombre", "autor", "fuente", "activo", "temporalidad")
 RIESGO = ("riesgo_pct", "perdida_diaria_pct", "operaciones_max_dia", "lote_maximo")
 _NUMERICOS = {
     "stop_puntos", "tp_puntos", "media_rapida", "media_lenta", "rsi_periodo", "rsi_sobreventa",
-    "rsi_sobrecompra", "ruptura_velas", "lote", *RIESGO,
+    "rsi_sobrecompra", "ruptura_velas", "lote", "bollinger_periodo", "bollinger_desviaciones", *RIESGO,
 }
 
 TRADUCIR = """Convertís el resumen de una estrategia de trading en UNA regla de un sistema que solo sabe \
 estos tipos: cruce_medias (media_rapida, media_lenta, tipo_media ema|sma), rsi (rsi_periodo, \
 rsi_sobreventa, rsi_sobrecompra: compra al salir de sobreventa, vende al salir de sobrecompra), ruptura \
-(ruptura_velas: cierre fuera del maximo/minimo de las ultimas N velas). Salida solo por stop y TP fijos \
+(ruptura_velas: cierre fuera del maximo/minimo de las ultimas N velas), bollinger_rebote \
+(bollinger_periodo, bollinger_desviaciones: compra si la vela pincha la banda inferior con la mecha y \
+cierra adentro, vende igual en la superior). Salida solo por stop y TP fijos \
 en puntos. Si la regla del autor NO se puede expresar fiel con eso (usa patrones de velas, niveles \
 dibujados a mano, volumen, noticias, varias temporalidades, gestion activa, salidas por tiempo, juicio \
 del trader), NO la aproximes: respondé {"traducible": false, "por_que": "...", "falta": ["..."]}. \
@@ -143,9 +145,13 @@ def directo(r: Resumen) -> Traduccion | None:
         return Traduccion(False, por_que="faltan stop_puntos y tp_puntos: no se inventan", via="directo")
     datos = {**{k: v for k, v in r.campos.items() if k not in (*OBLIGATORIOS, "horario", *RIESGO)}, **_base(r)}
     try:
-        return Traduccion(True, validar(datos), via="directo")
+        e = validar(datos)
     except EspecificacionInvalida as error:
         return Traduccion(False, por_que=str(error), via="directo")
+    motivo = coherencia(e)
+    if motivo:
+        return Traduccion(False, por_que=motivo, via="directo")
+    return Traduccion(True, e, via="directo")
 
 
 def interpretar_ia(texto: str, r: Resumen) -> Traduccion:
@@ -161,6 +167,10 @@ def interpretar_ia(texto: str, r: Resumen) -> Traduccion:
         e = validar({**regla, **_base(r)})
     except (EspecificacionInvalida, TypeError) as error:
         return Traduccion(False, por_que=f"la regla que armo la IA no valida: {error}", via="ia")
+    motivo = coherencia(e)
+    if motivo:
+        # El nombre de la estrategia dice otra regla: no se le pone a algo distinto.
+        return Traduccion(False, por_que=motivo, via="ia")
     return Traduccion(True, e, supuestos=[str(s)[:200] for s in datos.get("supuestos") or []][:10], via="ia")
 
 

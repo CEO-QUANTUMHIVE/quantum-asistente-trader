@@ -33,6 +33,8 @@ funcionó, probá UNA variación cercana y el resto ideas nuevas. Usá solo esto
 - cruce_medias: media_rapida (2-200), media_lenta (mayor que la rapida, hasta 400), tipo_media ema|sma
 - rsi: rsi_periodo (2-50), rsi_sobreventa (5-45), rsi_sobrecompra (55-95)
 - ruptura: ruptura_velas (2-200)
+- bollinger_rebote: bollinger_periodo (5-100), bollinger_desviaciones (1.0-4.0); compra si la vela \
+pincha la banda inferior y cierra adentro, vende si pincha la superior y cierra adentro
 Comunes: lado compra|venta|ambos, stop_puntos y tp_puntos (enteros, en puntos del simbolo), \
 hora_desde y hora_hasta (hora del servidor, enteros, dentro del horario permitido; -1 y -1 = el horario \
 entero). Para intradía el stop y el TP tienen que poder tocarse en pocas horas.
@@ -47,7 +49,8 @@ def _historial(probadas: list[dict[str, Any]]) -> str:
         ent = (c.get("entrenamiento") or {}).get("entrenamiento") or {}
         regla = {k: e[k] for k in ("tipo", "lado", "stop_puntos", "tp_puntos", "hora_desde", "hora_hasta",
                                    "media_rapida", "media_lenta", "tipo_media", "rsi_periodo",
-                                   "rsi_sobreventa", "rsi_sobrecompra", "ruptura_velas")
+                                   "rsi_sobreventa", "rsi_sobrecompra", "ruptura_velas",
+                                   "bollinger_periodo", "bollinger_desviaciones")
                  if k in e}
         if e.get("tipo") != "cruce_medias":
             for k in ("media_rapida", "media_lenta", "tipo_media"):
@@ -57,6 +60,9 @@ def _historial(probadas: list[dict[str, Any]]) -> str:
                 regla.pop(k, None)
         if e.get("tipo") != "ruptura":
             regla.pop("ruptura_velas", None)
+        if e.get("tipo") != "bollinger_rebote":
+            regla.pop("bollinger_periodo", None)
+            regla.pop("bollinger_desviaciones", None)
         lineas.append(
             f"{json.dumps(regla, separators=(',', ':'))} -> ops {ent.get('operaciones')}, "
             f"R {ent.get('r_neto')}, FB {ent.get('factor_beneficio')}"
@@ -150,7 +156,7 @@ def al_azar(base: dict[str, Any], cantidad: int, semilla: int | None = None) -> 
     stop_base = int(base.get("stop_base") or 300)
     salida = []
     for _ in range(cantidad * 3):
-        tipo = azar.choice(("cruce_medias", "rsi", "ruptura"))
+        tipo = azar.choice(("cruce_medias", "rsi", "ruptura", "bollinger_rebote"))
         cruda: dict[str, Any] = {
             "tipo": tipo,
             "lado": azar.choice(("compra", "venta", "ambos")),
@@ -164,6 +170,9 @@ def al_azar(base: dict[str, Any], cantidad: int, semilla: int | None = None) -> 
         elif tipo == "rsi":
             cruda |= {"rsi_periodo": azar.randint(2, 21), "rsi_sobreventa": azar.choice((10, 20, 25, 30)),
                       "rsi_sobrecompra": azar.choice((70, 75, 80, 90))}
+        elif tipo == "bollinger_rebote":
+            cruda |= {"bollinger_periodo": azar.choice((14, 20, 30, 50)),
+                      "bollinger_desviaciones": azar.choice((1.5, 2.0, 2.5, 3.0))}
         else:
             cruda["ruptura_velas"] = azar.randint(5, 120)
         e = _armar(cruda, base)

@@ -11,7 +11,7 @@ import zlib
 from dataclasses import dataclass, field
 from typing import Any
 
-TIPOS = ("cruce_medias", "rsi", "ruptura")
+TIPOS = ("cruce_medias", "rsi", "ruptura", "bollinger_rebote")
 LADOS = ("compra", "venta", "ambos")
 TIPOS_MEDIA = ("sma", "ema")
 
@@ -69,6 +69,9 @@ class Especificacion:
     rsi_sobrecompra: float = 70.0
     # ruptura
     ruptura_velas: int = 20
+    # bollinger_rebote
+    bollinger_periodo: int = 20
+    bollinger_desviaciones: float = 2.0
     magic: int = 0
     # Horario para ABRIR, en hora del servidor de MT5 (la de sus velas). -1 y
     # -1: todo el dia. hasta es exclusivo; si es menor que desde, cruza la
@@ -108,6 +111,12 @@ class Especificacion:
             regla = (
                 f"RSI {self.rsi_periodo} saliendo de sobreventa {self.rsi_sobreventa:g} "
                 f"(compra) o de sobrecompra {self.rsi_sobrecompra:g} (venta)"
+            )
+        elif self.tipo == "bollinger_rebote":
+            regla = (
+                f"rebote en Bandas de Bollinger {self.bollinger_periodo}/{self.bollinger_desviaciones:g}: "
+                "compra si la vela pincha la banda inferior y cierra adentro, vende si pincha la "
+                "superior y cierra adentro"
             )
         else:
             regla = f"cierre fuera del rango de las ultimas {self.ruptura_velas} velas"
@@ -187,6 +196,8 @@ def validar(datos: dict[str, Any]) -> Especificacion:
         rsi_sobreventa=_real(valor("rsi_sobreventa", 30), "rsi_sobreventa", 1, 99),
         rsi_sobrecompra=_real(valor("rsi_sobrecompra", 70), "rsi_sobrecompra", 1, 99),
         ruptura_velas=_entero(valor("ruptura_velas", 20), "ruptura_velas", 2, 1000),
+        bollinger_periodo=_entero(valor("bollinger_periodo", 20), "bollinger_periodo", 2, 500),
+        bollinger_desviaciones=_real(valor("bollinger_desviaciones", 2.0), "bollinger_desviaciones", 0.1, 10.0),
         magic=_entero(valor("magic", magico_para(nombre)), "magic", 1, 2_147_483_647),
         hora_desde=_entero(valor("hora_desde", -1), "hora_desde", -1, 23),
         hora_hasta=_entero(valor("hora_hasta", -1), "hora_hasta", -1, 24),
@@ -204,3 +215,116 @@ def validar(datos: dict[str, Any]) -> Especificacion:
     if tipo == "rsi" and especificacion.rsi_sobreventa >= especificacion.rsi_sobrecompra:
         raise EspecificacionInvalida("rsi_sobreventa tiene que ser menor que rsi_sobrecompra.")
     return especificacion
+
+
+# Lo que dice el nombre o el pedido de la persona -> el tipo que corresponde.
+# None: el generador no sabe hacerlo. Pedido de Sergio (20/12/2026): un bot
+# pedido "de Bollinger" salio con RSI y con ese nombre, sin aviso.
+_PALABRAS: tuple[tuple[str, str | None], ...] = (
+    ("bollinger", "bollinger_rebote"),
+    ("banda", "bollinger_rebote"),
+    ("rsi", "rsi"),
+    ("sobrecompra", "rsi"),
+    ("sobreventa", "rsi"),
+    ("cruce", "cruce_medias"),
+    ("media", "cruce_medias"),
+    ("ema", "cruce_medias"),
+    ("sma", "cruce_medias"),
+    ("ruptura", "ruptura"),
+    ("breakout", "ruptura"),
+    ("macd", None),
+    ("estocast", None),
+    ("stoch", None),
+    ("vwap", None),
+    ("ichimoku", None),
+    ("fibo", None),
+    ("volumen", None),
+    ("volume", None),
+    ("envolvente", None),
+    ("engulf", None),
+    ("pinbar", None),
+    ("pin_bar", None),
+    ("pin", None),
+    ("soporte", None),
+    ("resistencia", None),
+    ("orderblock", None),
+    ("order_block", None),
+    ("fvg", None),
+    ("smc", None),
+    ("liquidez", None),
+    ("divergencia", None),
+    ("supertrend", None),
+    ("parabolic", None),
+    ("sar", None),
+    ("adx", None),
+    ("cci", None),
+    ("keltner", None),
+    ("donchian", None),
+    ("pivot", None),
+    ("noticia", None),
+    ("scalp", None),
+    ("grid", None),
+    ("martingala", None),
+)
+
+
+def _sin_tildes(texto: str) -> str:
+    import unicodedata
+
+    t = unicodedata.normalize("NFKD", texto)
+    return "".join(c for c in t if not unicodedata.combining(c))
+
+
+def _trozos(texto: str) -> list[str]:
+    """Palabras en minuscula. Separa CamelCase: "BollingerRebote" -> bollinger, rebote."""
+    separado = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", _sin_tildes(texto))
+    return re.findall(r"[a-z0-9]+", separado.lower())
+
+
+def tipos_mencionados(texto: str) -> tuple[set[str], set[str]]:
+    """(tipos que el texto pide, cosas que pide y el generador no sabe hacer).
+
+    Claves de 3 letras o menos: palabra exacta (rsi, ema, sar). Mas largas:
+    comienzo de palabra (bandas, estocastico, fibonacci). Con guion bajo:
+    las palabras seguidas (order_block).
+    """
+    trozos = _trozos(texto)
+    juntos = "_" + "_".join(trozos) + "_"
+    sabe: set[str] = set()
+    no_sabe: set[str] = set()
+    for clave, tipo in _PALABRAS:
+        if "_" in clave:
+            hallado = f"_{clave}" in juntos
+        elif len(clave) <= 3:
+            hallado = clave in trozos
+        else:
+            hallado = any(t.startswith(clave) for t in trozos)
+        if hallado:
+            if tipo:
+                sabe.add(tipo)
+            else:
+                no_sabe.add(clave)
+    return sabe, no_sabe
+
+
+def coherencia(e: "Especificacion", pedido: str = "") -> str | None:
+    """None si el EA hace lo que dice el nombre y lo que pidio la persona.
+
+    Si no, el motivo, para decirlo y NO generar: nunca se reemplaza la regla
+    pedida por otra ni se deja el nombre pedido sobre una regla distinta.
+    """
+    for fuente, texto in (("el pedido", pedido), ("el nombre", e.nombre)):
+        if not texto:
+            continue
+        sabe, no_sabe = tipos_mencionados(texto)
+        if no_sabe:
+            return (
+                f"{fuente} pide {', '.join(sorted(no_sabe))} y el generador no sabe hacerlo. Sabe: "
+                f"{', '.join(TIPOS)}. Decíselo tal cual a la persona; no lo reemplaces por otra regla."
+            )
+        if sabe and e.tipo not in sabe:
+            return (
+                f"{fuente} habla de {', '.join(sorted(sabe))} y el EA seria {e.tipo}: no coincide. "
+                "Generá el tipo pedido o, si no existe, decí que no sabés hacerlo."
+            )
+    return None

@@ -11,6 +11,8 @@ from motor_de_voz.bots import herramientas as bh
 from tests.test_esquema_groq import _objetos_sin_forbid, _union_ambigua
 
 BASE = {"nombre": "Cruce9_21", "simbolo": "EURUSD", "temporalidad": "H1", "tipo": "cruce_medias"}
+# trader_generar_ea exige lo que pidio la persona, el stop y el TP (20/12/2026).
+EA = {**BASE, "regla_pedida": "cruce de medias 9 y 21", "stop_puntos": 300, "tp_puntos": 600}
 
 
 def _velas(cierres):
@@ -41,7 +43,7 @@ def _herramienta(nombre, monkeypatch, respuestas, avisar=None):
 
 def test_generar_manda_el_codigo_a_la_app(monkeypatch) -> None:
     generar, pedidos = _herramienta("trader_generar_ea", monkeypatch, [{"ok": True, "compilado": True}])
-    assert json.loads(asyncio.run(generar(**BASE)))["compilado"] is True
+    assert json.loads(asyncio.run(generar(**EA)))["compilado"] is True
     [(rpc, datos)] = pedidos
     assert rpc == "trader_instalar_ea"
     assert "OnTick" in datos["codigo"] and datos["nombre"] == "Cruce9_21"
@@ -51,7 +53,7 @@ def test_generar_manda_el_codigo_a_la_app(monkeypatch) -> None:
 
 def test_generar_rechaza_spec_invalida_sin_llamar_a_la_app(monkeypatch) -> None:
     generar, pedidos = _herramienta("trader_generar_ea", monkeypatch, [])
-    r = json.loads(asyncio.run(generar(**{**BASE, "nombre": "../fuera"})))
+    r = json.loads(asyncio.run(generar(**{**EA, "nombre": "../fuera"})))
     assert r["ok"] is False and r["tipo"] == "VALIDATION_ERROR"
     assert pedidos == []
 

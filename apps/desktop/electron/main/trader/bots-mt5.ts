@@ -243,6 +243,9 @@ function nombreValido(valor: unknown): string {
   return nombre;
 }
 
+/** El stop tiene que ser al menos esto por el spread actual (igual que InpMinStopSpreads del EA). */
+export const STOP_MINIMO_EN_SPREADS = 3;
+
 export class BotsMt5 {
   private trabajo: TrabajoBot | null = null;
   private readonly esperar: (ms: number) => Promise<void>;
@@ -285,6 +288,15 @@ export class BotsMt5 {
     }
     if (!(Math.min(ficha.stopPuntos, ficha.tpPuntos) >= simbolo.distanciaMinima)) {
       throw new ErrorValidacion(`El bróker pide SL y TP a ${simbolo.distanciaMinima} puntos o más en ${simbolo.simbolo}.`);
+    }
+    // Un stop casi del tamaño del spread pierde casi siempre por costo (prueba
+    // del 20/12/2026: stop de 300 puntos con spread de 260, 8 de cada 10 perdidas).
+    if (simbolo.spread > 0 && ficha.stopPuntos < STOP_MINIMO_EN_SPREADS * simbolo.spread) {
+      throw new ErrorValidacion(
+        `El stop de ${ficha.stopPuntos} puntos es menos de ${STOP_MINIMO_EN_SPREADS} veces el spread actual de ` +
+          `${simbolo.simbolo} (${simbolo.spread} puntos): perdería casi siempre por costo. Usá el stop de la ` +
+          'estrategia o pedíselo a la persona.',
+      );
     }
 
     await mkdir(experts, { recursive: true });

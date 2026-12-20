@@ -49,6 +49,7 @@ input bool   InpSoloDemo = $solo_demo;   // la beta solo opera en cuentas demo
 input long   InpCuenta = $cuenta;        // numero de cuenta confirmado; 0 = sin restriccion
 input int    InpHoraDesde = $hora_desde;  // hora del servidor desde la que abre; -1 = todo el dia
 input int    InpHoraHasta = $hora_hasta;  // hora del servidor hasta la que abre (exclusiva)
+input double InpMinStopSpreads = 3.0; // el stop tiene que ser al menos esto por el spread
 """
 )
 
@@ -116,6 +117,10 @@ string MotivoParaNoArrancar()
       (paso > 0 && MathAbs(MathRound(InpLote / paso) * paso - InpLote) > paso / 1000.0))
       return(StringFormat("el lote %g no sirve en %s: minimo %g, maximo %g, paso %g",
                           InpLote, _Symbol, minimo, maximo, paso));
+   long spread = SymbolInfoInteger(_Symbol, SYMBOL_SPREAD);
+   if(spread > 0 && InpStopPuntos < InpMinStopSpreads * spread)
+      return(StringFormat("el stop de %d puntos es menos de %g veces el spread actual (%I64d puntos): "
+                          "pierde casi siempre por costo", InpStopPuntos, InpMinStopSpreads, spread));
    long distancia = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
    if(InpStopPuntos < distancia || InpTakeProfitPuntos < distancia)
       return(StringFormat("el broker pide SL y TP a %I64d puntos o mas en %s", distancia, _Symbol));
@@ -317,6 +322,33 @@ int Senal()
 """
 )
 
+_BOLLINGER = Template(
+    """input int    InpBandasPeriodo = $periodo;
+input double InpBandasDesviaciones = $desviaciones;
+
+int hBandas = INVALID_HANDLE;
+
+// 1 compra, -1 venta, 0 nada. Vela 1 (cerrada): pincha la banda con la mecha
+// y cierra adentro. Mismas bandas que iBands (desvio poblacional, cierre).
+int Senal()
+{
+   double sup[], inf[];
+   if(CopyBuffer(hBandas, 1, 1, 1, sup) != 1 || CopyBuffer(hBandas, 2, 1, 1, inf) != 1)
+      return(0);
+   double alto = iHigh(_Symbol, InpTemporalidad, 1);
+   double bajo = iLow(_Symbol, InpTemporalidad, 1);
+   double cierre = iClose(_Symbol, InpTemporalidad, 1);
+   if(cierre == 0)
+      return(0);
+   if(bajo <= inf[0] && cierre > inf[0])
+      return(1);
+   if(alto >= sup[0] && cierre < sup[0])
+      return(-1);
+   return(0);
+}
+"""
+)
+
 _FALLO_HANDLE = """   if($h == INVALID_HANDLE)
    {
       PrintFormat("$nombre: no se pudo crear el indicador (error %d)", GetLastError());
@@ -380,6 +412,14 @@ def generar(e: Especificacion, solo_demo: bool = True, cuenta: int = 0) -> str:
             _FALLO_HANDLE
         ).substitute(h="hRsi", nombre=e.nombre)
         liberar = "   if(hRsi != INVALID_HANDLE)\n      IndicatorRelease(hRsi);"
+    elif e.tipo == "bollinger_rebote":
+        partes.append(_BOLLINGER.substitute(periodo=e.bollinger_periodo,
+                                            desviaciones=_numero(e.bollinger_desviaciones)))
+        crear = (
+            "   hBandas = iBands(_Symbol, InpTemporalidad, InpBandasPeriodo, 0, InpBandasDesviaciones, PRICE_CLOSE);\n"
+            + Template(_FALLO_HANDLE).substitute(h="hBandas", nombre=e.nombre)
+        )
+        liberar = "   if(hBandas != INVALID_HANDLE)\n      IndicatorRelease(hBandas);"
     else:
         partes.append(_RUPTURA.substitute(velas=e.ruptura_velas))
         crear = ""

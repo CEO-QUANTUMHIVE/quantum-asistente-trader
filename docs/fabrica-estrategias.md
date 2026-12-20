@@ -45,7 +45,7 @@ historial: se mide en la demo.
 
 ## Lo que no hace (todavía)
 
-- Los tipos de regla son tres (cruce de medias, RSI, ruptura) con SL/TP fijos.
+- Los tipos de regla son cuatro (cruce de medias, RSI, ruptura, rebote en Bollinger) con SL/TP fijos.
   Lo demás entra como EA a mano por el probador de MT5.
 - No cierra por horario: una operación abierta al final del horario sigue
   hasta SL o TP.

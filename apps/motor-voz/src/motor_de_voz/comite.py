@@ -179,6 +179,12 @@ class Comite:
     def obligatorio(self) -> bool:
         return (self.env.get("COMITE_OBLIGATORIO") or "").strip() in {"1", "true", "si"}
 
+    @property
+    def encendido(self) -> bool:
+        """Con las dos claves y el modelo de OpenAI, o si es obligatorio (y entonces avisa)."""
+        c = self.configuracion()
+        return self.obligatorio or bool(c["clave_anthropic"] and c["clave_openai"] and c["openai"])
+
     def configuracion(self) -> dict[str, Any]:
         return {
             "anthropic": (self.env.get("COMITE_ANTHROPIC_MODELO") or MODELO_ANTHROPIC_DEFECTO).strip(),

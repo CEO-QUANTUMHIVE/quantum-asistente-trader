@@ -352,3 +352,14 @@ def test_un_sintetico_con_espacios_se_encuentra_y_prueba_otro_llenado(tmp_path):
 
     assert [i["symbol"] for i in intentos] == ["Volatility 75 Index", "Volatility 75 Index"]
     assert intentos[1]["type_filling"] == mt5.ORDER_FILLING_FOK
+
+    # La vista previa prueba lo mismo, y no manda nada.
+    revisados = []
+
+    def order_check(pedido):
+        revisados.append(pedido["type_filling"])
+        return SimpleNamespace(retcode=10030 if len(revisados) == 1 else 0, comment="")
+
+    mt5.order_check = order_check
+    adaptador.preparar({"simbolo": "Volatility 75 Index", "lado": "compra", "cantidad": 0.01})
+    assert len(revisados) == 2 and len(intentos) == 2

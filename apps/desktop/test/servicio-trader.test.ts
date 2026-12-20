@@ -366,7 +366,7 @@ describe('ServicioTrader con TradingView Desktop local', () => {
       'estrategia',
       'Estrategia: rebote-bollinger-15m',
       ['rebote-bollinger-15m', 'NAS100', '15m'],
-      datos,
+      { ...datos, limites: {}, limitesPorActivo: [] },
     );
   });
 

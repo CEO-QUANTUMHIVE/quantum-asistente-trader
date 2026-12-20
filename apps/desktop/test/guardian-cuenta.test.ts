@@ -24,7 +24,7 @@ async function armar(equity: number) {
   const puente = {
     disponible: vi.fn(async () => true),
     riesgo: vi.fn(async () => riesgo(equity)),
-    cerrarPosicion: vi.fn(async () => ({})),
+    cerrarPosicion: vi.fn(async (): Promise<unknown> => ({ resultado: { retcode: 10009, comment: 'done' } })),
   };
   const detenerBots = vi.fn(async () => {});
   const guardian = new GuardianCuenta({
@@ -41,6 +41,17 @@ describe('guardián de la cuenta', () => {
     const { guardian, puente } = await armar(9_800);
     expect((await guardian.revisar()).estado).toBe('en_regla');
     expect(puente.cerrarPosicion).not.toHaveBeenCalled();
+  });
+
+  it('un cierre que el bróker rechaza no cuenta como cerrado', async () => {
+    const { guardian, puente } = await armar(9_500);
+    puente.cerrarPosicion.mockResolvedValue({ resultado: { retcode: 10018, comment: 'Market closed' } });
+    const revision = await guardian.revisar();
+    expect(revision).toMatchObject({ estado: 'frenada', cerradas: 0 });
+    expect(revision.fallidas?.[0]).toContain('10018 Market closed');
+    // Sigue abierta: en la pasada siguiente lo vuelve a intentar.
+    await guardian.revisar();
+    expect(puente.cerrarPosicion).toHaveBeenCalledTimes(4);
   });
 
   it('en la pérdida diaria cierra todo, frena los bots y congela el día', async () => {

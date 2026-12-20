@@ -134,6 +134,12 @@ describe('instalar', () => {
     expect(await bots.estado()).toMatchObject({ bots: [] });
   });
 
+  it('rechaza un stop de menos de 3 spreads', async () => {
+    const { bots } = crear();
+    await expect(bots.instalar({ ...PEDIDO, stop_puntos: 14 })).rejects.toThrow(/3 veces el spread/);
+    await expect(bots.instalar({ ...PEDIDO, stop_puntos: 15 })).resolves.toMatchObject({ ok: true });
+  });
+
   it('rechaza un lote que el bróker no acepta y un nombre con ruta', async () => {
     const { bots } = crear();
     await expect(bots.instalar({ ...PEDIDO, lote: 0.001 })).rejects.toThrow(/0.01 a 50/);

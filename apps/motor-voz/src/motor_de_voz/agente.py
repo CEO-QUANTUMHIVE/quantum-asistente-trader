@@ -54,7 +54,7 @@ from motor_de_voz import (
     superherramientas,
     vectores,
 )
-from motor_de_voz import episodios, episodios_neon, evaluar_backtest
+from motor_de_voz import episodios, episodios_neon, evaluar_backtest, llamada_rechazada
 from motor_de_voz.bots import herramientas as bots_herramientas
 from motor_de_voz.config import cargar
 from motor_de_voz.transformaciones import normalizar_para_voz
@@ -146,8 +146,13 @@ class Agente(Agent):
             temas=self._temas_turno,
         )
         if self._llm_vision is not None and self._con_vision():
-            return self._llm_node_con(self._llm_vision, chat_ctx, tools, model_settings)
-        return Agent.default.llm_node(self, chat_ctx, tools, model_settings)
+            modelo = self._llm_vision
+            return llamada_rechazada.corregir(
+                lambda ctx: self._llm_node_con(modelo, ctx, tools, model_settings), chat_ctx
+            )
+        return llamada_rechazada.corregir(
+            lambda ctx: Agent.default.llm_node(self, ctx, tools, model_settings), chat_ctx
+        )
 
     def _con_vision(self) -> bool:
         """Modo ensenanza: el boton Aprender prende la vision (ver `aprendizaje.usa_vision`)."""
@@ -426,7 +431,9 @@ async def entrypoint(ctx: JobContext) -> None:
         "preemptive_generation": {"enabled": False},
     }
 
-    session: AgentSession = AgentSession(**motores.componentes(config), **extras)
+    # livekit corta en 3 llamadas por respuesta; leer la cuenta, el precio y
+    # preparar la orden ya son tres, y el pedido quedaba por la mitad.
+    session: AgentSession = AgentSession(**motores.componentes(config), max_tool_steps=6, **extras)
 
     # Con SIN_VOZ=1 no hay TTS en los componentes: livekit exige apagar
     # tambien el output de audio, si no al llegar la respuesta intenta llamar
@@ -525,7 +532,7 @@ async def entrypoint(ctx: JobContext) -> None:
             participante = await ctx.wait_for_participant()
         prompt = f"{prompt}\n\n{herramientas_escritorio.INSTRUCCIONES}"
         if config.herramientas_trader:
-            prompt = f"{prompt}\n\n{herramientas_escritorio.INSTRUCCIONES_TRADER}"
+            prompt = f"{prompt}\n\n{herramientas_escritorio.instrucciones_trader()}"
         tools = herramientas_escritorio.para(
             ctx.room.local_participant,
             participante.identity,

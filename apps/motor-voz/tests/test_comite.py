@@ -50,3 +50,16 @@ def test_sin_obligatorio_no_frena_y_sin_modelo_de_openai_lo_dice():
 def test_veredicto_desde_json_valida_la_decision():
     v = Veredicto.de_json("anthropic", "m", '{"decision": "comprar", "confianza": 2, "entrada": 1, "stop": null, "objetivo": null, "razones": ["r"], "contra": []}')
     assert v.decision == "comprar" and v.confianza == 1.0
+
+
+def test_en_pausa_el_asistente_no_lo_conoce(monkeypatch):
+    from motor_de_voz import herramientas_escritorio as he
+
+    def nombres():
+        return {t.info.name for t in he.para(None, "d", trader=True)}
+
+    monkeypatch.setattr(he, "_COMITE", Comite({"LLM_PROVEEDOR": "groq"}))
+    assert "trader_comite" not in nombres() and "trader_comite" not in he.instrucciones_trader()
+    claves = {"ANTHROPIC_API_KEY": "k", "OPENAI_API_KEY": "k", "COMITE_OPENAI_MODELO": "m"}
+    monkeypatch.setattr(he, "_COMITE", Comite(claves))
+    assert "trader_comite" in nombres() and "trader_comite" in he.instrucciones_trader()
