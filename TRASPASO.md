@@ -89,6 +89,29 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/corte-desvio-ea`, 20/12/2026
+
+Sale de `quantumcore/arreglos-071` (bd85529). Corte automático de un EA en
+demo cuando en vivo se aleja de su backtest (`trader/corte-desvio.ts`, en el
+proceso principal, cada minuto).
+
+- Compara las operaciones cerradas del bot (por mágico) con su `ultimoTest`
+  del probador: acierto (binomial, con 2 errores estándar de margen), racha
+  de pérdidas (probabilidad de verla con el acierto del backtest), pérdida
+  media (bruta/perdedoras, sale del neto y el factor) y drawdown. Mínimo 15
+  operaciones (el drawdown no espera) y backtest de 30 o más.
+- Al cruzar: `detener` (saca el EA del gráfico, no cierra la posición), anota
+  en `%LOCALAPPDATA%\QuantumTrader\corte-desvio.jsonl` y avisa al celular.
+  Nunca manda órdenes. Si se vuelve a poner, juzga sólo lo posterior al corte.
+- Cuentas reales: no toca nada salvo `cuentasReales: true` en
+  `corte-desvio.json` (misma carpeta) o `QH_CORTE_DESVIO_REALES=1`. Umbrales
+  en ese archivo; `QH_CORTE_DESVIO=0` lo apaga.
+- Puente: `/resultados` con `detalle: true` manda cada operación
+  `[posición, neto]`. **Hay que recompilar el puente**; con el viejo juzga
+  acierto y drawdown, no racha ni pérdida media.
+- La sombra no tiene EA: la sigue bajando `fabrica/circuito.py`.
+- Tests: app 431 (falla el de siempre en Linux), puente 23.
+
 ## Rama `quantumcore/arreglos-071`, 20/12/2026
 
 Sale de `quantumcore/fabrica-estrategias` (8403b1e) unida con la 0.7.1 de
