@@ -37,10 +37,25 @@ diferencia entre que los transcriba bien o los invente.
 """
 
 PROMPT_POR_DEFECTO = (
-    "Sos un asistente que atiende por voz. Hablas espanol rioplatense, de vos, "
-    "con acento argentino natural en tu voz: entonacion del Rio de la Plata. "
-    "Contestas corto, con iniciativa, y preguntas cuando algo no esta claro."
+    "Sos un asistente que atiende por voz. Hablás español rioplatense, de vos, "
+    "con acento argentino natural: entonación del Río de la Plata. "
+    "Contestás corto, con iniciativa, y preguntás cuando algo no está claro."
 )
+
+# Voz de Fish por defecto: "Argentino" de la biblioteca de Fish (español,
+# masculino, joven; la pagina publica la describe como "Adolecente argentino").
+# Revisada el 20/12/2026 en fish.audio/m/86c0c042702843dbad916e916caac9ad. Sin
+# voz, Fish usa la suya por defecto, que no es rioplatense: por eso sonaba
+# "a ingles traducido". FISH_VOICE_ID=default vuelve a la de Fish.
+VOZ_FISH_ARGENTINO = "86c0c042702843dbad916e916caac9ad"
+
+
+def voz_fish(valor: str) -> str:
+    """La voz que va a Fish: la del .env, la argentina si no hay, o ninguna con 'default'."""
+    v = (valor or "").strip()
+    if not v:
+        return VOZ_FISH_ARGENTINO
+    return "" if v.lower() == "default" else v
 """Quien es el agente, si nadie lo define.
 
 Es a proposito lo mas generico posible: cada producto pone el suyo en
@@ -210,7 +225,7 @@ def cargar(entorno: dict[str, str] | None = None) -> Config:
         fish_latency_mode=e.get("FISH_LATENCY_MODE", "low"),
         fish_speed=float(e.get("FISH_SPEED", "1.25")),
         fish_temperature=float(e.get("FISH_TEMPERATURE", "1.0")),
-        fish_voice_id=e.get("FISH_VOICE_ID", ""),
+        fish_voice_id=voz_fish(e.get("FISH_VOICE_ID", "")),
         idioma=e.get("IDIOMA", "es"),
         max_session_seconds=int(e.get("MAX_SESSION_SECONDS", "240")),
         max_sesiones_por_ip_hora=int(e.get("MAX_SESSIONS_PER_IP_HOUR", "20")),

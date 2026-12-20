@@ -13,6 +13,7 @@
 
 import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, safeStorage, Tray } from 'electron';
 import { confirmarVisible } from './trader/cartel.js';
+import { Avisos, leerConfigAvisos } from './trader/avisos.js';
 import { autoUpdater } from 'electron-updater';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -161,6 +162,8 @@ let nombreTrader = '';
 let mt5Local: Mt5Local | null = null;
 /** El motor de voz propio de esta PC, si el instalador lo trae. Sin él, se usa el remoto. */
 let motorLocal: MotorLocal | null = null;
+/** Avisos al celular; se arma junto al guardián y el motor lo usa si falla al arrancar. */
+let avisosRef: Avisos | null = null;
 
 function mensajeMotorNoListo(estado: EstadoMotor): string {
   switch (estado.fase) {
@@ -1024,6 +1027,9 @@ app.whenReady().then(() => {
     void motorLocal.iniciar().then(() => {
       const estado = motorLocal?.estadoActual();
       console.log('[motor-local]', estado?.fase === 'error' ? estado.motivo : estado?.fase);
+      if (estado?.fase === 'error') {
+        void avisosRef?.enviar('Quantum Trader: el motor no arrancó', estado.motivo.slice(0, 300));
+      }
     });
   }
 
@@ -1053,6 +1059,18 @@ app.whenReady().then(() => {
   // El guardián de la cuenta: corre acá, fuera del modelo, y ninguna
   // herramienta lo apaga. Usa los límites de la estrategia activa.
   const botsParaGuardian = botsMt5;
+  // Avisos al celular (Telegram y/o WhatsApp). Claves en variables de entorno
+  // o en %LOCALAPPDATA%\QuantumTrader\avisos.json; sin claves no manda nada.
+  const avisosCelular = new Avisos(
+    leerConfigAvisos(process.env, join(process.env['LOCALAPPDATA'] ?? app.getPath('userData'), 'QuantumTrader', 'avisos.json')),
+  );
+  avisosRef = avisosCelular;
+  console.log('[avisos]', avisosCelular.activo ? 'activos' : 'sin canales configurados');
+  if (avisosCelular.activo && process.env['QH_AVISOS_PRUEBA'] === '1') {
+    void avisosCelular.enviar('Quantum Trader', 'Prueba de avisos: si te llegó esto, el canal anda.').then((r) => {
+      console.log('[avisos] prueba', JSON.stringify(r));
+    });
+  }
   guardianCuenta = new GuardianCuenta({
     almacen: almacenLimites,
     memoria: memoriaTrader,
@@ -1061,6 +1079,10 @@ app.whenReady().then(() => {
     avisar: ({ cuenta, motivo, cerradas, fallidas }) => {
       console.warn(`[guardian-cuenta] cuenta ${cuenta}: ${motivo} Cerradas ${cerradas}.${fallidas.length ? ` Sin cerrar: ${fallidas.join('; ')}` : ''}`);
       void eventosTrader?.registrar('GUARDIAN_FRENO', { cuenta, motivo, cerradas, fallidas }).catch(() => {});
+      void avisosCelular.enviar(
+        `Guardián: cuenta ${cuenta} frenada`,
+        `${motivo} Cerré ${cerradas} posiciones.${fallidas.length ? ` NO pude cerrar: ${fallidas.join('; ')}. Revisá MT5 ya.` : ''}`,
+      );
     },
   });
   guardianCuenta.iniciar();

@@ -12,7 +12,13 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterable
 
-from motor_de_voz.normalizar import normalizar
+from motor_de_voz.normalizar import normalizar as _normalizar
+from motor_de_voz.voseo import rioplatense
+
+
+def normalizar(frase: str) -> str:
+    """Voseo y simbolos de trading (voseo.py), y despues numeros y signos."""
+    return _normalizar(rioplatense(frase))
 
 # Se corta en puntuacion fuerte: ahi ya no hay patron que pueda quedar partido.
 LIMITES = ".!?…\n"
