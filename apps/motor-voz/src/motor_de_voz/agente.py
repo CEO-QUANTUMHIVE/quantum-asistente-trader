@@ -54,7 +54,7 @@ from motor_de_voz import (
     superherramientas,
     vectores,
 )
-from motor_de_voz import episodios, episodios_neon, evaluar_backtest, llamada_rechazada
+from motor_de_voz import episodios, episodios_neon, evaluar_backtest, llamada_rechazada, sala
 from motor_de_voz.bots import herramientas as bots_herramientas
 from motor_de_voz.config import cargar
 from motor_de_voz.transformaciones import normalizar_para_voz
@@ -348,6 +348,14 @@ async def entrypoint(ctx: JobContext) -> None:
 
     await ctx.connect()
 
+    participante: rtc.RemoteParticipant | None = None
+    if mem is not None or config.herramientas_escritorio:
+        participante = await sala.esperar_participante(ctx)
+        if participante is None:
+            if precalentando is not None:
+                precalentando.cancel()
+            return
+
     # Memoria persistente en Neon (Postgres). Si DATABASE_URL no esta puesto,
     # el agente arranca sin memoria y cada sesion empieza limpia -- igual que
     # antes de agregar este modulo.
@@ -358,12 +366,12 @@ async def entrypoint(ctx: JobContext) -> None:
     # "sesion nueva" y "memoria cargada", el heartbeat de LiveKit se muere y
     # el saludo nunca sale. Por eso cada llamada va en asyncio.to_thread.
     contexto_mem: memoria_mod.Contexto | None = None
-    participante: rtc.RemoteParticipant | None = None
     if mem is not None:
         try:
             # El esquema se asegura adentro de cargar_contexto, en la misma
             # consulta: cada ida y vuelta a Neon es saludo demorado.
-            participante = await ctx.wait_for_participant()
+            if participante is None:
+                participante = await ctx.wait_for_participant()
             if precalentando is not None:
                 await precalentando
             contexto_mem = await asyncio.to_thread(

@@ -25,6 +25,25 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/arreglos-voz-2`, 20/12/2026
+
+Sale de `quantumcore/arreglos-prueba-2`. Arreglos de la prueba de voz en la PC
+(demo de FTMO, sin órdenes):
+
+1. "US30" no existía en FTMO (es "US30.cash"): `trader_mt5` resuelve el nombre
+   del bróker antes de llamar al MCP (primero el puente, si no la lista de
+   Observación) y devuelve `simboloPedido` y `simboloBroker`.
+2. Si no entendió el activo, el prompt le pide preguntar en vez de dar otro.
+3. Spread: cada símbolo trae `spreadPuntos` y `spreadEnPrecio` (ask menos bid),
+   y el prompt pide decirlo en puntos.
+4 y 5. Toda lectura de precio trae `contexto`: hora y día en Nueva York, si el
+   mercado de CFD está abierto (domingo 18 a viernes 17 de NY, corte de 17 a 18;
+   cripto siempre) y si la bolsa de NY está abierta (9:30 a 16). El prompt pide
+   avisar que está cerrado y no hablar de la apertura sin mirarlo.
+6. Frases confusas: línea en el prompt; es del modelo.
+7. Si la sala se cierra antes de que entre la persona, el motor anota una línea
+   y termina la sesión, sin el RuntimeError ni el "room is not connected".
+
 ## Rama `quantumcore/arreglos-prueba-2`, 20/12/2026
 
 Sale de `quantumcore/actualizacion-lan` (c5ac172). Arreglos de lo que encontró
