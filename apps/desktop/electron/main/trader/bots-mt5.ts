@@ -552,6 +552,14 @@ export class BotsMt5 {
 
   // --- trabajo en segundo plano ---------------------------------------------
 
+  /** Lo que está en curso (una prueba o poner un bot), o null. Lo usa la actualización segura. */
+  enCurso(): string | null {
+    if (this.trabajo?.fase === 'corriendo' || this.trabajo?.fase === 'esperando_confirmacion') {
+      return `${this.trabajo.tipo === 'backtest' ? 'probando' : 'poniendo a operar'} ${this.trabajo.nombre}`;
+    }
+    return null;
+  }
+
   private exigirLibre(): void {
     if (this.trabajo?.fase === 'corriendo' || this.trabajo?.fase === 'esperando_confirmacion') {
       throw new ErrorValidacion(`Todavía está en curso ${this.trabajo.tipo} de ${this.trabajo.nombre}. Esperá a que termine.`);

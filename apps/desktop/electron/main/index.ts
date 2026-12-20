@@ -15,6 +15,7 @@ import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, M
 import { confirmarVisible } from './trader/cartel.js';
 import { Avisos, leerConfigAvisos } from './trader/avisos.js';
 import { autoUpdater } from 'electron-updater';
+import { ActualizacionSegura, actualizarSolo } from './actualizacion-segura.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
@@ -112,9 +113,22 @@ autoUpdater.on('error', (err) => {
 autoUpdater.on('download-progress', (progreso) => {
   avisar(CANALES.actualizacionProgreso, { porcentaje: progreso.percent, bytesPerSecond: progreso.bytesPerSecond });
 });
+// Las dos PC siguen este feed y se instalan solas, nunca con posiciones
+// abiertas (20/12/2026). QH_ACTUALIZAR_SOLO=0 deja solo el botón manual.
+const actualizacionSegura = new ActualizacionSegura({
+  posicionesAbiertas: async () => {
+    if (!mt5Local || !(await mt5Local.disponible())) return null;
+    return (await mt5Local.riesgo('')).posicionesAbiertas;
+  },
+  ocupada: async () => botsMt5?.enCurso() ?? null,
+  instalar: () => autoUpdater.quitAndInstall(true, true),
+  registrar: (texto) => process.stdout.write(`[auto-updater] ${texto}\n`),
+});
+
 autoUpdater.on('update-downloaded', (info) => {
   process.stdout.write(`[auto-updater] Descargada: ${info.version}\n`);
   avisar(CANALES.actualizacionLista, { version: info.version });
+  if (actualizarSolo(process.env)) void actualizacionSegura.cuandoSePueda(info.version);
 });
 
 // Verificar al arrancar (tras 10s para no competir con el boot)
@@ -122,10 +136,10 @@ setTimeout(() => {
   autoUpdater.checkForUpdatesAndNotify().catch((e) => process.stdout.write(`[auto-updater] check falló: ${e}\n`));
 }, 10_000);
 
-// Re-verificar cada 4 horas
+// Re-verificar cada 30 minutos: así las dos PC toman la versión nueva casi a la vez.
 setInterval(() => {
   autoUpdater.checkForUpdates().catch((e) => process.stdout.write(`[auto-updater] check periódico falló: ${e}\n`));
-}, 4 * 60 * 60 * 1000);
+}, 30 * 60 * 1000);
 
 const ATAJO_FRENO = 'Control+Shift+F12';
 

@@ -25,6 +25,25 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/actualizacion-lan`, 20/12/2026
+
+Sale de `quantumcore/riesgo-obligatorio` (021f630). Pedido de Sergio: que las
+dos PC se instalen y actualicen juntas cuando cambia el código, nunca con
+posiciones abiertas.
+
+- Las dos PC siguen el mismo feed (GitHub, `quantum-trader-descargas`) y ahora
+  buscan cada 30 minutos (antes cada 4 horas). No hace falta abrir nada en la
+  red local: quedan en la misma versión porque leen el mismo release.
+- `actualizacion-segura.ts`: con la versión bajada, mira cada minuto; instala y
+  reabre solo si MT5 dice 0 posiciones abiertas y no hay una prueba de bot o un
+  bot poniéndose en curso. Sin MT5 (no se puede saber) espera.
+  `QH_ACTUALIZAR_SOLO=0` deja solo el botón manual.
+- **Arreglo importante**: `deploy/publicar-version.ps1` no subía `latest.yml` ni
+  el `.blockmap` al release. Sin `latest.yml`, electron-updater no encuentra
+  versiones nuevas: la actualización automática no podía andar. Ahora los sube
+  y frena si falta.
+- Tests: app 393 pasan (falla el de siempre en Linux).
+
 ## Rama `quantumcore/riesgo-obligatorio`, 20/12/2026
 
 Sale de `quantumcore/avisos-celular` (18ba927). Pedido de Sergio: bloquear toda

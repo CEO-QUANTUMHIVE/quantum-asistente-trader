@@ -40,6 +40,15 @@ if (-not (Test-Path $instalador)) { throw "No encontre el instalador: $instalado
 $info = Get-Item $instalador
 Write-Host ("Instalador: {0:N1} MB, compilado {1}" -f ($info.Length/1MB), $info.LastWriteTime)
 
+# latest.yml (y el .blockmap) son los que lee la actualizacion automatica de
+# la app (electron-updater): sin ellos las PC nunca se enteran de la version
+# nueva (20/12/2026).
+$latest = Join-Path $raiz "apps\desktop\release\latest.yml"
+if (-not (Test-Path $latest)) { throw "No encontre $latest: sin el, las PC no se actualizan solas." }
+$extras = @($latest)
+$blockmap = "$instalador.blockmap"
+if (Test-Path $blockmap) { $extras += $blockmap }
+
 # Copia con nombre fijo: es la que sostiene el enlace de la landing.
 $copiaFija = Join-Path $env:TEMP $nombreFijo
 Copy-Item $instalador $copiaFija -Force
@@ -54,10 +63,10 @@ $ErrorActionPreference = $previo
 
 if ($existe) {
   Write-Host "El release $tag ya existe: reemplazo los archivos."
-  gh release upload $tag $copiaFija $instalador --repo $repoDescargas --clobber
+  gh release upload $tag $copiaFija $instalador @extras --repo $repoDescargas --clobber
 } else {
   $texto = if ($Notas) { $Notas } else { "Version $version de Quantum Asistente Trader." }
-  gh release create $tag $copiaFija $instalador --repo $repoDescargas --title "Quantum Asistente Trader $version" --notes $texto
+  gh release create $tag $copiaFija $instalador @extras --repo $repoDescargas --title "Quantum Asistente Trader $version" --notes $texto
 }
 if ($LASTEXITCODE -ne 0) { throw "Fallo la publicacion en GitHub" }
 
