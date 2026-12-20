@@ -434,6 +434,12 @@ async def entrypoint(ctx: JobContext) -> None:
     # livekit corta en 3 llamadas por respuesta; leer la cuenta, el precio y
     # preparar la orden ya son tres, y el pedido quedaba por la mitad.
     session: AgentSession = AgentSession(**motores.componentes(config), max_tool_steps=6, **extras)
+    # Charla completa a un archivo local, para auditar (QH_GUARDAR_CHARLA=1).
+    from motor_de_voz import auditoria
+
+    auditoria_charla = auditoria.enganchar(session)
+    if auditoria_charla is not None:
+        logger.info("charla guardada en %s", auditoria_charla.ruta)
 
     # Con SIN_VOZ=1 no hay TTS en los componentes: livekit exige apagar
     # tambien el output de audio, si no al llegar la respuesta intenta llamar
