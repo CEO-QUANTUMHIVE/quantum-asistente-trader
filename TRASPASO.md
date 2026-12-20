@@ -40,7 +40,16 @@ nombre "BollingerRebote", con stop de 300 puntos y spread de 260.
 - Stop contra spread, dos trabas: `bots-mt5.ts` rechaza al instalar un stop
   menor a 3 veces el spread actual, y el EA no arranca (tampoco en el probador)
   si `InpStopPuntos < InpMinStopSpreads × spread`.
-- Tests: motor 273 pasan; app 375 pasan, falla 1 que ya fallaba en Linux
+- Charla completa a un archivo local para auditar (`motor_de_voz/auditoria.py`):
+  con `QH_GUARDAR_CHARLA=1` en el `.env`, cada mensaje y cada herramienta (con
+  argumentos y respuesta) va a `%LOCALAPPDATA%\QuantumTrader\charlas\*.jsonl`.
+- La prueba del probador mide cuánto tarda cerrar MetaTrader y cuánto el
+  probador (`tiempos` en el resultado y en el log de la app), para encontrar la
+  demora de 5 minutos de la segunda prueba.
+- Ojo: al poner un bot en una cuenta real, `enganchar` pone `InpSoloDemo=false`
+  (pedido del 19/12). Esa traba ya no frena real: lo frenan el cartel REAL, la
+  estrategia activa y el guardián.
+- Tests: motor 275 pasan; app 375 pasan, falla 1 que ya fallaba en Linux
   (`buscar-terminales-mt5`). Sin compilar en MetaEditor ni probar en la PC.
 
 ## Rama `quantumcore/bloqueantes-ordenes-mt5`, 19/12/2026

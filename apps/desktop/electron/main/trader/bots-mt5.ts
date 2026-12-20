@@ -67,6 +67,12 @@ export interface ResultadoTest {
   ganadoras: number;
   perdedoras: number;
   probadoEn: string;
+  /**
+   * Segundos de cada parte (20/12/2026: una segunda prueba tardó 5 minutos en
+   * arrancar). cerrarMt5: cerrar el puente y MetaTrader; prueba: desde que se
+   * lanza MT5 con el probador hasta que se cierra solo.
+   */
+  tiempos?: { cerrarMt5S: number; pruebaS: number };
   /** El reporte HTML de MT5: el motor lo lee para decir si pudo ser suerte. */
   informe?: string;
 }
@@ -606,16 +612,24 @@ export class BotsMt5 {
     ].join('\r\n'));
 
     const inicio = new Date();
+    const segundos = (desde: number): number => Math.round((Date.now() - desde) / 100) / 10;
     try {
+      const t0 = Date.now();
       await this.cerrarTodo(ruta);
+      const cerrarMt5S = segundos(t0);
+      const t1 = Date.now();
       const { termino } = this.lanzar(ruta, config);
       const fin = await Promise.race([
         termino.then(() => true),
         this.esperar(ESPERA_TESTER_MS).then(() => false),
       ]);
+      const pruebaS = segundos(t1);
+      console.info(`[bots] prueba de ${ficha.nombre}: cerrar MT5 ${cerrarMt5S} s, probador ${pruebaS} s`);
       if (!fin) {
         await this.cerrarTerminal(ruta);
-        throw new ErrorMt5('La prueba tardó más de 15 minutos. Probá con un período más corto.');
+        throw new ErrorMt5(
+          `La prueba tardó más de 15 minutos (cerrar MetaTrader llevó ${cerrarMt5S} s). Probá con un período más corto.`,
+        );
       }
       const r = await leerPares(salida);
       if (!r) throw new ErrorMt5(`MetaTrader no pudo hacer la prueba: ${await this.motivoDelLog(datos, inicio)}`);
@@ -643,6 +657,7 @@ export class BotsMt5 {
         perdedoras,
         probadoEn: new Date().toISOString(),
         informe: reporte,
+        tiempos: { cerrarMt5S, pruebaS },
       };
       await this.guardarFicha(experts, { ...ficha, ultimoTest: resultado });
       return resultado;
