@@ -40,7 +40,8 @@ TRANSICIONES: dict[str, frozenset[str]] = {
     REAL: frozenset({SOMBRA, DESCARTADA}),
     DESCARTADA: frozenset(),
 }
-ORIGENES = ("ia", "youtube", "manual")
+# propia: la armó la persona con el asistente; sus parámetros los eligieron ellos.
+ORIGENES = ("ia", "youtube", "manual", "propia")
 
 # Lo que define la estrategia (sin nombre, magic ni lote): dos iguales con
 # otro nombre son la misma prueba y no se vuelven a gastar datos no vistos.

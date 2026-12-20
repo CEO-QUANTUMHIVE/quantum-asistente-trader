@@ -1,4 +1,5 @@
 import { mismoActivo } from './limites-estrategia.js';
+import { esSintetico } from './sinteticos.js';
 
 /**
  * Lo que se le agrega a una lectura de MT5 antes de dársela al modelo, para que
@@ -53,25 +54,30 @@ export type ContextoMercado = {
   mercadoAbierto: boolean;
   /** Bolsa de Nueva York (acciones del Dow): 9:30 a 16 de lunes a viernes. */
   bolsaNuevaYork: 'antes de la apertura' | 'abierta' | 'cerrada';
+  /** Índice sintético (Deriv): 24/7. */
+  sintetico: boolean;
   nota: string;
 };
 
 export function contextoDeMercado(ahora: Date, simbolo = ''): ContextoMercado {
   const ny = horaEn('America/New_York', ahora);
   const habil = ny.dia >= 1 && ny.dia <= 5;
+  const sintetico = esSintetico(simbolo);
   const cripto = CRIPTO.test(simbolo);
   const cerradoFinDeSemana =
     ny.dia === 6 || (ny.dia === 0 && ny.minutos < 18 * 60) || (ny.dia === 5 && ny.minutos >= 17 * 60);
   const corteDiario = ny.minutos >= 17 * 60 && ny.minutos < 18 * 60;
-  const mercadoAbierto = cripto || !(cerradoFinDeSemana || corteDiario);
+  const mercadoAbierto = sintetico || cripto || !(cerradoFinDeSemana || corteDiario);
   const bolsaNuevaYork =
     !habil || ny.minutos >= 16 * 60 ? 'cerrada' : ny.minutos < 9 * 60 + 30 ? 'antes de la apertura' : 'abierta';
-  const nota = mercadoAbierto
+  const nota = sintetico
+    ? 'Índice sintético: opera 24/7, el precio es de ahora. La bolsa de Nueva York no lo afecta.'
+    : mercadoAbierto
     ? 'Mercado abierto: el precio es de ahora.'
     : cerradoFinDeSemana
       ? 'Mercado cerrado por el fin de semana: el precio es el último del cierre del viernes, no uno de ahora. Decilo así.'
       : 'Mercado en el corte diario (17 a 18 de Nueva York): el precio es el del último tick.';
-  return { horaNuevaYork: ny.texto, diaNuevaYork: DIAS[ny.dia] ?? '', mercadoAbierto, bolsaNuevaYork, nota };
+  return { horaNuevaYork: ny.texto, diaNuevaYork: DIAS[ny.dia] ?? '', mercadoAbierto, bolsaNuevaYork, sintetico, nota };
 }
 
 /** A cada símbolo con bid y ask le agrega el spread en precio, y la unidad al de MT5. */

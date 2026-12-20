@@ -15,11 +15,18 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
+from pydantic import BaseModel
+
 from motor_de_voz.fabrica import circuito, datos, evaluacion, servicio
 from motor_de_voz.fabrica.registro import Registro, ruta_registro
 
+class Par(BaseModel):
+    clave: str
+    valor: str | float | int | bool
+
+
 Accion = Literal["proponer_y_probar", "cargar_resumen", "confirmar_mt5", "revisar_sombra",
-                 "revisar_cuenta", "estado", "plan", "codigo_ea"]
+                 "revisar_cuenta", "estado", "plan", "codigo_ea", "registrar_propia"]
 
 _registro: Registro | None = None
 
@@ -66,7 +73,12 @@ def registrar(participante: Any, destino: str) -> list[Any]:
             "cargar_resumen (ruta de un .md con el resumen de una estrategia de YouTube); confirmar_mt5 "
             "(nombre + ruta del informe del probador de MT5); revisar_sombra (nombre, con velas nuevas); "
             "revisar_cuenta (nombre + resultados: plata de cada operacion cerrada del EA en demo o real); "
-            "estado; plan (que EA va en que cuenta); codigo_ea (el .mq5 de la etapa, para trader_cargar_ea). "
+            "estado; plan (que EA va en que cuenta); codigo_ea (el .mq5 de la etapa, para trader_cargar_ea); "
+            "registrar_propia (una estrategia que armaron la persona y vos: nombre, tipo, stop_puntos, "
+            "tp_puntos, lado y los parametros del tipo en 'parametros' como pares clave/valor, con los "
+            "valores que ustedes eligieron; se mide con costos en toda la historia y sigue a MT5, sombra y "
+            "demo como las demas; no la discutas ni le cambies numeros). Sirve para sinteticos de Deriv: "
+            "el simbolo va con el nombre largo del broker (ej. Volatility 75 Index) y operan 24/7. "
             "ruta_velas: CSV de QH_ExportarVelas (trae spread real); sin eso se piden velas a MT5 y hace "
             "falta spread_puntos y punto. Horas en hora del servidor de MT5. Sube sola a sombra y demo; a "
             "real NUNCA: eso es trader_fabrica_aprobar_real. Conta los resultados tal cual: si nada paso el "
@@ -89,6 +101,13 @@ def registrar(participante: Any, destino: str) -> list[Any]:
         nombre: str = "",
         ruta: str = "",
         resultados: list[float] | None = None,
+        tipo: str = "",
+        lado: str = "",
+        stop_puntos: int = 0,
+        tp_puntos: int = 0,
+        lote: float = 0.0,
+        parametros: list[Par] | None = None,
+        autor: str = "",
     ) -> str:
         reg = registro()
         try:
@@ -105,6 +124,14 @@ def registrar(participante: Any, destino: str) -> list[Any]:
             if accion == "revisar_cuenta":
                 return _json(circuito.revisar_cuenta(reg, nombre, [float(x) for x in resultados or []]))
             h = await _historial(ruta_velas, simbolo, temporalidad, dias, punto)
+            if accion == "registrar_propia":
+                regla = {**{p.clave: p.valor for p in parametros or []}, "nombre": nombre, "tipo": tipo,
+                         "lado": lado or None, "stop_puntos": stop_puntos or None, "tp_puntos": tp_puntos or None,
+                         "lote": lote or None, "hora_desde": hora_desde if hora_desde >= 0 else None,
+                         "hora_hasta": hora_hasta if hora_hasta >= 0 else None}
+                return _json(servicio.registrar_propia(
+                    reg, regla, h, autor=autor, spread_puntos=spread_puntos or None,
+                    comision_puntos=comision_puntos, deslizamiento_puntos=deslizamiento_puntos))
             if accion == "revisar_sombra":
                 c = reg.ver(nombre)
                 if c is None:

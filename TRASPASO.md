@@ -25,6 +25,27 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/sinteticos`, 20/12/2026
+
+Sale de `quantumcore/fabrica-estrategias` (ed2ab53). Pedido de Sergio: índices
+sintéticos (Deriv en MT5) de punta a punta, y estrategias que arma la persona
+con el asistente, como función de la app para todos.
+
+- `bots/sinteticos.py` y `trader/sinteticos.ts`: reconocen Volatility, Boom,
+  Crash, Step, Jump, Range Break, DEX, etc. (y `QH_SIMBOLOS_24_7`).
+- Especificación: símbolos con espacios y paréntesis (solo sintéticos; "US 30"
+  sigue siendo error) y lote desde 0,001. El EA ya lee punto, lote y stop
+  mínimo del bróker.
+- Lectura de precio: los sintéticos salen siempre abiertos (`sintetico: true`).
+  Los límites de horario de la estrategia no miran días, así que no frenan
+  fines de semana.
+- Fábrica: `trader_fabrica accion=registrar_propia` (origen `propia`): entra con
+  los parámetros elegidos, se mide con costos en toda la historia (sin tramo no
+  visto ni conteo de la IA), pasa a MT5 si gana neto con 30 operaciones o más, y
+  sigue MT5, sombra, demo y real con ok.
+- Prompt: sintéticos 24/7 y registrar la estrategia propia sin cambiarle números,
+  repitiendo la regla antes y esperando el sí.
+
 ## Rama `quantumcore/arreglos-voz-2`, 20/12/2026
 
 Sale de `quantumcore/arreglos-prueba-2`. Arreglos de la prueba de voz en la PC

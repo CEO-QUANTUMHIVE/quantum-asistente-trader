@@ -42,4 +42,18 @@ describe('lectura de MT5', () => {
     expect(contextoDeMercado(new Date('2026-12-21T22:30:00Z')).mercadoAbierto).toBe(false);
     expect(contextoDeMercado(new Date('2026-12-20T15:00:00Z'), 'BTCUSD').mercadoAbierto).toBe(true);
   });
+
+  it('los sintéticos de Deriv están abiertos el domingo', () => {
+    const c = contextoDeMercado(new Date('2026-12-20T15:00:00Z'), 'Volatility 75 Index');
+    expect(c.mercadoAbierto).toBe(true);
+    expect(c.sintetico).toBe(true);
+    expect(c.nota).toMatch(/24\/7/);
+  });
+
+  it('resuelve nombres largos de Deriv sin mezclar el de 1 segundo', () => {
+    const nombres = ['Volatility 75 Index', 'Volatility 75 (1s) Index', 'Volatility 100 Index'];
+    expect(resolverSimbolo('volatility 75 index', nombres)).toBe('Volatility 75 Index');
+    expect(resolverSimbolo('Volatility 75', nombres)).toBe('Volatility 75 Index');
+    expect(resolverSimbolo('Volatility 10', nombres)).toBeNull();
+  });
 });

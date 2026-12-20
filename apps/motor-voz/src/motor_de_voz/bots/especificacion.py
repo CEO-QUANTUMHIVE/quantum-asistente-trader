@@ -11,6 +11,8 @@ import zlib
 from dataclasses import dataclass, field
 from typing import Any
 
+from motor_de_voz.bots.sinteticos import es_sintetico
+
 TIPOS = ("cruce_medias", "rsi", "ruptura", "bollinger_rebote")
 LADOS = ("compra", "venta", "ambos")
 TIPOS_MEDIA = ("sma", "ema")
@@ -27,7 +29,8 @@ TEMPORALIDADES: dict[str, tuple[str, str]] = {
 }
 
 _NOMBRE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,39}$")
-_SIMBOLO = re.compile(r"^[A-Za-z0-9._#-]{1,30}$")
+# Con espacios y paréntesis: los sintéticos de Deriv ("Volatility 100 (1s) Index").
+_SIMBOLO = re.compile(r"^[A-Za-z0-9._#-][A-Za-z0-9._#() -]{0,39}$")
 
 
 class EspecificacionInvalida(ValueError):
@@ -160,9 +163,10 @@ def validar(datos: dict[str, Any]) -> Especificacion:
         raise EspecificacionInvalida(
             "nombre: letras, numeros y guion bajo, empezando con letra, hasta 40 (ej. CruceUS30_H1)."
         )
-    simbolo = str(datos.get("simbolo") or "").strip()
-    if not _SIMBOLO.match(simbolo):
-        raise EspecificacionInvalida("simbolo invalido (ej. US30, EURUSD, US30.cash).")
+    simbolo = " ".join(str(datos.get("simbolo") or "").split())
+    # Espacios solo en sinteticos: "US 30" es un error de dictado, no un simbolo.
+    if not _SIMBOLO.match(simbolo) or (" " in simbolo and not es_sintetico(simbolo)):
+        raise EspecificacionInvalida("simbolo invalido (ej. US30, EURUSD, US30.cash, Volatility 75 Index).")
     temporalidad = str(datos.get("temporalidad") or "").strip().upper()
     if temporalidad not in TEMPORALIDADES:
         raise EspecificacionInvalida(f"temporalidad: una de {', '.join(TEMPORALIDADES)}.")
@@ -186,7 +190,7 @@ def validar(datos: dict[str, Any]) -> Especificacion:
         temporalidad=temporalidad,
         tipo=tipo,
         lado=lado,
-        lote=_real(valor("lote", 0.01), "lote", 0.01, 100.0),
+        lote=_real(valor("lote", 0.01), "lote", 0.001, 100.0),
         stop_puntos=_entero(valor("stop_puntos", 300), "stop_puntos", 1, 1_000_000),
         tp_puntos=_entero(valor("tp_puntos", 600), "tp_puntos", 1, 1_000_000),
         media_rapida=_entero(valor("media_rapida", 9), "media_rapida", 1, 1000),

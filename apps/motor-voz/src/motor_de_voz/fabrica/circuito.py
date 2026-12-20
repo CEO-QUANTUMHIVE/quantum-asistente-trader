@@ -128,6 +128,72 @@ def _dias(velas: Sequence[Vela]) -> float:
     return max((b - a).total_seconds() / 86400, 1e-9)
 
 
+@dataclass(frozen=True)
+class ReglasPropia:
+    """Lo mínimo para que una estrategia propia pase al probador de MT5."""
+
+    min_operaciones: int = 30
+
+
+def probar_propia(
+    reg: Registro,
+    nombre: str,
+    velas: Sequence[Vela],
+    punto: float,
+    costos: evaluacion.Costos,
+    reglas: ReglasPropia | None = None,
+    ahora: datetime | None = None,
+) -> dict[str, Any]:
+    """Backtest de una estrategia propia (origen `propia`), con costos reales.
+
+    Los parámetros los eligieron la persona y el asistente, así que no se
+    separa un tramo "no visto" ni se suma al conteo de pruebas de la IA: se
+    mide toda la historia con spread, comisión y deslizamiento. Pasa al
+    probador de MT5 si gana neto con suficientes operaciones; desde ahí sigue
+    el mismo camino que las demás (MT5, sombra, demo, real con ok).
+    """
+    g = reglas or ReglasPropia()
+    c = reg.ver(nombre)
+    if c is None:
+        return {"ok": False, "mensaje": f"no hay estrategia {nombre}"}
+    if c["origen"] != "propia":
+        return {"ok": False, "mensaje": f"{c['nombre']} no es propia: va por el filtro de la fabrica"}
+    if c["etapa"] != PROPUESTA:
+        return {"ok": False, "mensaje": f"{c['nombre']} ya esta en {c['etapa']}"}
+    if punto <= 0 or costos.spread_puntos <= 0:
+        raise ValueError("hacen falta el punto y el spread real del simbolo (mayores que 0)")
+    e = especificacion_de(c)
+    puntos, _, ambiguas = evaluacion.operaciones_netas(e, velas, punto, costos)
+    total = evaluacion._tramo(e, puntos)
+    mitad = len(puntos) // 2
+    mitades = [evaluacion._tramo(e, puntos[:mitad]), evaluacion._tramo(e, puntos[mitad:])]
+    dias = _dias(velas)
+    datos = {
+        "operaciones": total.operaciones, "puntos_netos": total.puntos_netos, "factor_beneficio": total.factor_beneficio,
+        "acierto": total.acierto, "caida_max_r": total.caida_max_r, "ambiguas": ambiguas,
+        "primera_mitad_puntos": mitades[0].puntos_netos, "segunda_mitad_puntos": mitades[1].puntos_netos,
+        "costos": costos.__dict__, "velas": len(velas),
+        "desde": str(velas[0].time) if velas else None, "hasta": str(velas[-1].time) if velas else None,
+    }
+    motivos = []
+    if total.operaciones < g.min_operaciones:
+        motivos.append(f"{total.operaciones} operaciones en la historia, hacen falta {g.min_operaciones}")
+    if total.puntos_netos <= 0:
+        motivos.append("pierde con los costos (spread, comision y deslizamiento)")
+    if motivos:
+        reg.mover(c["id"], DESCARTADA, "; ".join(motivos), datos, ahora)
+        return {"ok": True, "nombre": c["nombre"], "pasa": False, "motivos": motivos, **datos,
+                "siguiente": "ajustar los parametros y registrarla de nuevo con otro nombre"}
+    reg.guardar(c["id"], referencia={
+        "acierto": total.acierto, "operaciones": total.operaciones, "media_r": total.media_r,
+        "caida_max_r": total.caida_max_r, "factor_beneficio": total.factor_beneficio,
+        "operaciones_por_dia": round(total.operaciones / dias, 3) if dias else None,
+    })
+    reg.mover(c["id"], APROBADA_BACKTEST, "estrategia propia: gana neto con costos", datos, ahora)
+    return {"ok": True, "nombre": c["nombre"], "pasa": True, "motivos": [], **datos,
+            "siguiente": "probador de MT5 con el EA (codigo_ea) y despues confirmar_mt5"}
+
+
 def confirmar_mt5(reg: Registro, nombre: str, informe: dict[str, Any], reglas: Reglas | None = None,
                   ahora: datetime | None = None) -> dict[str, Any]:
     """Con el informe del probador de MT5 ya evaluado (`evaluar_backtest.evaluar_archivo`).

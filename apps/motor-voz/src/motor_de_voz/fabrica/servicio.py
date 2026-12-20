@@ -12,6 +12,8 @@ from typing import Any
 
 from motor_de_voz import evaluar_backtest
 from motor_de_voz.bots import mql5
+from motor_de_voz.bots.especificacion import EspecificacionInvalida, coherencia, validar
+from motor_de_voz.bots.sinteticos import es_sintetico
 from motor_de_voz.fabrica import circuito, evaluacion, orquestador, proponer, resumenes
 from motor_de_voz.fabrica.datos import Historial, spread_de
 from motor_de_voz.fabrica.registro import PROPUESTA, Registro
@@ -76,6 +78,46 @@ def probar_una(reg: Registro, nombre: str, h: Historial, spread_puntos: float | 
         return circuito.probar(reg, nombre, h.velas, h.punto, costos)
     except ValueError as error:
         return {"ok": False, "nombre": nombre, "mensaje": str(error)}
+
+
+def registrar_propia(reg: Registro, regla: dict[str, Any], h: Historial, *, autor: str = "",
+                     spread_puntos: float | None = None, comision_puntos: float = 0.0,
+                     deslizamiento_puntos: float = 0.0, riesgo: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Una estrategia que armaron la persona y el asistente: entra con sus parametros.
+
+    Nada se completa por defecto: tipo, stop y TP tienen que venir dichos. Sirve
+    para cualquier activo, sinteticos de Deriv incluidos (24/7, nombres largos).
+    """
+    faltan = [k for k in ("nombre", "tipo", "stop_puntos", "tp_puntos") if regla.get(k) in (None, "")]
+    if faltan:
+        return {"ok": False, "mensaje": f"faltan {', '.join(faltan)}: no se completan solos"}
+    if not h.punto:
+        return {"ok": False, "mensaje": "falta el punto del simbolo (SYMBOL_POINT)"}
+    datos = {"simbolo": h.simbolo, "temporalidad": h.temporalidad, **{k: v for k, v in regla.items() if v not in (None, "")}}
+    try:
+        e = validar(datos)
+    except EspecificacionInvalida as error:
+        return {"ok": False, "mensaje": str(error)}
+    motivo = coherencia(e)
+    if motivo:
+        return {"ok": False, "mensaje": motivo}
+    try:
+        c, nueva = reg.agregar(e, "propia", fuente=f"armada con el asistente por {autor or 'la persona'}", riesgo=riesgo)
+    except ValueError as error:
+        return {"ok": False, "mensaje": str(error)}
+    if not nueva:
+        return {"ok": True, "nueva": False, "nombre": c["nombre"], "etapa": c["etapa"],
+                "mensaje": "esa misma regla ya estaba registrada"}
+    spread = spread_puntos if spread_puntos else spread_de(h, e)
+    if not spread:
+        return {"ok": False, "nombre": c["nombre"],
+                "mensaje": "sin spread real: exporta las velas con QH_ExportarVelas o pasa spread_puntos"}
+    costos = evaluacion.Costos(spread, comision_puntos, deslizamiento_puntos)
+    try:
+        r = circuito.probar_propia(reg, c["nombre"], h.velas, h.punto, costos)
+    except ValueError as error:
+        return {"ok": False, "nombre": c["nombre"], "mensaje": str(error)}
+    return {**r, "estrategia": e.describir(), "sintetico_24_7": es_sintetico(e.simbolo)}
 
 
 def _corto(r: dict[str, Any]) -> dict[str, Any]:

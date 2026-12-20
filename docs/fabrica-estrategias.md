@@ -52,3 +52,21 @@ historial: se mide en la demo.
 - El orquestador arma el plan; ponerlo en MT5 pasa por la app, que hoy pone un
   bot por terminal.
 - Backtest sobre velas, sin ticks: el probador de MT5 es el que manda.
+
+
+## Estrategias propias y sintéticos de Deriv (20/12/2026)
+
+- `trader_fabrica accion=registrar_propia`: una estrategia que arman la persona
+  y el asistente. Entra con los parámetros que eligieron (tipo, stop, TP, lado y
+  los del tipo); nada se completa solo. Origen `propia`.
+- Se mide en toda la historia con costos reales (spread, comisión,
+  deslizamiento), sin separar tramo no visto y sin sumar al conteo de pruebas
+  de la IA. Pasa al probador de MT5 si gana neto con 30 operaciones o más;
+  informa también cada mitad de la historia. Desde ahí sigue el circuito de
+  siempre: MT5, sombra, demo, real solo con ok.
+- Sintéticos (`bots/sinteticos.py`, `trader/sinteticos.ts`): Volatility, Boom,
+  Crash, Step, Jump, Range Break, DEX y demás de Deriv. Se tratan como abiertos
+  24/7 (la lectura de precio dice `sintetico: true`). Nombres con espacios y
+  paréntesis y lote desde 0,001. Otros nombres: `QH_SIMBOLOS_24_7`.
+- Datos: `QH_ExportarVelas` en el gráfico del sintético dentro de MT5 de Deriv;
+  el archivo sale con el nombre largo (`Volatility 75 Index_M1.csv`).
