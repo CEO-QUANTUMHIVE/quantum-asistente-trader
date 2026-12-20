@@ -61,6 +61,7 @@ import { generarDiagnosticoTradingView } from './trader/diagnostico-tradingview.
 import { Mt5Local } from './trader/mt5-local.js';
 import { PanelReplicacion } from './trader/panel-replicacion.js';
 import { BotsMt5 } from './trader/bots-mt5.js';
+import { FiltroNoticias } from './trader/filtro-noticias.js';
 import { blindarSalidas } from './consola.js';
 import { MotorLocal, usuarioDelEquipo, type EstadoMotor } from './motor-local.js';
 
@@ -174,6 +175,7 @@ const inspectorWindows = new InspectorWindows();
 let servicioTrader: ServicioTrader | null = null;
 let conexionesTrader: ConexionesTrader | null = null;
 let botsMt5: BotsMt5 | null = null;
+let filtroNoticias: FiltroNoticias | null = null;
 let guardianCuenta: GuardianCuenta | null = null;
 let perfilTrader: PerfilTrader | null = null;
 /** El nombre del trader de esta instalación; vacío hasta que arranca el servicio. */
@@ -228,6 +230,7 @@ function serviciosHerramientas() {
     inspectorWindows,
     trader: servicioTrader ?? undefined,
     bots: botsMt5 ?? undefined,
+    noticias: filtroNoticias ?? undefined,
     tituloVentana: () => estado.ventana,
     aprendiendo: () => estado.aprendiendo === true,
   };
@@ -987,6 +990,16 @@ app.whenReady().then(() => {
   );
   servicioTrader = new ServicioTrader(mcp, memoriaTrader, modo, tradingViewDesktop, mt5Local, navegador, eventosTrader, mt5Mcp, bitacoraTrader, almacenLimites, usuario);
   conexionesTrader = new ConexionesTrader({ navegador, mt5Local, mt5Mcp });
+  // Filtro de noticias: apagado hasta que la persona lo prende. Al abrir se
+  // vuelve a dejar la configuración donde la leen los EAs.
+  filtroNoticias = new FiltroNoticias({
+    rutaConfig: join(app.getPath('userData'), 'filtro-noticias.json'),
+    rutaConfigEa: join(app.getPath('appData'), 'MetaQuotes', 'Terminal', 'Common', 'Files', 'QuantumTrader', 'noticias.cfg'),
+    mt5: mt5Mcp,
+  });
+  void filtroNoticias.publicarEnMt5().catch((error) => {
+    console.error('[filtro-noticias] no pude dejar la configuración para los EAs:', error instanceof Error ? error.message : error);
+  });
   const conexiones = conexionesTrader;
   botsMt5 = new BotsMt5({
     puente: mt5Local,

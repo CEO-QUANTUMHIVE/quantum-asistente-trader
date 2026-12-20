@@ -57,7 +57,7 @@ GRUPOS: dict[str, frozenset[str]] = {
     }),
     "bots": frozenset({
         "trader_generar_ea", "trader_cargar_ea", "trader_probar_ea", "trader_operar_ea", "trader_detener_ea",
-        "trader_estado_ea", "trader_backtest", "trader_evaluar_backtest",
+        "trader_estado_ea", "trader_backtest", "trader_evaluar_backtest", "trader_noticias",
     }),
     "fabrica": frozenset({"trader_fabrica", "trader_fabrica_aprobar_real"}),
     "estrategias": frozenset({"trader_guardar_estrategia"}),
@@ -79,7 +79,7 @@ _PALABRAS: dict[str, tuple[str, ...]] = {
     "pine": ("pine", "script"),
     "replay": ("replay", "repeticion", "rebobin", "strategy tester"),
     "bots": ("bot", "ea", "eas", "expert", "robot", "backtest", "probador", "tester", "compil", "mql",
-             "algoritm", "automatic"),
+             "algoritm", "automatic", "noticia", "calendario", "nfp", "fomc", "cpi", "pausa"),
     "fabrica": ("fabrica", "propon", "resumen", "youtube", "notebook", "sombra", "demo", "sintetic", "deriv",
                 "volatility", "boom", "crash", "propia", "registr", "filtro", "circuito", "real"),
     "estrategias": ("estrategia", "guarda", "regla", "limite", "riesgo", "ensen"),
