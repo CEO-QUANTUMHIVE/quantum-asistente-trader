@@ -87,6 +87,9 @@ _PALABRAS: dict[str, tuple[str, ...]] = {
                "nervio", "anota", "semana", "hoy opere", "racha", "sombra"),
 }
 
+POR_GRUPO = 4
+"""Con índice, cuántas herramientas suma cada grupo nombrado por palabras."""
+
 TURNOS_PRENDIDO = 6
 """Turnos que un grupo sigue prendido después de nombrarlo o usarlo."""
 
@@ -165,6 +168,13 @@ class Seleccion:
             self._ultimo_texto = texto
             self._anteriores = self._este_turno
             self._este_turno = set(self.buscar(texto, vector)) if con_indice else set()
+            if con_indice:
+                # Las palabras del mensaje suman, además del vector: de cada
+                # grupo nombrado, sus mejores herramientas según el índice.
+                ranking = [n for n, _ in self.indice.buscar(texto, vector, k=len(self.indice), minimo=-1.0)]
+                for g in grupos_del_texto(texto):
+                    mejores = [n for n in ranking if n in GRUPOS[g]][:POR_GRUPO]
+                    self._este_turno.update(mejores or sorted(GRUPOS[g])[:POR_GRUPO])
             if not con_indice:
                 for g in grupos_del_texto(texto):
                     self.prender(g)

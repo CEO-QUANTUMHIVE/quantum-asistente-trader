@@ -98,3 +98,16 @@ def test_temas_por_palabras_en_comun():
     # Vector flojo (0,41 en la PC): con la palabra en comun entra.
     elegidos = banco.relacionados("como iba el bot de Bollinger", [0.912, 0.41])
     assert [x.id for x, _ in elegidos] == [1]
+
+
+def test_como_me_fue_trae_la_bitacora_aunque_el_vector_no_la_encuentre():
+    tools = TOOLS + [_tool("trader_bitacora", "Calendario de dias ganadores y perdedores"),
+                     _tool("trader_psicotrading", "Lectura emocional")]
+    s = sh.Seleccion(todas=False, por_turno=2)
+    s.indice = asyncio.run(mh.cargar(tools, _Vectorizador()))
+    elegidas = _nombres(s.elegir(tools, "¿cómo me fue esta semana?", vector=[0.0] * 7 + [0.1]))
+    assert "trader_bitacora" in elegidas
+
+
+def test_la_ficha_suma_como_lo_piden():
+    assert "como me fue" in mh.ficha_de(_tool("trader_bitacora", "Calendario"))

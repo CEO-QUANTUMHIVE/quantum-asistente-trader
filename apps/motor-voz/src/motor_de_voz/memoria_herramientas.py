@@ -46,12 +46,28 @@ def nombre_de(tool: Any) -> str:
     return str(getattr(tool, "id", None) or getattr(getattr(tool, "info", None), "name", "") or "")
 
 
+# Cómo lo pide la gente, para las que su descripción no lo dice (prueba de la
+# 0.7.2: "¿cómo me fue esta semana?" no traía la bitácora).
+COMO_LO_PIDEN: dict[str, str] = {
+    "trader_bitacora": "como me fue hoy, esta semana, este mes; cuanto gane o perdi; resultados; dias ganadores",
+    "trader_bitacora_anotar": "anota en el diario lo que paso en la operacion",
+    "trader_psicotrading": "como estoy operando emocionalmente, tilt, ansiedad",
+    "trader_cerrar_posicion": "cerra la operacion, sali de la posicion",
+    "trader_modificar_posicion": "move el stop, break even, cambia el take profit",
+    "trader_preparar_orden": "compra, vende, entra largo o corto, abri una operacion",
+    "trader_confirmar_orden": "confirma la orden, dale manda la orden",
+    "trader_detener_ea": "para el bot, apaga el EA",
+    "abrir_url": "abri la pagina, entra a la web",
+}
+
+
 def ficha_de(tool: Any) -> str:
-    """Lo que se vectoriza: el nombre en palabras y para qué sirve."""
+    """Lo que se vectoriza: el nombre en palabras, para qué sirve y cómo lo piden."""
     nombre = nombre_de(tool)
     descripcion = str(getattr(getattr(tool, "info", None), "description", "") or "")
     descripcion = re.sub(r"\s+", " ", descripcion).strip()[:CARACTERES_FICHA]
-    return f"{nombre.replace('trader_', '').replace('_', ' ')}: {descripcion}"
+    extra = f" Se pide asi: {COMO_LO_PIDEN[nombre]}." if nombre in COMO_LO_PIDEN else ""
+    return f"{nombre.replace('trader_', '').replace('_', ' ')}: {descripcion}{extra}"
 
 
 def hash_de(ficha: str) -> str:
