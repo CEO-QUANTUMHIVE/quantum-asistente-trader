@@ -804,6 +804,48 @@ def para(
         )
 
     @llm.function_tool(
+        description="Filtro de noticias económicas de alto impacto (calendario de MT5; si MT5 no "
+        "contesta, uno web gratuito). accion='proximas': qué noticias vienen en las próximas "
+        "'horas' (24 por defecto), todas o las que afectan a 'simbolo'. accion='estado': si un "
+        "bot o una orden en 'simbolo' está en pausa por noticias y por qué; usala cuando "
+        "pregunten por qué un bot no opera. accion='configurar': prende o apaga el filtro "
+        "('activo'), cambia 'minutos_antes' y 'minutos_despues' de cada noticia, "
+        "'cerrar_abiertas' (cerrar o no las posiciones de los bots al entrar en la ventana), "
+        "'importancia' (alta o media) y 'bloquear_ordenes_asistente'; con 'simbolo' y "
+        "'monedas' (ej. US30 y USD) fija de qué monedas depende un símbolo. Configurá sólo lo "
+        "que la persona pidió. Dentro de la ventana los bots no abren operaciones nuevas. Los "
+        "sintéticos de Deriv nunca se pausan. Las horas vienen en UTC: pasalas a la hora de la "
+        "persona. Si la respuesta trae 'aviso', decilo."
+    )
+    async def trader_noticias(
+        accion: Literal["proximas", "estado", "configurar"] = "proximas",
+        simbolo: str | None = None,
+        horas: int | None = None,
+        activo: bool | None = None,
+        minutos_antes: int | None = None,
+        minutos_despues: int | None = None,
+        cerrar_abiertas: bool | None = None,
+        importancia: Literal["alta", "media"] | None = None,
+        bloquear_ordenes_asistente: bool | None = None,
+        monedas: str | None = None,
+    ) -> str:
+        datos: dict = {"accion": accion}
+        for clave, valor in (
+            ("simbolo", simbolo),
+            ("horas", horas),
+            ("activo", activo),
+            ("minutos_antes", minutos_antes),
+            ("minutos_despues", minutos_despues),
+            ("cerrar_abiertas", cerrar_abiertas),
+            ("importancia", importancia),
+            ("bloquear_ordenes_asistente", bloquear_ordenes_asistente),
+            ("monedas", monedas),
+        ):
+            if valor is not None and valor != "":
+                datos[clave] = valor
+        return await _ejecutar(participante, destino, "trader_noticias", datos)
+
+    @llm.function_tool(
         description="Bitácora de trading: el calendario con los días ganadores y perdedores. "
         "Con accion='resumen' devuelve el agregado por día (profit, operaciones, ganadoras, "
         "perdedoras, racha, mejor y peor día); con accion='dia' el detalle de esa fecha: cada "
@@ -1624,6 +1666,7 @@ def para(
                 trader_verificar_cambio,
                 trader_estado_mt5,
                 trader_mt5,
+                trader_noticias,
                 trader_bitacora,
                 trader_bitacora_anotar,
                 trader_psicotrading,

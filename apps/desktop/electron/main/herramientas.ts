@@ -22,12 +22,15 @@ import type { NavegadorQuantum } from './navegador.js';
 import type { InspectorWindows } from './windows-uia.js';
 import type { ServicioTrader } from './trader/servicio.js';
 import type { BotsMt5 } from './trader/bots-mt5.js';
+import type { FiltroNoticias } from './trader/filtro-noticias.js';
 import { MANIFIESTO_HERRAMIENTAS } from './trader/registro/manifiesto.js';
 
 export interface ServiciosHerramientas {
   inspectorWindows?: InspectorWindows;
   trader?: ServicioTrader;
   bots?: BotsMt5;
+  /** Filtro de noticias: calendario, pausas y configuración. */
+  noticias?: FiltroNoticias;
   tituloVentana?: () => string | null;
   /**
    * Si el boton Aprender esta prendido. La memoria (trader_recordar,
@@ -199,6 +202,11 @@ async function ejecutarUna(
         output = JSON.stringify(await servicios.trader.traderMt5(args as Record<string, unknown>));
         break;
       }
+      case 'trader_noticias': {
+        if (!servicios.noticias) throw new Error('El filtro de noticias no esta disponible.');
+        output = JSON.stringify(await servicios.noticias.herramienta(args as Record<string, unknown>));
+        break;
+      }
       case 'trader_exportar_velas': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
         const carpeta = join(process.env['LOCALAPPDATA'] ?? homedir(), 'QuantumTrader', 'datos');
@@ -368,6 +376,8 @@ async function ejecutarUna(
       }
       case 'trader_preparar_orden': {
         if (!servicios.trader) throw new Error('El servicio Trader no esta disponible.');
+        const pausa = await servicios.noticias?.bloqueoDeOrden(String(args['simbolo'] ?? ''));
+        if (pausa) throw new ErrorValidacion(`${pausa} La orden no se prepara (filtro de noticias).`);
         output = JSON.stringify(await servicios.trader.prepararOrden(args));
         break;
       }

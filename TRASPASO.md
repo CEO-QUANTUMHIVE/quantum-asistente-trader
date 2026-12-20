@@ -176,6 +176,36 @@ Memoria:
   17 frases) y `scripts/verificar_memoria.py` (Neon: tablas, temas por turno,
   topes).
 
+## Rama `quantumcore/filtro-noticias`, 20/12/2026
+
+Sale de `quantumcore/arreglos-071` (bd85529). Pedido de Sergio: filtro de noticias
+de alto impacto. Apagado por defecto; lo prende la persona (`trader_noticias
+accion=configurar activo=true`).
+
+- **Bots**: el EA generado (`bots/mql5.py`, `NoticiaEnCurso`) mira el calendario
+  propio de MT5 (`CalendarValueHistory`) una vez por minuto y no abre operaciones
+  nuevas dentro de la ventana. Si `cerrar=1`, cierra las suyas. La configuración
+  la deja la app en `Common/Files/QuantumTrader/noticias.cfg` al abrir y al
+  configurar; sin archivo o con `activo=0` no hace nada; en el probador tampoco.
+  El latido sigue en `operando`; la pausa va en `<nombre>.noticias.txt`.
+- **App** (`trader/filtro-noticias.ts`): calendario por el MCP de MT5
+  (`economic_calendar_list_events_by_currency` + `economic_calendar_list_values`,
+  hora del servidor corregida con `get_time_information`); si falla, Forex
+  Factory semanal (gratis, sin claves, guardado una hora); si fallan los dos, lo
+  último leído con aviso. `trader_noticias`: `proximas`, `estado` (por símbolo, o
+  los bots en pausa) y `configurar` (ventanas, cerrar o no, importancia,
+  monedas por símbolo, frenar o no las órdenes del asistente).
+  `trader_preparar_orden` se niega dentro de la ventana.
+- Monedas: US30, US100, US500 y otros índices de EE. UU. → USD; DE40 → EUR;
+  pares por sus dos monedas; el resto, las del bróker. Sintéticos de Deriv:
+  nunca se pausan (el EA lleva la versión vacía).
+- El EA creció ~3 KB: el pedido a la app queda en 12,8 KB de los 14 KB que
+  aguanta el RPC (`test_generar_manda_el_codigo_a_la_app`).
+
+Sin probar en la PC: que el EA compile, el formato real de los dos
+`economic_calendar_*` del MCP (el lector es tolerante, y si no entiende pasa a la
+web) y una pausa real con noticia.
+
 ## Rama `quantumcore/sinteticos`, 20/12/2026
 
 Sale de `quantumcore/fabrica-estrategias` (ed2ab53). Pedido de Sergio: índices

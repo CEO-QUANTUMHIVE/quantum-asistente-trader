@@ -15,6 +15,7 @@ de idioma segun el terminal:
 - `<nombre>.test.txt`: resultado del probador (OnTester), o el motivo si no arranco.
 - `<nombre>.estado.txt`: latido cada 5 segundos mientras esta en un grafico.
 - `<nombre>.detener`: lo crea la app para que el EA se saque solo.
+- `noticias.cfg`: filtro de noticias (lo escribe la app; ver `_NOTICIAS`).
 
 Compilarlo y correrlo es de la app de escritorio (`bots-mt5.ts`).
 """
@@ -24,6 +25,7 @@ from __future__ import annotations
 from string import Template
 
 from motor_de_voz.bots.especificacion import Especificacion
+from motor_de_voz.bots.sinteticos import es_sintetico
 
 _CABECERA = Template(
     """//+------------------------------------------------------------------+
@@ -73,6 +75,117 @@ void Anotar(const string archivo, const string texto)
 }
 """
 )
+
+# Filtro de noticias: el EA mira el calendario propio de MT5 (CalendarValueHistory)
+# con la configuracion que la app deja en Common/Files/QuantumTrader/noticias.cfg
+# (filtro-noticias.ts). Sin archivo o con activo=0, no hace nada. En el probador
+# tampoco: el calendario no existe ahi. Los sinteticos de Deriv llevan la version
+# vacia, porque las noticias no los mueven.
+_NOTICIAS = r"""
+// Filtro de noticias (calendario de MT5). Config: Common\Files\QuantumTrader\noticias.cfg
+datetime nqT = 0;
+string nqM = "";
+bool nqC = false, nqA = false;
+string NqVal(const string t, const string k)
+{
+ string l[];
+ int n = StringSplit(t, '\n', l);
+ for(int i = 0; i < n; i++)
+  if(StringFind(l[i], k + "=") == 0)
+  {
+   string v = StringSubstr(l[i], StringLen(k) + 1);
+   StringTrimRight(v);
+   return(v);
+  }
+ return("");
+}
+bool NoticiaEnCurso(string &motivo, bool &cerrar)
+{
+ datetime ahora = TimeTradeServer();
+ if(!MQLInfoInteger(MQL_TESTER) && (nqT == 0 || ahora - nqT >= 60))
+ {
+  nqT = ahora;
+  nqM = "";
+  nqC = false;
+  string cfg = "";
+  int f = FileOpen("QuantumTrader\\noticias.cfg", FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE, 0, CP_UTF8);
+  if(f != INVALID_HANDLE)
+  {
+   while(!FileIsEnding(f))
+    cfg += FileReadString(f) + "\n";
+   FileClose(f);
+  }
+  if(NqVal(cfg, "activo") == "1")
+  {
+   int an = (int)StringToInteger(NqVal(cfg, "antes")) * 60, de = (int)StringToInteger(NqVal(cfg, "despues")) * 60;
+   long imp = StringToInteger(NqVal(cfg, "importancia"));
+   if(imp < 1)
+    imp = 3;
+   string r = _Symbol;
+   StringToUpper(r);
+   if(StringFind(r, ".") > 0)
+    r = StringSubstr(r, 0, StringFind(r, "."));
+   string mon = NqVal(cfg, "monedas." + r);
+   if(mon == "")
+    mon = SymbolInfoString(_Symbol, SYMBOL_CURRENCY_BASE) + "," + SymbolInfoString(_Symbol, SYMBOL_CURRENCY_PROFIT);
+   string m[];
+   int n = StringSplit(mon, ',', m);
+   for(int i = 0; i < n && nqM == ""; i++)
+   {
+    MqlCalendarValue v[];
+    if(m[i] == "" || !CalendarValueHistory(v, ahora - de, ahora + an, NULL, m[i]))
+     continue;
+    for(int j = 0; j < ArraySize(v); j++)
+    {
+     MqlCalendarEvent e;
+     if(CalendarEventById(v[j].event_id, e) && (long)e.importance >= imp)
+     {
+      nqM = StringFormat("noticia %s %s, %s hora del servidor", m[i], e.name, TimeToString(v[j].time));
+      nqC = NqVal(cfg, "cerrar") == "1";
+      break;
+     }
+    }
+   }
+  }
+ }
+ motivo = MQLInfoInteger(MQL_TESTER) ? "" : nqM;
+ cerrar = nqC;
+ return(motivo != "");
+}
+void CerrarPorNoticia()
+{
+ for(int i = PositionsTotal() - 1; i >= 0; i--)
+ {
+  ulong t = PositionGetTicket(i);
+  if(t > 0 && PositionGetString(POSITION_SYMBOL) == _Symbol && PositionGetInteger(POSITION_MAGIC) == InpMagic)
+   trade.PositionClose(t);
+ }
+}
+// Desde OnTimer: deja <nombre>.noticias.txt para la app; el latido sigue "operando".
+void RevisarNoticias()
+{
+ string m;
+ bool c;
+ if(NoticiaEnCurso(m, c))
+ {
+  if(c)
+   CerrarPorNoticia();
+  Anotar(".noticias.txt", StringFormat("pausa=si\nmotivo=%s\nsimbolo=%s\ncerrar=%s\n", m, _Symbol, c ? "si" : "no"));
+  nqA = true;
+ }
+ else if(nqA)
+ {
+  Anotar(".noticias.txt", "pausa=no\nsimbolo=" + _Symbol + "\n");
+  nqA = false;
+ }
+}
+"""
+
+_NOTICIAS_SINTETICO = r"""
+// Sintetico de Deriv: las noticias no lo mueven.
+bool NoticiaEnCurso(string &motivo, bool &cerrar) { motivo = ""; cerrar = false; return(false); }
+void RevisarNoticias() {}
+"""
 
 # Orden del archivo: todo se declara antes de usarse (MQL5 no acepta una
 # variable global usada antes de su declaracion): cabecera, globales,
@@ -146,6 +259,7 @@ void OnTimer()
       ExpertRemove();
       return;
    }
+   RevisarNoticias();
    AnotarEstado("operando", "");
 }
 
@@ -204,6 +318,10 @@ void OnTick()
    // La hora de apertura de la vela nueva, en hora del servidor: la misma que
    // mira el backtest de senales.py.
    if(!EnHorario(t))
+      return;
+   string noticia;
+   bool cerrarNoticia;
+   if(NoticiaEnCurso(noticia, cerrarNoticia))
       return;
    int s = Senal();
    if(s == 1 && InpPermitirCompras)
@@ -424,6 +542,7 @@ def generar(e: Especificacion, solo_demo: bool = True, cuenta: int = 0) -> str:
         partes.append(_RUPTURA.substitute(velas=e.ruptura_velas))
         crear = ""
         liberar = "   // sin indicadores que liberar"
+    partes.append(_NOTICIAS_SINTETICO if es_sintetico(e.simbolo) else _NOTICIAS)
     # El comentario de una orden en MT5 se corta a 31 caracteres.
     partes.append(_COMUN.substitute(nombre=e.nombre, comentario=f"QH {e.nombre}"[:31]))
     partes.append(_INIT.substitute(nombre=e.nombre, crear=crear, liberar=liberar))
