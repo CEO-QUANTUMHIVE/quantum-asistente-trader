@@ -207,6 +207,10 @@ export class Seguidor {
     if (!regla) throw new Error('Esta cuenta no tiene regla de tamaño cargada.');
     const lote = await this.tamanoPara(orden, regla);
     if (lote <= 0) throw new Error('Esta cuenta no tiene regla de tamaño cargada.');
+    // Nada se replica sin SL y TP puestos en el bróker (20/12/2026).
+    if (!orden.sl || !orden.tp) {
+      throw new Error('La operación del maestro vino sin stop loss o take profit: no se replica sin los dos puestos en el bróker.');
+    }
     if (this.dependencias.verificarOrden) {
       const motivos = await this.dependencias.verificarOrden({
         simbolo: orden.simbolo,

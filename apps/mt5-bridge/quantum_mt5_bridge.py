@@ -201,6 +201,9 @@ class AdaptadorMt5:
                     "magico": int(getattr(p, "magic", 0) or 0),
                     "volumen": float(getattr(p, "volume", 0) or 0),
                     "flotante": round(float(getattr(p, "profit", 0) or 0) + float(getattr(p, "swap", 0) or 0), 2),
+                    # 0 = sin SL o sin TP en el broker: el guardian lo avisa.
+                    "sl": float(getattr(p, "sl", 0) or 0),
+                    "tp": float(getattr(p, "tp", 0) or 0),
                 }
                 for p in abiertas
             ],
@@ -445,10 +448,16 @@ class AdaptadorMt5:
             "type_time": self.mt5.ORDER_TIME_GTC,
             "type_filling": self.mt5.ORDER_FILLING_RETURN,
         }
-        if datos.get("stopLoss"):
-            pedido["sl"] = float(datos["stopLoss"])
-        if datos.get("takeProfit"):
-            pedido["tp"] = float(datos["takeProfit"])
+        # SL y TP siempre puestos en el broker desde el envio (20/12/2026): si se
+        # corta internet o se cuelga la PC, la posicion queda protegida igual.
+        sl = float(datos.get("stopLoss") or 0)
+        tp = float(datos.get("takeProfit") or 0)
+        if sl <= 0 or tp <= 0:
+            raise ValueError("Ninguna orden sale sin stop loss y take profit puestos en el bróker.")
+        if (compra and not sl < precio < tp) or (not compra and not tp < precio < sl):
+            raise ValueError("El stop loss y el take profit quedan del lado equivocado del precio.")
+        pedido["sl"] = sl
+        pedido["tp"] = tp
         return pedido
 
 

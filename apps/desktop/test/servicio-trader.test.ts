@@ -1,4 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+// Estos tests son de otras cosas y arman el servicio sin estrategia activa:
+// desde el 20/12/2026 eso frena toda orden, salvo con esta variable.
+beforeAll(() => { process.env['QH_OPERAR_SIN_ESTRATEGIA'] = '1'; });
+afterAll(() => { delete process.env['QH_OPERAR_SIN_ESTRATEGIA']; });
 
 // confirmarOrden() abre un dialog nativo antes de ejecutar: sin mockear
 // 'electron' esto revienta con "Cannot read properties of undefined", porque
@@ -107,7 +112,7 @@ describe('ServicioTrader con TradingView Desktop local', () => {
     );
 
     const orden = await servicio.prepararOrden({
-      simbolo: 'EURUSD', lado: 'compra', tipo: 'mercado', cantidad: 0.1,
+      simbolo: 'EURUSD', lado: 'compra', tipo: 'mercado', cantidad: 0.1, stopLoss: 1.08, takeProfit: 1.1,
     });
 
     expect(mt5.prepararOrden).toHaveBeenCalledOnce();
@@ -335,7 +340,7 @@ describe('ServicioTrader con TradingView Desktop local', () => {
     );
 
     const { id, cuenta } = await servicio.prepararOrden({
-      simbolo: 'EURUSD', lado: 'venta', tipo: 'mercado', cantidad: 0.1,
+      simbolo: 'EURUSD', lado: 'venta', tipo: 'mercado', cantidad: 0.1, stopLoss: 1.1, takeProfit: 1.08,
     });
     const resultado = await servicio.confirmarOrden(id);
 
@@ -376,5 +381,36 @@ describe('ServicioTrader con TradingView Desktop local', () => {
 
     await expect(servicio.guardarEstrategia({ indicadores: [] })).rejects.toThrow(/falta el nombre/i);
     expect(memoria.guardar).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('riesgo obligatorio (20/12/2026)', () => {
+  it('sin estrategia activa no sale ninguna orden', async () => {
+    const anterior = process.env['QH_OPERAR_SIN_ESTRATEGIA'];
+    delete process.env['QH_OPERAR_SIN_ESTRATEGIA'];
+    try {
+      const { mcp, memoria, desktop } = dependencias();
+      const mt5 = { disponible: vi.fn(async () => true), prepararOrden: vi.fn(async () => ({})) };
+      const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never, mt5 as never);
+      await expect(servicio.prepararOrden({
+        simbolo: 'EURUSD', lado: 'compra', tipo: 'mercado', cantidad: 0.1, stopLoss: 1.08, takeProfit: 1.1,
+      })).rejects.toThrow(/No hay estrategia activa/);
+      await expect(servicio.violacionesParaOrden({ simbolo: 'EURUSD', lado: 'compra', cantidad: 0.1 }))
+        .resolves.toEqual([expect.stringMatching(/No hay estrategia activa/)]);
+      expect(mt5.prepararOrden).not.toHaveBeenCalled();
+    } finally {
+      if (anterior !== undefined) process.env['QH_OPERAR_SIN_ESTRATEGIA'] = anterior;
+    }
+  });
+
+  it('sin stop loss o sin take profit no se prepara la orden', async () => {
+    const { mcp, memoria, desktop } = dependencias();
+    const mt5 = { disponible: vi.fn(async () => true), prepararOrden: vi.fn(async () => ({})) };
+    const servicio = new ServicioTrader(mcp as never, memoria as never, 'paper', desktop as never, mt5 as never);
+    const base = { simbolo: 'EURUSD', lado: 'compra', tipo: 'mercado', cantidad: 0.1 };
+    await expect(servicio.prepararOrden({ ...base, takeProfit: 1.1 })).rejects.toThrow(/stop loss/);
+    await expect(servicio.prepararOrden({ ...base, stopLoss: 1.08 })).rejects.toThrow(/take profit/);
+    expect(mt5.prepararOrden).not.toHaveBeenCalled();
   });
 });

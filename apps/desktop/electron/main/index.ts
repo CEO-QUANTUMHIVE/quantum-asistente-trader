@@ -1076,6 +1076,11 @@ app.whenReady().then(() => {
     memoria: memoriaTrader,
     puente: mt5Local,
     ...(botsParaGuardian ? { detenerBots: async () => { await botsParaGuardian.detenerTodos(); } } : {}),
+    sinProteccion: ({ cuenta, posiciones }) => {
+      const lista = posiciones.map((p) => `${p.ticket} ${p.simbolo} (falta ${p.falta})`).join('; ');
+      console.warn(`[guardian-cuenta] cuenta ${cuenta}: posiciones sin protección en el bróker: ${lista}`);
+      void avisosCelular.enviar(`Cuenta ${cuenta}: posición sin protección`, `Abierta sin SL o TP en el bróker: ${lista}.`);
+    },
     avisar: ({ cuenta, motivo, cerradas, fallidas }) => {
       console.warn(`[guardian-cuenta] cuenta ${cuenta}: ${motivo} Cerradas ${cerradas}.${fallidas.length ? ` Sin cerrar: ${fallidas.join('; ')}` : ''}`);
       void eventosTrader?.registrar('GUARDIAN_FRENO', { cuenta, motivo, cerradas, fallidas }).catch(() => {});

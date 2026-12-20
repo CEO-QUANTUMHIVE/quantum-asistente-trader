@@ -60,8 +60,10 @@ def test_prepara_sin_ejecutar():
     mt5 = Mt5Falso()
     resultado = AdaptadorMt5(mt5).preparar({
         "simbolo": "eurusd", "lado": "compra", "tipo": "mercado", "cantidad": 0.1,
+        "stopLoss": 1.20, "takeProfit": 1.30,
     })
     assert resultado["pedido"]["symbol"] == "EURUSD"
+    assert (resultado["pedido"]["sl"], resultado["pedido"]["tp"]) == (1.20, 1.30)
     assert mt5.enviados == []
 
 
@@ -100,7 +102,7 @@ def _adaptador(demo: bool, carpeta) -> AdaptadorMt5:
 
 ORDEN = {
     "simbolo": "EURUSD", "lado": "compra", "tipo": "mercado",
-    "cantidad": 0.1, "confirmacionUsuario": True,
+    "cantidad": 0.1, "confirmacionUsuario": True, "stopLoss": 1.20, "takeProfit": 1.30,
 }
 
 
@@ -320,7 +322,8 @@ def test_riesgo_cuenta_lo_del_dia_del_servidor(tmp_path):
     assert datos["simbolo"]["simbolo"] == "US30.cash"
     assert datos["ask"] == 40_001.0
     assert datos["posiciones"] == [
-        {"ticket": 5, "simbolo": "US30.cash", "magico": 81000001, "volumen": 0.5, "flotante": -21.0}
+        {"ticket": 5, "simbolo": "US30.cash", "magico": 81000001, "volumen": 0.5, "flotante": -21.0,
+         "sl": 0.0, "tp": 0.0}
     ]
     assert datos["diaServidor"] == "2024-10-04"
 
@@ -348,6 +351,7 @@ def test_un_sintetico_con_espacios_se_encuentra_y_prueba_otro_llenado(tmp_path):
 
     adaptador.enviar({
         "simbolo": "volatility 75 index", "lado": "compra", "cantidad": 0.01, "confirmacionUsuario": True,
+        "stopLoss": 1.0, "takeProfit": 2.0,
     })
 
     assert [i["symbol"] for i in intentos] == ["Volatility 75 Index", "Volatility 75 Index"]
@@ -361,5 +365,19 @@ def test_un_sintetico_con_espacios_se_encuentra_y_prueba_otro_llenado(tmp_path):
         return SimpleNamespace(retcode=10030 if len(revisados) == 1 else 0, comment="")
 
     mt5.order_check = order_check
-    adaptador.preparar({"simbolo": "Volatility 75 Index", "lado": "compra", "cantidad": 0.01})
+    adaptador.preparar({"simbolo": "Volatility 75 Index", "lado": "compra", "cantidad": 0.01,
+                        "stopLoss": 1.0, "takeProfit": 2.0})
     assert len(revisados) == 2 and len(intentos) == 2
+
+
+def test_ninguna_orden_sale_sin_sl_y_tp_del_lado_correcto():
+    adaptador = AdaptadorMt5(Mt5Falso())
+    base = {"simbolo": "EURUSD", "lado": "compra", "tipo": "mercado", "cantidad": 0.1}
+    with pytest.raises(ValueError, match="sin stop loss y take profit"):
+        adaptador.preparar(dict(base))
+    with pytest.raises(ValueError, match="sin stop loss y take profit"):
+        adaptador.preparar({**base, "stopLoss": 1.20})
+    with pytest.raises(ValueError, match="lado equivocado"):
+        adaptador.preparar({**base, "stopLoss": 1.30, "takeProfit": 1.20})
+    with pytest.raises(ValueError, match="lado equivocado"):
+        adaptador.preparar({**base, "lado": "venta", "stopLoss": 1.20, "takeProfit": 1.30})

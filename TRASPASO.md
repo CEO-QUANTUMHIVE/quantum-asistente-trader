@@ -25,6 +25,24 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/riesgo-obligatorio`, 20/12/2026
+
+Sale de `quantumcore/avisos-celular` (18ba927). Pedido de Sergio: bloquear toda
+orden sin estrategia activa, y SL y TP siempre puestos en el bróker.
+
+- Sin estrategia activa no sale ninguna orden: ni del asistente, ni del
+  replicador, ni bots (`servicio.ts`). `QH_OPERAR_SIN_ESTRATEGIA=1` lo vuelve
+  a permitir, para pruebas.
+- `trader_preparar_orden` exige stop loss y take profit (o ratio). El puente
+  rechaza una orden sin SL o TP, o con alguno del lado equivocado del precio:
+  **hay que recompilar el puente** (`apps\mt5-bridge\CONSTRUIR.cmd`).
+- El replicador no copia una operación del maestro sin SL y TP.
+- Los EAs generados ya mandan SL y TP con la orden. Un EA propio o una mano
+  pueden abrir sin ellos: el guardián lo avisa (log y celular) una vez por
+  posición y no la cierra. Solo mira cuando la estrategia activa tiene pérdida
+  diaria o drawdown.
+- Tests: app 389 pasan (falla el de siempre en Linux), puente 23, motor 292.
+
 ## Rama `quantumcore/avisos-celular`, 20/12/2026
 
 Sale de `quantumcore/voz-rioplatense` (b063ddd). Sergio eligió "Telegram o

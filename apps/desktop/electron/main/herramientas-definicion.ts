@@ -831,7 +831,7 @@ export const HERRAMIENTAS_LIVE = [
       {
         name: 'trader_preparar_orden',
         description:
-          'Prepara y valida una orden pero NO la envia: devuelve un id y una vista previa que deben mostrarse al usuario. Con MT5 conectado la validacion la hace el propio broker contra la cuenta de MT5; sin MT5 se previsualiza contra TradingView. Nunca afirmes que quedo enviada o ejecutada: eso solo puede decirlo trader_confirmar_orden cuando vuelva con el resultado. Si el usuario dio una relación riesgo/beneficio (ej. "1 a 2") en vez de un take profit explícito, mandá "ratioRiesgoBeneficio" junto con "precio" y "stopLoss" -- el take profit se calcula solo.',
+          'Prepara y valida una orden pero NO la envia: devuelve un id y una vista previa que deben mostrarse al usuario. Con MT5 conectado la validacion la hace el propio broker contra la cuenta de MT5; sin MT5 se previsualiza contra TradingView. Nunca afirmes que quedo enviada o ejecutada: eso solo puede decirlo trader_confirmar_orden cuando vuelva con el resultado. Si el usuario dio una relación riesgo/beneficio (ej. "1 a 2") en vez de un take profit explícito, mandá "ratioRiesgoBeneficio" junto con "precio" y "stopLoss" -- el take profit se calcula solo. Ninguna orden sale sin stopLoss y take profit (o ratio), ni sin una estrategia activa: si faltan, pedíselos a la persona, no los inventes.',
         parameters: {
           type: 'OBJECT',
           properties: {
@@ -840,11 +840,11 @@ export const HERRAMIENTAS_LIVE = [
             tipo: { type: 'STRING', enum: ['mercado', 'limite', 'stop'] },
             cantidad: { type: 'NUMBER' },
             precio: { type: 'NUMBER' },
-            stopLoss: { type: 'NUMBER' },
-            takeProfit: { type: 'NUMBER', description: 'Opcional si se manda "ratioRiesgoBeneficio" junto con precio y stopLoss.' },
+            stopLoss: { type: 'NUMBER', description: 'Obligatorio: queda puesto en el bróker desde el envío.' },
+            takeProfit: { type: 'NUMBER', description: 'Obligatorio, salvo que se mande "ratioRiesgoBeneficio" junto con precio y stopLoss.' },
             ratioRiesgoBeneficio: { type: 'NUMBER', description: 'Relación riesgo/beneficio (ej. 2 para 1:2). Se usa solo si no se manda "takeProfit".' },
           },
-          required: ['simbolo', 'lado', 'tipo', 'cantidad'],
+          required: ['simbolo', 'lado', 'tipo', 'cantidad', 'stopLoss'],
         },
       },
       {
