@@ -4,6 +4,44 @@ Para arrancar una sesión nueva en este repo. Las reglas y trampas están en
 `CLAUDE.md`; acá va sólo en qué quedó todo. **Este repo es público**: no
 escribas acá datos privados.
 
+## Prueba en la PC de todo unido, 0.7.1, 20/12/2026
+
+Rama `quantumcore/bloqueantes-ordenes-mt5`, con `fabrica-estrategias` (8403b1e)
+por fast-forward. Demo de FTMO, sin enviar órdenes. Puente recompilado.
+Instalador 0.7.1 compilado sin publicar e instalado en esta PC.
+
+Tests: motor 336, app 410, puente 23. Sin fallos.
+
+Anda: `QH_ExportarVelas` compila y exporta un año con spread; la fábrica con Groq
+real; `registrar_propia`; EA con horario (compila); sin estrategia activa no se
+prepara ninguna orden; sin stop se rechaza; US30 se resuelve a US30.cash al pedir
+precio; avisa que el mercado está cerrado; resultado del probador 22 s después de
+terminar (antes 40); limpieza de `_MEI` (30 carpetas, 1,3 GB).
+
+Para la nube:
+
+1. **El asistente ofreció crear una estrategia "Sin Límites" para esquivar el
+   bloqueo.** Lo frenó sólo que Aprender estaba apagado. Una estrategia sin
+   ningún límite no debería poder activarse.
+2. Un resumen de YouTube cargado queda en `propuesta` para siempre:
+   `probar_una` sólo se llama desde `proponer_y_probar`, con las nuevas.
+3. `proponer_y_probar` sin CSV (30 días de M5 por MCP) falla: "el MCP no devolvio
+   una lista de velas en history". Con 30 minutos la misma herramienta devuelve
+   `{"ok":true,"history":[{"time","open",...,"spread"}]}`, que el lector entiende.
+   Sospecha sin confirmar: el tamaño de la respuesta por RPC.
+4. `trader_generar_ea` no tiene `hora_desde`/`hora_hasta`, aunque la
+   especificación y el EA sí: el bot pedido de 16 a 18 se creó sin horario (lo
+   avisó).
+5. Groq a veces devuelve `json_validate_failed` al proponer (1 de 2 vueltas) y la
+   fábrica sigue con estrategias al azar.
+6. La hora en charla: sin volver a leer el precio dijo "viernes 20 de diciembre"
+   y "domingo 10 de la noche" (eran las 10:38 del domingo en NY). Con lectura, bien.
+7. `trader_preparar_orden` no resuelve "US30" (el asistente reintentó solo con
+   US30.cash).
+
+Sin probar: avisos reales al celular, Deriv en vivo (no hay terminal), una orden
+de punta a punta, la instalación de una actualización real.
+
 ## Lo primero que hay que resolver
 
 La rama de la nube ya está unida y probada desde la ventana de la app
