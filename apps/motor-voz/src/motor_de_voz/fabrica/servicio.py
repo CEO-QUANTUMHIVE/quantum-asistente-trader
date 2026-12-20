@@ -131,8 +131,12 @@ def registrar_propia(reg: Registro, regla: dict[str, Any], h: Historial, *, auto
 def _corto(r: dict[str, Any]) -> dict[str, Any]:
     if not r.get("ok"):
         return {"nombre": r.get("nombre"), "error": r.get("mensaje")}
-    return {"nombre": r["nombre"], "pasa": r["pasa"], "motivos": r["motivos"][:3], "p": r.get("p"),
-            "alfa": r.get("alfa_corregido")}
+    corto = {"nombre": r["nombre"], "pasa": r["pasa"], "motivos": r["motivos"][:3], "p": r.get("p"),
+             "alfa": r.get("alfa_corregido")}
+    if r.get("sobreajuste"):
+        corto["sobreajuste"] = r["sobreajuste"]["veredicto"]
+        corto["sobreajuste_motivos"] = r["sobreajuste"]["motivos"][:3]
+    return corto
 
 
 async def cargar_resumen(reg: Registro, ruta: str,
@@ -165,12 +169,30 @@ async def cargar_resumen(reg: Registro, ruta: str,
     return {**salida, "etapa": (reg.ver(c["nombre"]) or c)["etapa"], "filtro": _corto(prueba) if prueba.get("ok") else prueba}
 
 
-def confirmar_mt5(reg: Registro, nombre: str, ruta_informe: str) -> dict[str, Any]:
+def confirmar_mt5(reg: Registro, nombre: str, ruta_informe: str, forzar_sobreajuste: bool = False) -> dict[str, Any]:
     try:
         informe = evaluar_backtest.evaluar_archivo(ruta_informe)
     except (evaluar_backtest.InformeIlegible, OSError) as error:
         return {"ok": False, "mensaje": str(error)}
-    return circuito.confirmar_mt5(reg, nombre, informe)
+    return circuito.confirmar_mt5(reg, nombre, informe, forzar_sobreajuste=forzar_sobreajuste)
+
+
+def probar_sobreajuste(reg: Registro, nombre: str, h: Historial, spread_puntos: float | None,
+                       comision_puntos: float = 0.0, deslizamiento_puntos: float = 0.0) -> dict[str, Any]:
+    c = reg.ver(nombre)
+    if c is None:
+        return {"ok": False, "mensaje": f"no hay estrategia {nombre}"}
+    if not h.punto:
+        return {"ok": False, "mensaje": "falta el punto del simbolo (SYMBOL_POINT)"}
+    spread = spread_puntos if spread_puntos else spread_de(h, circuito.especificacion_de(c))
+    if not spread:
+        return {"ok": False, "nombre": nombre,
+                "mensaje": "sin spread real: exporta las velas con QH_ExportarVelas o pasa spread_puntos"}
+    costos = evaluacion.Costos(spread, comision_puntos, deslizamiento_puntos)
+    try:
+        return circuito.probar_sobreajuste(reg, nombre, h.velas, h.punto, costos)
+    except ValueError as error:
+        return {"ok": False, "nombre": nombre, "mensaje": str(error)}
 
 
 def codigo_ea(reg: Registro, nombre: str, cuenta_real: int = 0) -> dict[str, Any]:

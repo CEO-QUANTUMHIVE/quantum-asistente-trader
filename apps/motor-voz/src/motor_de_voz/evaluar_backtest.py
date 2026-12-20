@@ -11,6 +11,10 @@ Lo que se calcula:
   factor de beneficio, maximo drawdown y ganancia media por operacion;
 - si se pasa el spread por operacion en dinero, cuantos spreads gana en
   promedio cada operacion (menos de 2: fragil en real, donde el spread se abre);
+- estabilidad fuera de muestra: las operaciones se parten en tramos seguidos
+  (por defecto 4) y se mira cuantos ganan; una ventaja que vive en un solo
+  tramo es una racha, no una regla. La prueba de sobreajuste completa (variar
+  parametros y walk-forward) es de la fabrica: `estrategia` la adjunta;
 - una prueba de suerte: bootstrap de la media bajo la hipotesis "no hay
   ventaja" (operaciones centradas en cero, remuestreadas). Da que tan seguido
   el azar solo saca una media igual o mejor.
@@ -200,6 +204,26 @@ def probabilidad_azar(netos: list[float], remuestreos: int = REMUESTREOS, semill
     return (iguales_o_mejores + 1) / (remuestreos + 1)
 
 
+def estabilidad(netos: list[float], tramos: int = 4) -> dict[str, Any]:
+    """Las operaciones en `tramos` bloques seguidos: cuantos ganan y cuanto aporta el mejor.
+
+    Si un solo bloque explica toda la ganancia, el resultado depende de un
+    periodo y no se sostiene fuera de el.
+    """
+    n = len(netos)
+    tramos = max(1, min(int(tramos), n))
+    largo = n // tramos
+    bloques = [netos[k * largo: n if k == tramos - 1 else (k + 1) * largo] for k in range(tramos)]
+    sumas = [round(sum(b), 2) for b in bloques]
+    neto = sum(netos)
+    mejor = max(sumas) if sumas else 0.0
+    return {
+        "tramos": sumas,
+        "tramos_ganadores": f"{sum(1 for x in sumas if x > 0)}/{len(sumas)}",
+        "peso_del_mejor_tramo": round(mejor / neto, 2) if neto > 0 else None,
+    }
+
+
 def evaluar(trans: Transacciones, spread_por_operacion: float = 0.0) -> dict[str, Any]:
     netos = trans.netos
     n = len(netos)
@@ -233,6 +257,7 @@ def evaluar(trans: Transacciones, spread_por_operacion: float = 0.0) -> dict[str
         "probabilidad_azar": round(p, 3),
         "spreads_por_operacion": round(media / spread_por_operacion, 2) if spread_por_operacion > 0 else None,
         "veredicto": veredicto(n, neto, p, media, spread_por_operacion),
+        "estabilidad": estabilidad(por_operacion),
     }
 
 
@@ -289,6 +314,21 @@ def evaluar_archivo(ruta: str, spread_por_operacion: float = 0.0) -> dict[str, A
     return resultado
 
 
+def sobreajuste_de(estrategia: str) -> dict[str, Any] | None:
+    """El veredicto de la prueba de sobreajuste que la fabrica guardo para esa estrategia."""
+    from motor_de_voz.fabrica.registro import Registro, ruta_registro
+
+    reg = Registro(ruta_registro())
+    try:
+        c = reg.ver(estrategia.strip())
+    finally:
+        reg.cerrar()
+    if c is None:
+        return {"mensaje": f"la fabrica no tiene una estrategia {estrategia.strip()}"}
+    return (c.get("referencia") or {}).get("sobreajuste") or {
+        "mensaje": "la fabrica todavia no corrio la prueba de sobreajuste (trader_fabrica probar_sobreajuste)"}
+
+
 def registrar() -> list[Any]:
     from livekit.agents import llm
 
@@ -297,11 +337,13 @@ def registrar() -> list[Any]:
             "Evalua el informe de un backtest del Strategy Tester de MT5 (archivo .html o .xml que "
             "exporta el probador, o una carpeta: toma el mas nuevo) y dice si el resultado vale algo: "
             "operaciones, ganancia neta con comision y swap, factor de beneficio, peor caida y que tan "
-            "probable es que sea suerte. spread_por_operacion es opcional, en dinero de la cuenta. "
+            "probable es que sea suerte, y si la ganancia se sostiene en los distintos tramos. "
+            "spread_por_operacion es opcional, en dinero de la cuenta. estrategia (opcional): nombre de la "
+            "fabrica para sumar su prueba de sobreajuste (pasa, dudosa o sobreajustada). "
             "Contale el veredicto a la persona tal cual, sin hacerlo sonar mejor."
         )
     )
-    async def trader_evaluar_backtest(ruta: str, spread_por_operacion: float = 0.0) -> str:
+    async def trader_evaluar_backtest(ruta: str, spread_por_operacion: float = 0.0, estrategia: str = "") -> str:
         import asyncio
         import json
 
@@ -309,6 +351,11 @@ def registrar() -> list[Any]:
             resultado = await asyncio.to_thread(evaluar_archivo, ruta, spread_por_operacion)
         except (InformeIlegible, OSError) as error:
             return json.dumps({"ok": False, "tipo": "VALIDATION_ERROR", "mensaje": str(error)}, ensure_ascii=False)
+        if estrategia.strip():
+            try:
+                resultado["sobreajuste"] = await asyncio.to_thread(sobreajuste_de, estrategia)
+            except Exception as error:  # noqa: BLE001 - el informe vale igual; se dice por que falto
+                resultado["sobreajuste"] = {"mensaje": f"no se pudo leer la fabrica: {error}"}
         return json.dumps({"ok": True, "resumen": para_voz(resultado), **resultado}, ensure_ascii=False)
 
     return [trader_evaluar_backtest]

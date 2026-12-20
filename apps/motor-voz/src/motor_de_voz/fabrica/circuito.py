@@ -1,7 +1,12 @@
 """Las reglas para subir y bajar de etapa. Subir hasta demo es solo; real, nunca.
 
-    propuesta --filtro--> aprobada_backtest --probador MT5--> sombra --> demo
+    propuesta --filtro--> aprobada_backtest --probador MT5 + sobreajuste--> sombra --> demo
               --> esperando_ok_real --(ok de Sergio)--> real
+
+- Al pasar el backtest corre la prueba de sobreajuste (`sobreajuste.py`):
+  sensibilidad de cada parametro y walk-forward. Si da sobreajustada (o no se
+  corrio), `confirmar_mt5` la deja en aprobada_backtest; a sombra solo si la
+  persona la fuerza, y queda anotado en el historial.
 
 - Subir a sombra y a demo es automatico cuando los numeros acompanan.
 - Pasar a real solo con `aprobar_real`, que exige quien aprobo. Ademas el EA
@@ -28,7 +33,7 @@ from typing import Any
 
 from motor_de_voz.bots.especificacion import Especificacion, validar
 from motor_de_voz.bots.senales import Vela
-from motor_de_voz.fabrica import evaluacion
+from motor_de_voz.fabrica import evaluacion, sobreajuste
 from motor_de_voz.fabrica.registro import (
     APROBADA_BACKTEST,
     DEMO,
@@ -58,6 +63,8 @@ class Reglas:
     p_degradacion: float = 0.05
     # bajar si la caida en R pasa esto por la del backtest no visto
     caida_multiplo: float = 1.5
+    # prueba de sobreajuste: sin veredicto, o con "sobreajustada", no pasa a sombra (salvo forzar)
+    exigir_sobreajuste: bool = True
 
 
 def especificacion_de(candidata: dict[str, Any]) -> Especificacion:
@@ -86,8 +93,12 @@ def probar(
     costos: evaluacion.Costos,
     criterios: evaluacion.Criterios | None = None,
     ahora: datetime | None = None,
+    criterios_sobreajuste: sobreajuste.CriteriosSobreajuste | None = None,
 ) -> dict[str, Any]:
-    """El filtro de backtest. Solo para estrategias en `propuesta`."""
+    """El filtro de backtest. Solo para estrategias en `propuesta`.
+
+    Si pasa, corre tambien la prueba de sobreajuste y guarda el veredicto: lo
+    mira `confirmar_mt5` antes de dejarla pasar a sombra."""
     c = reg.ver(nombre)
     if c is None:
         return {"ok": False, "mensaje": f"no hay estrategia {nombre}"}
@@ -114,9 +125,41 @@ def probar(
             "operaciones_por_dia": round(nv.operaciones / dias, 3) if dias else None,
         })
         reg.mover(c["id"], APROBADA_BACKTEST, "paso el filtro con datos no vistos", datos, ahora)
-    else:
-        reg.mover(c["id"], DESCARTADA, "; ".join(r.motivos), datos, ahora)
+        prueba = _guardar_sobreajuste(reg, c["id"], e, velas, punto, costos, criterios_sobreajuste)
+        return {"ok": True, "nombre": c["nombre"], "pasa": True, "motivos": r.motivos, **r.como_dict(),
+                "sobreajuste": prueba}
+    reg.mover(c["id"], DESCARTADA, "; ".join(r.motivos), datos, ahora)
     return {"ok": True, "nombre": c["nombre"], "pasa": r.pasa, "motivos": r.motivos, **r.como_dict()}
+
+
+def _guardar_sobreajuste(reg: Registro, id_: str, e: Especificacion, velas: Sequence[Vela], punto: float,
+                         costos: evaluacion.Costos,
+                         criterios: sobreajuste.CriteriosSobreajuste | None) -> dict[str, Any]:
+    r = sobreajuste.analizar(e, velas, punto, costos, criterios)
+    guardado = sobreajuste.compacto(r)
+    referencia = (reg.ver(id_) or {}).get("referencia") or {}
+    reg.guardar(id_, referencia={**referencia, "sobreajuste": guardado})
+    return {**guardado, "resumen": sobreajuste.para_voz(guardado)}
+
+
+def probar_sobreajuste(
+    reg: Registro,
+    nombre: str,
+    velas: Sequence[Vela],
+    punto: float,
+    costos: evaluacion.Costos,
+    criterios: sobreajuste.CriteriosSobreajuste | None = None,
+) -> dict[str, Any]:
+    """Corre (o vuelve a correr) la prueba de sobreajuste de una estrategia que
+    ya paso el backtest: para las aprobadas antes de que existiera la prueba, o
+    con otras velas o criterios. No cambia la etapa ni suma al conteo de pruebas."""
+    c = reg.ver(nombre)
+    if c is None:
+        return {"ok": False, "mensaje": f"no hay estrategia {nombre}"}
+    if c["etapa"] in (PROPUESTA, DESCARTADA):
+        return {"ok": False, "mensaje": f"{c['nombre']} esta en {c['etapa']}: primero tiene que pasar el backtest"}
+    prueba = _guardar_sobreajuste(reg, c["id"], especificacion_de(c), velas, punto, costos, criterios)
+    return {"ok": True, "nombre": c["nombre"], "etapa": c["etapa"], "sobreajuste": prueba}
 
 
 def _dias(velas: Sequence[Vela]) -> float:
@@ -143,6 +186,7 @@ def probar_propia(
     costos: evaluacion.Costos,
     reglas: ReglasPropia | None = None,
     ahora: datetime | None = None,
+    criterios_sobreajuste: sobreajuste.CriteriosSobreajuste | None = None,
 ) -> dict[str, Any]:
     """Backtest de una estrategia propia (origen `propia`), con costos reales.
 
@@ -190,12 +234,13 @@ def probar_propia(
         "operaciones_por_dia": round(total.operaciones / dias, 3) if dias else None,
     })
     reg.mover(c["id"], APROBADA_BACKTEST, "estrategia propia: gana neto con costos", datos, ahora)
-    return {"ok": True, "nombre": c["nombre"], "pasa": True, "motivos": [], **datos,
+    prueba = _guardar_sobreajuste(reg, c["id"], e, velas, punto, costos, criterios_sobreajuste)
+    return {"ok": True, "nombre": c["nombre"], "pasa": True, "motivos": [], **datos, "sobreajuste": prueba,
             "siguiente": "probador de MT5 con el EA (codigo_ea) y despues confirmar_mt5"}
 
 
 def confirmar_mt5(reg: Registro, nombre: str, informe: dict[str, Any], reglas: Reglas | None = None,
-                  ahora: datetime | None = None) -> dict[str, Any]:
+                  ahora: datetime | None = None, forzar_sobreajuste: bool = False) -> dict[str, Any]:
     """Con el informe del probador de MT5 ya evaluado (`evaluar_backtest.evaluar_archivo`).
 
     El probador usa el spread y la comision del broker: si alli no gana o el
@@ -225,8 +270,30 @@ def confirmar_mt5(reg: Registro, nombre: str, informe: dict[str, Any], reglas: R
     if motivos:
         reg.mover(c["id"], DESCARTADA, "; ".join(motivos), datos, ahora)
         return {"ok": True, "pasa": False, "motivos": motivos}
-    reg.mover(c["id"], SOMBRA, "el probador de MT5 confirma: pasa a sombra", datos, ahora)
-    return {"ok": True, "pasa": True, "etapa": SOMBRA}
+    # Prueba de sobreajuste: el probador de MT5 confirma la regla, pero no dice
+    # si es un pico aislado de esta historia. Sin veredicto, o sobreajustada, se
+    # queda en aprobada_backtest (no se descarta: la persona puede forzarla).
+    prueba = (c["referencia"] or {}).get("sobreajuste")
+    veredicto = (prueba or {}).get("veredicto")
+    datos["sobreajuste"] = veredicto
+    if g.exigir_sobreajuste and veredicto in (None, sobreajuste.SOBREAJUSTADA):
+        if not forzar_sobreajuste:
+            if veredicto is None:
+                motivo = "falta la prueba de sobreajuste: correla (probar_sobreajuste) antes de sombra"
+            else:
+                motivo = "prueba de sobreajuste: sobreajustada (" + "; ".join(prueba.get("motivos") or [])[:300] + ")"
+            return {"ok": True, "pasa": False, "bloqueada_por_sobreajuste": True, "etapa": APROBADA_BACKTEST,
+                    "motivos": [motivo], "sobreajuste": prueba,
+                    "siguiente": "queda en aprobada_backtest; pasa a sombra solo si la persona lo fuerza"}
+        datos["forzada"] = True
+        reg.mover(c["id"], SOMBRA, f"pasa a sombra FORZADA por la persona pese a la prueba de sobreajuste "
+                                  f"({veredicto or 'sin correr'})", datos, ahora)
+        return {"ok": True, "pasa": True, "etapa": SOMBRA, "forzada": True, "sobreajuste": prueba}
+    motivo = "el probador de MT5 confirma: pasa a sombra"
+    if veredicto == sobreajuste.DUDOSA:
+        motivo += " (sobreajuste: dudosa, vigilar)"
+    reg.mover(c["id"], SOMBRA, motivo, datos, ahora)
+    return {"ok": True, "pasa": True, "etapa": SOMBRA, "sobreajuste": prueba}
 
 
 def revisar_sombra(reg: Registro, nombre: str, velas: Sequence[Vela], punto: float,
