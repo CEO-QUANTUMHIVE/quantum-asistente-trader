@@ -21,6 +21,10 @@ logger = logging.getLogger("motor-de-voz")
 # Los dos textos con que Groq corta: argumentos fuera del esquema, y llamada ilegible.
 RECHAZOS = ("tool call validation failed", "Failed to call a function")
 
+# Quien quiera enterarse de cada rechazo (la auditoria de la charla, 20/12/2026:
+# un nombre de herramienta inventado no quedaba en el archivo).
+OYENTES: list[Callable[[int, str], None]] = []
+
 NO_SE_HIZO = (
     " Perdón, no pude completar ese paso: la llamada salió mal armada y no se "
     "ejecutó nada. Pedímelo de nuevo."
@@ -58,6 +62,11 @@ async def corregir(generar: Callable[[Any], AsyncIterator[Any]], chat_ctx: Any) 
             if detalle is None:
                 raise
             logger.warning("llamada rechazada por el proveedor (intento %d): %s", intento, detalle)
+            for oyente in list(OYENTES):
+                try:
+                    oyente(intento, detalle)
+                except Exception:  # noqa: BLE001 - un oyente roto no frena la charla
+                    logger.exception("un oyente de rechazos fallo")
             # Con otra llamada ya emitida, reintentar podria ejecutarla dos veces.
             # Y con tool_choice none (tope de pasos) no hay nada que corregir.
             if intento == 2 or ya_llamo or "tool_choice is 'none'" in detalle:

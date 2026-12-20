@@ -254,6 +254,7 @@ export const STOP_MINIMO_EN_SPREADS = 3;
 
 export class BotsMt5 {
   private trabajo: TrabajoBot | null = null;
+  private reconectando: Promise<void> | null = null;
   private readonly esperar: (ms: number) => Promise<void>;
 
   constructor(private readonly deps: DependenciasBots) {
@@ -670,8 +671,19 @@ export class BotsMt5 {
       await this.guardarFicha(experts, { ...ficha, ultimoTest: resultado });
       return resultado;
     } finally {
-      // Salga como salga, la persona vuelve a tener su MetaTrader abierto.
-      await this.deps.conectar();
+      // Salga como salga, la persona vuelve a tener su MetaTrader abierto. Sin
+      // esperarlo: el resultado ya está y la reconexión tarda. Esperándolo, la
+      // prueba seguía "en curso" unos 40 s después de terminar (PC, 20/12/2026).
+      // Lo próximo que necesite MT5 espera esta reconexión en `conectado()`.
+      this.reconectando = this.deps
+        .conectar()
+        .then(() => undefined)
+        .catch((error: unknown) => {
+          console.warn('[bots] no se pudo volver a abrir MetaTrader:', error instanceof Error ? error.message : error);
+        })
+        .finally(() => {
+          this.reconectando = null;
+        });
     }
   }
 
@@ -776,6 +788,7 @@ export class BotsMt5 {
   }
 
   private async cerrarTodo(ruta: string): Promise<void> {
+    if (this.reconectando) await this.reconectando;
     // Primero el puente: si queda vivo, su próximo pedido vuelve a abrir MT5.
     this.deps.puente.cerrar();
     if (!(await this.cerrarTerminal(ruta))) {
@@ -784,6 +797,7 @@ export class BotsMt5 {
   }
 
   private async conectado(): Promise<void> {
+    if (this.reconectando) await this.reconectando;
     if (await this.deps.puente.disponible()) return;
     const { conectado, detalle } = await this.deps.conectar();
     if (!conectado) throw new ErrorMt5(detalle);

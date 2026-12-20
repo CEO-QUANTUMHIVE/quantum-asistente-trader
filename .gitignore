@@ -60,3 +60,4 @@ Thumbs.db
 
 # Motor de voz armado para el instalador: lleva el .env con claves.
 apps/desktop/motor-empaquetado/
+.pytest-tmp/

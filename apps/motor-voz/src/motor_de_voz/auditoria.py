@@ -70,6 +70,9 @@ class Auditoria:
         if rol and texto.strip():
             self.anotar("mensaje", rol=str(rol), texto=texto)
 
+    def error(self, ev: Any) -> None:
+        self.anotar("error", origen=type(getattr(ev, "source", None)).__name__, detalle=_texto_error(ev))
+
     def herramientas(self, ev: Any) -> None:
         llamadas = list(getattr(ev, "function_calls", None) or [])
         salidas = list(getattr(ev, "function_call_outputs", None) or [])
@@ -84,6 +87,11 @@ class Auditoria:
             )
 
 
+def _texto_error(ev: Any) -> str:
+    error = getattr(ev, "error", ev)
+    return str(getattr(error, "message", None) or error)
+
+
 def enganchar(session: Any, env: dict[str, str] | None = None) -> Auditoria | None:
     """Conecta la auditoria a los eventos de la sesion de livekit, si esta prendida."""
     a = Auditoria.nueva(env)
@@ -91,5 +99,11 @@ def enganchar(session: Any, env: dict[str, str] | None = None) -> Auditoria | No
         return None
     session.on("conversation_item_added", a.mensaje)
     session.on("function_tools_executed", a.herramientas)
+    session.on("error", a.error)
+    # Las llamadas que el proveedor rechaza (esquema, nombre inventado) no
+    # llegan a ejecutarse: se anotan desde llamada_rechazada.
+    from motor_de_voz import llamada_rechazada
+
+    llamada_rechazada.OYENTES.append(lambda intento, detalle: a.anotar("rechazo", intento=intento, detalle=detalle))
     a.anotar("inicio", archivo=str(a.ruta))
     return a
