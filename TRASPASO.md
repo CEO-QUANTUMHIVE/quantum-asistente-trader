@@ -64,8 +64,16 @@ nombre "BollingerRebote", con stop de 300 puntos y spread de 260.
 - Ojo: al poner un bot en una cuenta real, `enganchar` pone `InpSoloDemo=false`
   (pedido del 19/12). Esa traba ya no frena real: lo frenan el cartel REAL, la
   estrategia activa y el guardián.
-- Tests: motor 275 pasan; app 375 pasan, falla 1 que ya fallaba en Linux
-  (`buscar-terminales-mt5`). Sin compilar en MetaEditor ni probar en la PC.
+- Probado en la PC por la sesión local (20/12, 06:03 a 06:27 UTC, demo de FTMO
+  porque el MT5 de Exness de esa PC solo tiene la cuenta real): motor 275 y app
+  378 pasan; Bollinger con `iBands`, estocástico rechazado sin archivo y stop
+  corto rechazado, bien. La "demora" del probador era el cartel esperando el
+  clic: aceptado, cerrar MT5 tardó 4,3 s y la prueba 15,9 s. Faltó la segunda
+  prueba seguida y revisar el archivo de la charla (la PC dejó de responder).
+- Por eso el cartel ahora se nota (`trader/cartel.ts`): sale atado a una
+  ventana de la app traída al frente y encima de todo, la ventana titila y sale
+  un aviso de Windows. Si a los 20 s sigue sin respuesta, el asistente lo dice
+  una vez por voz. La confirmación se queda.
 
 ## Rama `quantumcore/bloqueantes-ordenes-mt5`, 19/12/2026
 

@@ -160,3 +160,18 @@ def test_el_aviso_lleva_el_veredicto_del_informe(tmp_path) -> None:
     # Sin informe legible se cuenta el resultado igual.
     trabajo["resultado"]["informe"] = str(tmp_path / "falta.htm")
     assert "-15" in bh.aviso_final(bh.agregar_veredicto(trabajo))
+
+
+def test_recuerda_una_vez_el_cartel_que_espera(monkeypatch) -> None:
+    import motor_de_voz.bots.herramientas as bh
+
+    monkeypatch.setattr(bh, "RECORDAR_CARTEL_S", 0)
+    monkeypatch.setattr(bh, "CADA_CUANTO_S", 0)
+    fases = iter(["esperando_confirmacion", "esperando_confirmacion", "corriendo", "terminado"])
+
+    async def preguntar():
+        return {"trabajo": {"fase": next(fases)}}
+
+    avisos = []
+    r = asyncio.run(bh.esperar_trabajo(preguntar, lambda: avisos.append(1)))
+    assert r == {"fase": "terminado"} and avisos == [1]

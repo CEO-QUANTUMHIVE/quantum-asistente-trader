@@ -44,6 +44,7 @@ TipoMedia = Literal["ema", "sma"]
 ESPERA_TRABAJO_S = 20 * 60
 CADA_CUANTO_S = 3
 FALLOS_SEGUIDOS = 3
+RECORDAR_CARTEL_S = 20
 
 
 def generar(datos: dict[str, Any], pedido: str = "") -> dict[str, Any]:
@@ -74,14 +75,23 @@ def generar(datos: dict[str, Any], pedido: str = "") -> dict[str, Any]:
     }
 
 
-async def esperar_trabajo(preguntar: Any) -> dict[str, Any] | None:
-    """El trabajo terminado, o None si se corto la comunicacion o el tiempo."""
+async def esperar_trabajo(preguntar: Any, recordar: Any = None) -> dict[str, Any] | None:
+    """El trabajo terminado, o None si se corto la comunicacion o el tiempo.
+
+    `recordar()` se llama UNA vez si el cartel de Windows sigue sin respuesta
+    despues de RECORDAR_CARTEL_S: el 20/12/2026 una prueba parecio tardar 5
+    minutos y era el cartel esperando detras de MetaTrader.
+    """
     vence = time.monotonic() + ESPERA_TRABAJO_S
+    recordar_en = time.monotonic() + RECORDAR_CARTEL_S
     fallos = 0
     while time.monotonic() < vence:
         trabajo = (await preguntar()).get("trabajo")
         if isinstance(trabajo, dict):
             fallos = 0
+            if trabajo.get("fase") == "esperando_confirmacion" and recordar is not None and time.monotonic() >= recordar_en:
+                recordar()
+                recordar = None
             if trabajo.get("fase") not in ("esperando_confirmacion", "corriendo"):
                 return trabajo
         else:
@@ -274,7 +284,14 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
     tareas: set[asyncio.Task[None]] = set()
 
     async def _contar_al_terminar() -> None:
-        trabajo = await esperar_trabajo(_preguntar)
+        def _recordar() -> None:
+            if avisar is not None:
+                avisar(
+                    "El cartel de Windows para el bot sigue esperando respuesta. Decile en una frase que lo "
+                    "acepte o lo cancele: puede estar detras de MetaTrader."
+                )
+
+        trabajo = await esperar_trabajo(_preguntar, _recordar)
         if trabajo is None:
             logger.warning("perdi de vista el trabajo del bot: no puedo avisar como termino")
         elif avisar is not None:
