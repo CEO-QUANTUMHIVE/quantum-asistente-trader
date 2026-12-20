@@ -77,6 +77,8 @@ export interface ResultadoBot {
   drawdown: number;
   abiertas: number;
   flotante: number;
+  /** Sólo si se pidió `detalle`: cada operación cerrada, en orden, como [posición, neto]. */
+  detalle?: Array<[number, number]>;
 }
 
 export type SimboloMt5 = {
@@ -209,8 +211,8 @@ export class Mt5Local {
   }
 
   /** Lo que hizo cada bot (por número mágico) en la cuenta abierta. */
-  async resultados(magicos: number[]): Promise<{ cuenta: string; resultados: Record<string, ResultadoBot> }> {
-    return this.pedir('/resultados', { magicos });
+  async resultados(magicos: number[], detalle = false): Promise<{ cuenta: string; resultados: Record<string, ResultadoBot> }> {
+    return this.pedir('/resultados', { magicos, ...(detalle ? { detalle: true } : {}) });
   }
 
   /**

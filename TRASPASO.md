@@ -112,6 +112,28 @@ entre cuentas (`trader/supervisor-riesgo.ts`), aditivo: sin topes no hace nada.
   `lado`. Hay que recompilar el puente (CONSTRUIR.cmd); sin eso el riesgo de las
   posiciones sale sin medir y el supervisor solo cuenta posiciones.
 - Una posición sin stop se lista aparte (no se puede medir su riesgo).
+## Rama `quantumcore/corte-desvio-ea`, 20/12/2026
+
+Sale de `quantumcore/arreglos-071` (bd85529). Corte automático de un EA en
+demo cuando en vivo se aleja de su backtest (`trader/corte-desvio.ts`, en el
+proceso principal, cada minuto).
+
+- Compara las operaciones cerradas del bot (por mágico) con su `ultimoTest`
+  del probador: acierto (binomial, con 2 errores estándar de margen), racha
+  de pérdidas (probabilidad de verla con el acierto del backtest), pérdida
+  media (bruta/perdedoras, sale del neto y el factor) y drawdown. Mínimo 15
+  operaciones (el drawdown no espera) y backtest de 30 o más.
+- Al cruzar: `detener` (saca el EA del gráfico, no cierra la posición), anota
+  en `%LOCALAPPDATA%\QuantumTrader\corte-desvio.jsonl` y avisa al celular.
+  Nunca manda órdenes. Si se vuelve a poner, juzga sólo lo posterior al corte.
+- Cuentas reales: no toca nada salvo `cuentasReales: true` en
+  `corte-desvio.json` (misma carpeta) o `QH_CORTE_DESVIO_REALES=1`. Umbrales
+  en ese archivo; `QH_CORTE_DESVIO=0` lo apaga.
+- Puente: `/resultados` con `detalle: true` manda cada operación
+  `[posición, neto]`. **Hay que recompilar el puente**; con el viejo juzga
+  acierto y drawdown, no racha ni pérdida media.
+- La sombra no tiene EA: la sigue bajando `fabrica/circuito.py`.
+- Tests: app 431 (falla el de siempre en Linux), puente 23.
 
 ## Rama `quantumcore/arreglos-071`, 20/12/2026
 

@@ -54,6 +54,7 @@ import { Mt5Mcp } from './trader/mt5-mcp.js';
 import { AlmacenLimites } from './trader/limites-estrategia.js';
 import { GuardianCuenta } from './trader/guardian-cuenta.js';
 import { fotoDesdePuente, LibroExposicion, leerConfigSupervisor, SupervisorRiesgo } from './trader/supervisor-riesgo.js';
+import { CorteDesvio, leerConfigCorte } from './trader/corte-desvio.js';
 import { PerfilTrader, copiarDatosDelNombreAnterior, nombreDelTrader } from './trader/perfil-trader.js';
 import { ServicioTrader, type ModoTrading } from './trader/servicio.js';
 import { ConexionesTrader } from './trader/conexiones.js';
@@ -177,6 +178,7 @@ let conexionesTrader: ConexionesTrader | null = null;
 let botsMt5: BotsMt5 | null = null;
 let guardianCuenta: GuardianCuenta | null = null;
 let supervisorRiesgo: SupervisorRiesgo | null = null;
+let corteDesvio: CorteDesvio | null = null;
 let perfilTrader: PerfilTrader | null = null;
 /** El nombre del trader de esta instalación; vacío hasta que arranca el servicio. */
 let nombreTrader = '';
@@ -1134,6 +1136,21 @@ app.whenReady().then(() => {
     supervisorRiesgo.iniciar();
   }
 
+  // Corte por desvío: pausa un EA en demo que se aleja de su backtest. Nunca
+  // abre ni cierra órdenes; en cuentas reales sólo si la persona lo prende en
+  // corte-desvio.json (cuentasReales) o con QH_CORTE_DESVIO_REALES=1.
+  if (botsMt5) {
+    const carpetaQuantum = join(process.env['LOCALAPPDATA'] ?? app.getPath('userData'), 'QuantumTrader');
+    corteDesvio = new CorteDesvio({
+      bots: botsMt5,
+      puente: mt5Local,
+      config: leerConfigCorte(process.env, join(carpetaQuantum, 'corte-desvio.json')),
+      archivoRegistro: join(carpetaQuantum, 'corte-desvio.jsonl'),
+      avisar: (titulo, cuerpo) => void avisosCelular.enviar(titulo, cuerpo),
+    });
+    corteDesvio.iniciar();
+  }
+
   registrarIpc();
   orbe = crearOrbe();
 
@@ -1254,6 +1271,7 @@ app.on('will-quit', () => {
   navegador.cerrar();
   guardianCuenta?.detener();
   supervisorRiesgo?.detener();
+  corteDesvio?.detener();
   tradingViewDesktop.cerrar();
   panelReplicacion?.detener();
   vigiaCierres?.detener();

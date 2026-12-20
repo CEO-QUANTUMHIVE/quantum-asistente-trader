@@ -156,6 +156,10 @@ class AdaptadorMt5:
                 "abiertas": len(suyas),
                 "flotante": round(sum(p.profit + p.swap for p in suyas), 2),
             }
+            # Con `detalle` (lo pide el corte por desvío): cada operación cerrada,
+            # en orden, como [posición, neto]. Sin pedirlo la respuesta no cambia.
+            if datos.get("detalle"):
+                salida[str(magico)]["detalle"] = [[int(p), round(netos[p], 2)] for p in propias[-500:]]
         return {"cuenta": str(estado["cuentaActiva"]), "resultados": salida}
 
     def riesgo(self, datos: dict[str, Any]) -> dict[str, Any]:

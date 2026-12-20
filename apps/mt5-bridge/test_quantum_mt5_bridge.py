@@ -219,6 +219,8 @@ def test_resultados_separa_por_bot_y_cuenta_el_cierre_a_mano(tmp_path):
         "neta": 18.0, "operaciones": 2, "ganadoras": 1, "drawdown": 30.0, "abiertas": 1, "flotante": 3.5,
     }
     assert r["resultados"]["9"]["operaciones"] == 0
+    detalle = AdaptadorMt5(mt5, ruta_autorizaciones=str(tmp_path / "a.json")).resultados({"magicos": [7], "detalle": True})
+    assert detalle["resultados"]["7"]["detalle"] == [[1, 48.0], [2, -30.0]]
 
 
 def _mt5_con_simbolos(*nombres):
