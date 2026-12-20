@@ -80,8 +80,9 @@ def test_no_corta_la_frase_en_el_punto_decimal() -> None:
     # El LLM manda el texto en pedazos: "48348." en uno y "01" en el
     # siguiente. Cortando la frase en ese punto, cada mitad se leia aparte.
     dicho = asyncio.run(_juntar(["El TP está en 48348", ".", "01 dólares. Listo"]))
+    # "TP" se dice "take profit" desde el 20/12/2026 (voseo.py).
     assert dicho == (
-        "El TP está en cuarenta y ocho mil trescientos cuarenta y ocho coma cero uno "
+        "El take profit está en cuarenta y ocho mil trescientos cuarenta y ocho coma cero uno "
         "dólares. Listo"
     )
 

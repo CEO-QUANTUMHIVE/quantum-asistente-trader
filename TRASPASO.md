@@ -25,6 +25,27 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/voz-rioplatense`, 20/12/2026
+
+Sale de `quantumcore/arreglos-generador-ea` (988e431). Sergio: la voz sonaba a
+"inglés traducido"; pidió voseo escrito y voz argentina.
+
+- Causa probable: `FISH_VOICE_ID` vacío en `.env.example`, así Fish usa su voz
+  por defecto, que no es rioplatense. Ahora, vacío = voz "Argentino" de la
+  biblioteca de Fish (`86c0c042702843dbad916e916caac9ad`: español, masculino,
+  joven; su página dice "Adolecente argentino"). `FISH_VOICE_ID=default`
+  vuelve a la de Fish; cualquier otro id la pisa.
+- `scripts/voces_fish.py`: lista voces en español de Fish (argentino,
+  argentina, rioplatense) y arma muestras mp3 para elegir. Gasta créditos.
+- Prompt (`quantum-trader-prompt.md`) con tildes y reglas: voseo siempre, sin
+  calcos del inglés, precios redondeados, símbolos por su nombre.
+- Red antes del TTS (`voseo.py`): pasa formas de tuteo sin ambigüedad a voseo
+  ("tienes" → "tenés", "fíjate" → "fijate") y dice los símbolos como un trader
+  ("US30" → "iu es treinta", "XAUUSD" → "oro", "SL/TP" → "stop loss/take
+  profit"). `PRONUNCIACION_ARCHIVO` (JSON) agrega o pisa nombres. Solo cambia
+  lo que se dice, no el texto que se muestra.
+- Tests: motor 292 pasan. Sin escuchar la voz: lo prueba la PC.
+
 ## Rama `quantumcore/arreglos-generador-ea`, 20/12/2026
 
 Sale de `quantumcore/bloqueantes-ordenes-mt5` (4b5ce18). Arreglos de la prueba
