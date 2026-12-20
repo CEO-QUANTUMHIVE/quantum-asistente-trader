@@ -4,6 +4,34 @@ Para arrancar una sesión nueva en este repo. Las reglas y trampas están en
 `CLAUDE.md`; acá va sólo en qué quedó todo. **Este repo es público**: no
 escribas acá datos privados.
 
+## Prueba de la 0.7.2 en la PC (0227eec), 20/12/2026
+
+Tests: motor 353, app 415, tsc limpio. `medir_herramientas.py`: 17/17, de 96
+herramientas van 8 a 18. `verificar_memoria.py`: OK; mira el agente con más temas
+(el de prueba), no el que tiene el de Bollinger: con el de sergio,
+"¿cómo iba el bot de Bollinger?" ahora trae el tema (0,53). Instalador 0.7.2
+compilado sin publicar. **No se instaló en la PC de Marco: fallan casos.**
+
+En la app (demo FTMO, usuario de prueba), tokens por pedido 14.066 a 20.088
+(antes 28.085 a 28.985), 16 a 26 herramientas por turno.
+
+Anda: (a) no ofrece una estrategia sin límites, pide los límites; (f) hora de
+Nueva York correcta; (b) un resumen con `tipo` pasa enseguida por el filtro
+(descartado: pierde con costos); `trader_exportar_velas` responde.
+
+Falla:
+1. Dijo "generé y compilé el bot PruebaHorario2" sin llamar ninguna herramienta:
+   no hay archivo ni llamada en `agente.log`, y Groq no rechazó nada. La
+   herramienta estaba entre las del turno. El turno anterior pidió bien stop y TP.
+2. Con la falla de símbolo a la vista, a "probá con US30" contestó "pasa lo mismo"
+   sin volver a llamar a la fábrica.
+3. El modelo mandó `"simbolo": "US30 cash"` (con espacio) y `trader_exportar_velas`
+   no lo resuelve: `Tool 'get_chart_history' symbol not found`. Las velas de 30
+   días siguen sin probarse de punta a punta.
+4. Resumen sin `tipo` (IA): dice que faltan `stop_puntos` y `tp_puntos`, que están
+   en el bloque de arriba.
+5. (e) reintento de Groq: sólo por tests, no se reprodujo en vivo.
+
 ## Memoria vectorial y tokens, medido el 20/12/2026 (0.7.1)
 
 Contra Neon, sólo lectura. Anda: pgvector 0.8.7, `recuerdos` y `temas` con
