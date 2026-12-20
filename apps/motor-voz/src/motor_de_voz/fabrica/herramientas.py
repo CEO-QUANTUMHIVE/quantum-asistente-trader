@@ -25,7 +25,7 @@ class Par(BaseModel):
 
 
 Accion = Literal["proponer_y_probar", "cargar_resumen", "confirmar_mt5", "revisar_sombra",
-                 "revisar_cuenta", "estado", "plan", "codigo_ea", "registrar_propia"]
+                 "revisar_cuenta", "estado", "plan", "codigo_ea", "registrar_propia", "probar_sobreajuste"]
 
 _registro: Registro | None = None
 
@@ -75,7 +75,10 @@ def registrar(participante: Any, destino: str) -> list[Any]:
             "simbolo/temporalidad/horario y cada una pasa el filtro con costos y datos no vistos); "
             "cargar_resumen (ruta de un .md con el resumen de una estrategia de YouTube; si se traduce pasa "
             "enseguida por el mismo filtro, con ruta_velas o velas de MT5); confirmar_mt5 "
-            "(nombre + ruta del informe del probador de MT5); revisar_sombra (nombre, con velas nuevas); "
+            "(nombre + ruta del informe del probador de MT5; si la prueba de sobreajuste dio sobreajustada "
+            "no pasa a sombra: forzar_sobreajuste=true SOLO si la persona lo pide en este turno sabiendo el "
+            "veredicto); probar_sobreajuste (nombre, con velas: varia cada parametro y hace walk-forward; "
+            "veredicto pasa, dudosa o sobreajustada; corre sola al pasar el backtest); revisar_sombra (nombre, con velas nuevas); "
             "revisar_cuenta (nombre + resultados: plata de cada operacion cerrada del EA en demo o real); "
             "estado; plan (que EA va en que cuenta); codigo_ea (el .mq5 de la etapa, para trader_cargar_ea); "
             "registrar_propia (una estrategia que armaron la persona y vos: nombre, tipo, stop_puntos, "
@@ -112,6 +115,7 @@ def registrar(participante: Any, destino: str) -> list[Any]:
         lote: float = 0.0,
         parametros: list[Par] | None = None,
         autor: str = "",
+        forzar_sobreajuste: bool = False,
     ) -> str:
         reg = registro()
         try:
@@ -129,7 +133,7 @@ def registrar(participante: Any, destino: str) -> list[Any]:
                     reg, ruta, _velas, spread_puntos=spread_puntos or None, comision_puntos=comision_puntos,
                     deslizamiento_puntos=deslizamiento_puntos))
             if accion == "confirmar_mt5":
-                return _json(servicio.confirmar_mt5(reg, nombre, ruta))
+                return _json(servicio.confirmar_mt5(reg, nombre, ruta, forzar_sobreajuste=forzar_sobreajuste))
             if accion == "revisar_cuenta":
                 return _json(circuito.revisar_cuenta(reg, nombre, [float(x) for x in resultados or []]))
             h = await _historial(ruta_velas, simbolo, temporalidad, dias, punto)
@@ -141,6 +145,9 @@ def registrar(participante: Any, destino: str) -> list[Any]:
                 return _json(servicio.registrar_propia(
                     reg, regla, h, autor=autor, spread_puntos=spread_puntos or None,
                     comision_puntos=comision_puntos, deslizamiento_puntos=deslizamiento_puntos))
+            if accion == "probar_sobreajuste":
+                return _json(servicio.probar_sobreajuste(reg, nombre, h, spread_puntos or None, comision_puntos,
+                                                         deslizamiento_puntos))
             if accion == "revisar_sombra":
                 c = reg.ver(nombre)
                 if c is None:

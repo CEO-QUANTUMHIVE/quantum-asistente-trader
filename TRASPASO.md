@@ -533,3 +533,29 @@ Para no repetirlo: en `quantumcore-limpio`, commits y checkouts con
    sin commit no se tocan; la tabla está en `CONTEXTO-FEDERADO.md`.
 
 Los instaladores llevan claves reales: no se publican.
+
+## Prueba de sobreajuste en la fábrica (rama `quantumcore/prueba-sobreajuste`)
+
+`apps/motor-voz/src/motor_de_voz/fabrica/sobreajuste.py`. Corre sola cuando una
+estrategia pasa el backtest (`circuito.probar` y `probar_propia`) y guarda el
+veredicto en `referencia["sobreajuste"]`:
+
+- **Sensibilidad**: cada parámetro del tipo de regla se mueve ±10 % y ±20 %
+  (`CriteriosSobreajuste.rango` y `pasos`) y se corre el backtest con costos.
+  Meseta (los vecinos ganan) o pico aislado (todas las variantes de un parámetro
+  pierden → sobreajustada).
+- **Walk-forward anclado** (4 bloques): elige la mejor entre la regla y sus
+  vecinos con lo anterior y la mide en el bloque siguiente. Eficiencia ≤ 0 o
+  menos de la mitad de los bloques ganando → sobreajustada.
+- Veredicto `pasa` / `dudosa` / `sobreajustada` (el peor de los dos).
+- `confirmar_mt5` no pasa a sombra una sobreajustada ni una sin veredicto: queda
+  en `aprobada_backtest`. Solo con `forzar_sobreajuste=True` (pedido explícito de
+  la persona), y queda anotado como FORZADA en el historial. `dudosa` pasa con aviso.
+  `Reglas(exigir_sobreajuste=False)` lo apaga.
+- Herramienta: `trader_fabrica` acción `probar_sobreajuste` (para aprobadas de
+  antes) y parámetro `forzar_sobreajuste`. `trader_evaluar_backtest` suma
+  `estabilidad` (ganancia por tramos del informe de MT5) y, con `estrategia`, el
+  veredicto guardado por la fábrica.
+- Límites: varía de a un parámetro (no ve picos en diagonal) y es sobre velas.
+  Ojo con las velas sintéticas de los tests: con mechas de ruido independiente,
+  TP > stop "gana" en una caminata al azar; es un artefacto de esas velas.
