@@ -284,7 +284,7 @@ def test_resumen_mal_formado():
 
 
 def test_la_ia_puede_decir_que_no_es_traducible():
-    r = resumenes.leer(RESUMEN.replace("tipo: ruptura\n", ""))
+    r = resumenes.leer(RESUMEN.replace("tipo: ruptura\n", "").replace("Ruptura_Apertura_NY", "Apertura_NY"))
     t = resumenes.interpretar_ia('{"traducible": false, "por_que": "usa velas envolventes", "falta": ["patron"]}', r)
     assert not t.ok and "envolventes" in t.por_que
     t = resumenes.interpretar_ia(
