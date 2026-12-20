@@ -25,6 +25,29 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/arreglos-prueba-2`, 20/12/2026
+
+Sale de `quantumcore/actualizacion-lan` (c5ac172). Arreglos de lo que encontró
+la PC probando `arreglos-generador-ea` (demo de FTMO, sin órdenes):
+
+1. `ticks_reales` llegaba como texto ("false") y Groq rechazaba la llamada: ahora
+   el esquema acepta booleano o "si/no/true/false".
+2 y 3. La prueba seguía "en curso" unos 40 s después de terminar, porque
+   esperaba a reabrir MetaTrader antes de dar el resultado. Ahora el resultado
+   sale enseguida y la reapertura sigue aparte; lo próximo que necesita MT5 la
+   espera. Probablemente también explica el "ya hay una prueba en curso"; sin la
+   charla de ese momento no se puede confirmar.
+4. Las carpetas `_MEI*` (42 MB cada una) del puente: antes de lanzarlo, la app
+   borra las de más de una hora que no estén en uso.
+5. Los rechazos del proveedor (nombre de herramienta inventado, esquema) y los
+   errores de la sesión ahora quedan en la charla guardada.
+6. El log del proceso principal ahora va a `%LOCALAPPDATA%\QuantumTrader\logs\app.log`
+   (antes se perdía en la app instalada; por eso no aparecía "[bots] prueba de…").
+7. "Lotti", "spready": son del modelo (Groq `openai/gpt-oss-20b`). El prompt lo
+   pide explícito; si sigue, probar otro modelo de Groq con `GROQ_LLM_MODEL`.
+8. pytest usa `apps\motor-voz\.pytest-tmp` (en la PC, `Temp\pytest-of-sergio`
+   daba PermissionError).
+
 ## Rama `quantumcore/actualizacion-lan`, 20/12/2026
 
 Sale de `quantumcore/riesgo-obligatorio` (021f630). Pedido de Sergio: que las

@@ -175,3 +175,10 @@ def test_recuerda_una_vez_el_cartel_que_espera(monkeypatch) -> None:
     avisos = []
     r = asyncio.run(bh.esperar_trabajo(preguntar, lambda: avisos.append(1)))
     assert r == {"fase": "terminado"} and avisos == [1]
+
+
+def test_ticks_reales_acepta_texto() -> None:
+    from motor_de_voz.bots.herramientas import si_no
+
+    assert si_no("false") is False and si_no("no") is False and si_no(False) is False
+    assert si_no("true") is True and si_no("si") is True and si_no(True) is True

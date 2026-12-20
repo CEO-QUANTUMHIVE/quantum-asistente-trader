@@ -33,4 +33,6 @@ asyncio_mode = "auto"
 markers = [
     "smoke: llama APIs reales y consume creditos. No corre por defecto.",
 ]
-addopts = "-m 'not smoke'"
+# basetemp propio: en la PC de Sergio la carpeta comun de pytest (Temp\\pytest-of-sergio)
+# daba PermissionError (20/12/2026).
+addopts = "-m 'not smoke' --basetemp=.pytest-tmp"

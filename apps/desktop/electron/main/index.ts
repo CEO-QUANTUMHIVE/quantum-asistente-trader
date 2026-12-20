@@ -15,6 +15,7 @@ import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, M
 import { confirmarVisible } from './trader/cartel.js';
 import { Avisos, leerConfigAvisos } from './trader/avisos.js';
 import { autoUpdater } from 'electron-updater';
+import { instalarRegistro } from './registro-app.js';
 import { ActualizacionSegura, actualizarSolo } from './actualizacion-segura.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -87,6 +88,10 @@ app.setName('Quantum Asistente Trader');
  * Auto-updater: descarga en background y avisa cuando está lista para instalar.
  * El feed apunta al repo quantum-trader-descargas que ya publica los releases.
  */
+// El log del proceso principal a un archivo: en la app instalada la consola no
+// queda en ningún lado (20/12/2026).
+instalarRegistro(join(process.env['LOCALAPPDATA'] ?? app.getPath('userData'), 'QuantumTrader', 'logs', 'app.log'));
+
 autoUpdater.setFeedURL({
   provider: 'github',
   owner: 'CEO-QUANTUMHIVE',

@@ -1,4 +1,6 @@
 import { execFile, spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { limpiarMeiViejas } from './limpiar-mei.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -137,6 +139,13 @@ export class Mt5Local {
       await (this.deps.liberarPuerto ?? liberarPuertoPorDefecto)(this.puerto);
     } catch {
       // Si no se pudo liberar, el intento posterior mostrará el motivo real.
+    }
+    // Las copias que dejó el puente al cerrarse a la fuerza llenan el disco.
+    if (!this.deps.iniciarProceso) {
+      const limpias = await limpiarMeiViejas(tmpdir());
+      if (limpias.borradas > 0) {
+        console.log(`[mt5-local] borré ${limpias.borradas} carpetas _MEI viejas del puente (${Math.round(limpias.bytes / 1e6)} MB)`);
+      }
     }
     const iniciar = this.deps.iniciarProceso ?? ((archivo: string, args: string[]) =>
       spawn(archivo, args, { windowsHide: true, stdio: 'pipe' }));

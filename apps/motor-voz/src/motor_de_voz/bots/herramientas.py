@@ -36,6 +36,15 @@ Tipo = Literal["cruce_medias", "rsi", "ruptura", "bollinger_rebote"]
 Lado = Literal["compra", "venta", "ambos"]
 Temporalidad = Literal["M1", "M5", "M15", "M30", "H1", "H4", "D1"]
 TipoMedia = Literal["ema", "sma"]
+# Groq valida contra el esquema: el modelo a veces manda "false" como texto y la
+# llamada se rechaza entera (prueba en la PC, 20/12/2026). Se aceptan las dos.
+SiNo = bool | Literal["si", "no", "true", "false"]
+
+
+def si_no(valor: Any) -> bool:
+    if isinstance(valor, str):
+        return valor.strip().lower() in ("si", "sí", "true", "1")
+    return bool(valor)
 
 
 # Probar o poner a operar reinicia MetaTrader y espera el clic de la persona.
@@ -323,9 +332,9 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
         desde: str | None = None,
         hasta: str | None = None,
         deposito: float = 10_000,
-        ticks_reales: bool = False,
+        ticks_reales: SiNo = False,
     ) -> str:
-        datos = _datos(nombre=nombre, desde=desde, hasta=hasta, deposito=deposito, ticks_reales=ticks_reales)
+        datos = _datos(nombre=nombre, desde=desde, hasta=hasta, deposito=deposito, ticks_reales=si_no(ticks_reales))
         return _arranco(await _rpc(participante, destino, "trader_probar_ea", datos))
 
     @llm.function_tool(
