@@ -414,3 +414,26 @@ describe('riesgo obligatorio (20/12/2026)', () => {
     expect(mt5.prepararOrden).not.toHaveBeenCalled();
   });
 });
+
+describe('trader_mt5 con el nombre del bróker', () => {
+  it('pide US30.cash cuando el modelo dice US30 y agrega contexto y spread', async () => {
+    const llamadas: Array<[string, Record<string, unknown>]> = [];
+    const mt5Mcp = {
+      hayClave: () => true,
+      llamar: async (h: string, a: Record<string, unknown>) => {
+        llamadas.push([h, a]);
+        if (h === 'get_marketwatch_symbols' && !a['symbol']) return { symbols: [{ symbol: 'US30.cash' }, { symbol: 'XAUUSD' }] };
+        if (a['symbol'] !== 'US30.cash') throw new Error('symbol not found');
+        return { symbols: [{ symbol: 'US30.cash', bid: 48000, ask: 48002, spread: 200 }] };
+      },
+    };
+    const servicio = new ServicioTrader(
+      {} as never, {} as never, 'paper', undefined, undefined, undefined, undefined, mt5Mcp as never,
+    );
+    const r = (await servicio.traderMt5({ herramienta: 'get_marketwatch_symbols', argumentos: { symbol: 'US30' } })) as Record<string, unknown>;
+    expect(llamadas.at(-1)).toEqual(['get_marketwatch_symbols', { symbol: 'US30.cash' }]);
+    expect(r['simboloBroker']).toBe('US30.cash');
+    expect(r['contexto']).toHaveProperty('mercadoAbierto');
+    expect((r['symbols'] as Array<Record<string, unknown>>)[0]!['spreadEnPrecio']).toBe(2);
+  });
+});

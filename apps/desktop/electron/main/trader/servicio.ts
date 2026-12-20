@@ -1,3 +1,4 @@
+import { anotarSpread, contextoDeMercado, LECTURAS_DE_PRECIO, nombresDeLaLista, resolverSimbolo } from './lectura-mt5.js';
 import { randomUUID } from 'node:crypto';
 import { CATEGORIAS_MEMORIA, type CategoriaMemoria, type MemoriaTrader } from './memoria.js';
 import type { ClienteMcpTrader } from './mcp.js';
@@ -933,7 +934,47 @@ export class ServicioTrader {
         'Falta parear la clave del MCP: en MetaTrader 5 andá a Opciones → MCP → Copiar y pegala una vez en Conectar MT5.',
       );
     }
-    return como(this.mt5Mcp.llamar(herramienta, (argumentos ?? {}) as Record<string, unknown>), ErrorMt5);
+    const args2 = { ...((argumentos ?? {}) as Record<string, unknown>) };
+    const pedido = typeof args2['symbol'] === 'string' ? (args2['symbol'] as string) : '';
+    const simbolo = pedido ? await this.simboloDelBroker(pedido) : '';
+    if (simbolo) args2['symbol'] = simbolo;
+    const dato = await como(this.mt5Mcp.llamar(herramienta, args2), ErrorMt5);
+    if (!LECTURAS_DE_PRECIO.has(herramienta) || !dato || typeof dato !== 'object' || Array.isArray(dato)) return dato;
+    return {
+      ...(anotarSpread(dato) as Record<string, unknown>),
+      ...(simbolo && simbolo !== pedido ? { simboloPedido: pedido, simboloBroker: simbolo } : {}),
+      contexto: contextoDeMercado(new Date(), simbolo || pedido),
+    };
+  }
+
+  /** Nombres ya resueltos ("US30" → "US30.cash"), por sesión. */
+  private readonly simbolosResueltos = new Map<string, string>();
+
+  /**
+   * El nombre exacto en este bróker. Primero el puente (mira todos los
+   * símbolos), si no la lista de Observación del MCP. Si no hay uno solo, se
+   * manda lo pedido y el error de MT5 vuelve tal cual.
+   */
+  private async simboloDelBroker(pedido: string): Promise<string> {
+    const clave = pedido.trim().toUpperCase();
+    const guardado = this.simbolosResueltos.get(clave);
+    if (guardado) return guardado;
+    let nombre: string | null = null;
+    try {
+      if (this.mt5Local && (await this.mt5Local.disponible())) nombre = (await this.mt5Local.simbolo(pedido)).simbolo;
+    } catch {
+      nombre = null;
+    }
+    if (!nombre && this.mt5Mcp) {
+      try {
+        nombre = resolverSimbolo(pedido, nombresDeLaLista(await this.mt5Mcp.llamar('get_marketwatch_symbols', {})));
+      } catch {
+        nombre = null;
+      }
+    }
+    if (!nombre) return pedido;
+    this.simbolosResueltos.set(clave, nombre);
+    return nombre;
   }
 
   private exigirBitacora(): BitacoraTrader {
