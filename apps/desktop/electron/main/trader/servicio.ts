@@ -61,6 +61,10 @@ function resumenLimites(evaluacion: Evaluacion): Record<string, unknown> {
 /** TRADE_RETCODE_DONE: el bróker ejecutó el pedido. Cualquier otro código, no. */
 const RETCODE_HECHO = 10009;
 
+export const SIN_ESTRATEGIA = '(ninguna activa)';
+export const MOTIVO_SIN_ESTRATEGIA =
+  'No hay estrategia activa: activá una con trader_activar_estrategia antes de operar. Sin estrategia no sale ninguna orden.';
+
 function resumenEnvio(respuesta: unknown): { ejecutada: boolean; retcode: number | null; detalle: unknown } {
   const resultado = (respuesta as { resultado?: { retcode?: unknown; comment?: unknown } } | null)?.resultado;
   const retcode = typeof resultado?.retcode === 'number' ? resultado.retcode : null;
@@ -1086,6 +1090,12 @@ export class ServicioTrader {
       takeProfit = calcularTakeProfitPorRatio(precio, stopLoss, ratio, lado === 'compra' ? 'long' : 'short');
     }
 
+    // SL y TP siempre puestos en el bróker desde el envío (20/12/2026): si se
+    // corta internet o se cuelga la PC, la posición queda protegida igual.
+    if (stopLoss === undefined) throw new ErrorValidacion('Falta el stop loss: ninguna orden sale sin stop puesto en el bróker.');
+    if (takeProfit === undefined) {
+      throw new ErrorValidacion('Falta el take profit (o ratioRiesgoBeneficio): ninguna orden sale sin TP puesto en el bróker.');
+    }
     const orden: OrdenPreparada = {
       id: randomUUID(),
       simbolo,
@@ -1100,7 +1110,9 @@ export class ServicioTrader {
     const limites = await this.evaluarLimitesDeOrden(orden);
     if (!limites.permitida) {
       throw new ErrorValidacion(
-        `La estrategia "${limites.estrategia}" no deja mandar esta orden: ${limites.violaciones.join(' ')}`,
+        limites.estrategia === SIN_ESTRATEGIA
+          ? MOTIVO_SIN_ESTRATEGIA
+          : `La estrategia "${limites.estrategia}" no deja mandar esta orden: ${limites.violaciones.join(' ')}`,
       );
     }
     const pedido = { ...orden, modo: this.modo };
@@ -1345,7 +1357,15 @@ export class ServicioTrader {
         cuenta = null; // sin datos, los límites que los necesitan frenan la orden
       }
     }
-    if (!nombre) return evaluarLimites({ estrategia: null, config: null, orden: base, cuenta: null, ahora });
+    if (!nombre) {
+      // Pedido de Sergio (20/12/2026): sin estrategia activa no sale ninguna
+      // orden (asistente, replicador ni bots). QH_OPERAR_SIN_ESTRATEGIA=1 lo
+      // vuelve a permitir, para pruebas.
+      if (process.env['QH_OPERAR_SIN_ESTRATEGIA'] !== '1') {
+        return { permitida: false, estrategia: SIN_ESTRATEGIA, violaciones: [MOTIVO_SIN_ESTRATEGIA], medido: {} };
+      }
+      return evaluarLimites({ estrategia: null, config: null, orden: base, cuenta: null, ahora });
+    }
     const entrada = await this.memoria.estrategia(nombre);
     if (!entrada) {
       return {

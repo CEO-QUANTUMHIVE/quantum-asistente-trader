@@ -41,7 +41,7 @@ export interface RiesgoMt5 {
   resultadoCerradoHoy: number;
   operacionesHoy: number;
   posicionesAbiertas: number;
-  posiciones: Array<{ ticket: number; simbolo: string; magico: number; volumen: number; flotante: number }>;
+  posiciones: Array<{ ticket: number; simbolo: string; magico: number; volumen: number; flotante: number; sl?: number; tp?: number }>;
   horaServidor: number;
   /** AAAA-MM-DD del servidor del bróker. */
   diaServidor: string;

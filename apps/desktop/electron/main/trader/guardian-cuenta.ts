@@ -27,6 +27,11 @@ export interface DependenciasGuardian {
   puente: Pick<Mt5Local, 'disponible' | 'riesgo' | 'cerrarPosicion'>;
   /** Frena todos los bots del terminal. */
   detenerBots?: () => Promise<void>;
+  /**
+   * Posiciones abiertas sin SL o sin TP en el bróker (un EA propio o una mano
+   * que abrió sin protección). Se avisa una vez por ticket; no se cierran solas.
+   */
+  sinProteccion?: (evento: { cuenta: string; posiciones: Array<{ ticket: number; simbolo: string; falta: string }> }) => void;
   /** Para la bitácora de eventos y el log. */
   avisar?: (evento: { cuenta: string; motivo: string; cerradas: number; fallidas: string[] }) => void;
   intervaloMs?: number;
@@ -42,6 +47,7 @@ export interface Revision {
 export class GuardianCuenta {
   private temporizador: ReturnType<typeof setInterval> | null = null;
   private revisando = false;
+  private readonly avisadasSinProteccion = new Set<number>();
   private readonly deps: DependenciasGuardian;
 
   constructor(deps: DependenciasGuardian) {
@@ -72,6 +78,19 @@ export class GuardianCuenta {
     }
   }
 
+  private revisarProteccion(datos: { cuenta: string; posiciones: Array<{ ticket: number; simbolo?: string; sl?: number; tp?: number }> }): void {
+    if (!this.deps.sinProteccion) return;
+    const nuevas = datos.posiciones
+      .filter((p) => (p.sl === 0 || p.tp === 0) && !this.avisadasSinProteccion.has(p.ticket))
+      .map((p) => ({
+        ticket: p.ticket,
+        simbolo: p.simbolo ?? '',
+        falta: p.sl === 0 && p.tp === 0 ? 'stop loss y take profit' : p.sl === 0 ? 'stop loss' : 'take profit',
+      }));
+    for (const p of nuevas) this.avisadasSinProteccion.add(p.ticket);
+    if (nuevas.length > 0) this.deps.sinProteccion({ cuenta: datos.cuenta, posiciones: nuevas });
+  }
+
   private async revisarUnaVez(): Promise<Revision> {
     const { almacen, memoria, puente } = this.deps;
     const nombre = await almacen.estrategiaActiva();
@@ -84,6 +103,7 @@ export class GuardianCuenta {
     if (!(await puente.disponible())) return { estado: 'sin_mt5' };
 
     const datos = await puente.riesgo('');
+    this.revisarProteccion(datos);
     const referencia = await almacen.referencia(datos.cuenta, datos.balance);
     const yaCongelada = await almacen.congelada(datos.cuenta, datos.diaServidor);
     const nuevo = yaCongelada ? null : motivoParaFrenar(limites, datos, referencia);

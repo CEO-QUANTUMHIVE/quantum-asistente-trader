@@ -74,3 +74,20 @@ describe('guardián de la cuenta', () => {
     expect(motivoParaFrenar({ loteMaximo: 1 }, { balance: 10_000, equity: 1, resultadoCerradoHoy: 0 }, 10_000)).toBeNull();
   });
 });
+
+describe('posiciones sin protección (20/12/2026)', () => {
+  it('avisa una sola vez por ticket la posición sin SL o sin TP, y no la cierra', async () => {
+    const { guardian, puente } = await armar(9_800);
+    const sinProteccion = vi.fn();
+    (guardian as unknown as { deps: { sinProteccion: unknown } }).deps.sinProteccion = sinProteccion;
+    puente.riesgo.mockImplementation(async () => {
+      const r = riesgo(9_800);
+      return { ...r, posiciones: [{ ...r.posiciones[0]!, sl: 0, tp: 40_100 }, { ...r.posiciones[1]!, sl: 39_900, tp: 40_100 }] };
+    });
+    await guardian.revisar();
+    await guardian.revisar();
+    expect(sinProteccion).toHaveBeenCalledOnce();
+    expect(sinProteccion).toHaveBeenCalledWith({ cuenta: '77', posiciones: [{ ticket: 1, simbolo: 'US30', falta: 'stop loss' }] });
+    expect(puente.cerrarPosicion).not.toHaveBeenCalled();
+  });
+});

@@ -197,3 +197,15 @@ describe('el seguidor', () => {
     expect(resultado.ok).toBe(false);
   });
 });
+
+describe('sin SL y TP no se replica (20/12/2026)', () => {
+  it('una operación del maestro sin stop o sin objetivo no sale', async () => {
+    for (const orden of [{ ...ORDEN, id: 'sin-sl', sl: undefined }, { ...ORDEN, id: 'sin-tp', tp: undefined }]) {
+      const fetchImpl = fetchFalso();
+      const resultado = await seguidor({}, fetchImpl).instancia.ejecutar(orden);
+      expect(resultado).toMatchObject({ ok: false });
+      expect(JSON.stringify(resultado)).toMatch(/sin stop loss o take profit/);
+      expect(fetchImpl.cuerpos).toEqual([]);
+    }
+  });
+});
