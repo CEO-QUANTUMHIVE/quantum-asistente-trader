@@ -4,6 +4,30 @@ Para arrancar una sesión nueva en este repo. Las reglas y trampas están en
 `CLAUDE.md`; acá va sólo en qué quedó todo. **Este repo es público**: no
 escribas acá datos privados.
 
+## Memoria vectorial y tokens, medido el 20/12/2026 (0.7.1)
+
+Contra Neon, sólo lectura. Anda: pgvector 0.8.7, `recuerdos` y `temas` con
+vector(384), y los 14 vectores de temas mirados coinciden con su texto. La búsqueda
+corre en la RAM de la PC, no en Neon. Topes: 5 temas por turno (3 parecidos y 2
+últimos), 40 recuerdos fijos y 5 por turno. Con 300 temas simulados van 5 (unos 170
+tokens contra 5.000 de mandar todo), en 65 ms.
+
+Pedido real en la app (Groq, usuario con 8 temas y 3 recuerdos): 28.085 a 28.985
+tokens de entrada, 0 en caché. Reparto estimado por caracteres: 95 herramientas
+unos 19.500, instrucciones unos 8.400, temas y recuerdos unos 250. La memoria no es
+lo que gasta.
+
+Para la nube:
+1. Las 95 herramientas van enteras en cada pedido. `trader_guardar_estrategia` sola
+   pesa 6.775 caracteres.
+2. Los temas se buscan sólo por vector, con mínimo 0,50. "¿cómo iba el bot de
+   Bollinger?" da 0,41 contra el tema de BollingerRebote y no lo trae. Los recuerdos
+   ya suman palabras en común (`Banco.relacionados`); los temas no.
+3. Las estrategias enseñadas van todas enteras al prompt, sin tope (`agente.py:592`).
+   Hoy no hay ninguna guardada.
+4. Con PropiaCruce entre los temas, dijo que no había ninguna estrategia con ese
+   nombre; dos turnos después contó que se había registrado.
+
 ## Prueba en la PC de todo unido, 0.7.1, 20/12/2026
 
 Rama `quantumcore/bloqueantes-ordenes-mt5`, con `fabrica-estrategias` (8403b1e)
