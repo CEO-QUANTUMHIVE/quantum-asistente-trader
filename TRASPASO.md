@@ -25,6 +25,24 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/arreglos-generador-ea`, 20/12/2026
+
+Sale de `quantumcore/bloqueantes-ordenes-mt5` (4b5ce18). Arreglos de la prueba
+de la 0.7.0: Sergio pidió un bot de rebotes en Bollinger y salió un RSI con
+nombre "BollingerRebote", con stop de 300 puntos y spread de 260.
+
+- Tipo nuevo `bollinger_rebote` (señales, backtest y EA con `iBands`): la vela
+  pincha la banda con la mecha y cierra adentro.
+- `trader_generar_ea` exige `regla_pedida`, `stop_puntos` y `tp_puntos` (sin
+  valores por defecto). Si lo pedido o el nombre hablan de otra regla
+  (Bollinger con tipo rsi) o de algo que no sabe (MACD, estocástico, VWAP…),
+  devuelve `NO_SE_GENERAR` y no genera nada. La respuesta trae `regla_del_ea`.
+- Stop contra spread, dos trabas: `bots-mt5.ts` rechaza al instalar un stop
+  menor a 3 veces el spread actual, y el EA no arranca (tampoco en el probador)
+  si `InpStopPuntos < InpMinStopSpreads × spread`.
+- Tests: motor 273 pasan; app 375 pasan, falla 1 que ya fallaba en Linux
+  (`buscar-terminales-mt5`). Sin compilar en MetaEditor ni probar en la PC.
+
 ## Rama `quantumcore/bloqueantes-ordenes-mt5`, 19/12/2026
 
 Pedido de Sergio: que opere solo, en demo y en real, sin filtro entre las dos,

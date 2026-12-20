@@ -24,7 +24,7 @@ from typing import Any, Literal
 
 from motor_de_voz import evaluar_backtest
 from motor_de_voz.bots import backtest, mql5
-from motor_de_voz.bots.especificacion import EspecificacionInvalida, validar
+from motor_de_voz.bots.especificacion import EspecificacionInvalida, coherencia, validar
 
 logger = logging.getLogger("motor-de-voz.bots")
 
@@ -32,7 +32,7 @@ MAX_VELAS = 500  # el tope de trader_obtener_ohlcv en servicio.ts
 
 # A nivel de modulo: con `from __future__ import annotations` livekit resuelve
 # las anotaciones con get_type_hints, que no ve alias locales de una funcion.
-Tipo = Literal["cruce_medias", "rsi", "ruptura"]
+Tipo = Literal["cruce_medias", "rsi", "ruptura", "bollinger_rebote"]
 Lado = Literal["compra", "venta", "ambos"]
 Temporalidad = Literal["M1", "M5", "M15", "M30", "H1", "H4", "D1"]
 TipoMedia = Literal["ema", "sma"]
@@ -46,14 +46,21 @@ CADA_CUANTO_S = 3
 FALLOS_SEGUIDOS = 3
 
 
-def generar(datos: dict[str, Any]) -> dict[str, Any]:
-    """El pedido para la app: el codigo y lo que hay que saber del bot."""
+def generar(datos: dict[str, Any], pedido: str = "") -> dict[str, Any]:
+    """El pedido para la app: el codigo y lo que hay que saber del bot.
+
+    `pedido`: lo que pidio la persona, en sus palabras. Si pide algo que el
+    generador no sabe (o el nombre dice otra regla), no se genera nada.
+    """
     # Un numero magico por bot: con el mismo se mezclarian sus resultados.
     datos = {"magic": zlib.crc32(str(datos.get("nombre")).encode()) % 2_147_483_646 + 1, **datos}
     try:
         e = validar(datos)
     except EspecificacionInvalida as error:
         return {"ok": False, "tipo": "VALIDATION_ERROR", "mensaje": str(error)}
+    motivo = coherencia(e, pedido)
+    if motivo:
+        return {"ok": False, "tipo": "NO_SE_GENERAR", "mensaje": motivo}
     return {
         "ok": True,
         "nombre": e.nombre,
@@ -197,12 +204,17 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
     @llm.function_tool(
         description=(
             "Crea un bot (Expert Advisor) para MetaTrader 5 a partir de una estrategia simple: arma el "
-            "codigo, lo instala en el MetaTrader de la persona y lo compila. Tipos: cruce_medias (cruce "
-            "de medias rapida/lenta), rsi (sale de sobreventa compra, de sobrecompra vende), ruptura "
-            "(cierre fuera del rango de las ultimas N velas). Sale por SL/TP en PUNTOS del simbolo. No "
-            "opera. Devuelve el simbolo exacto del broker y cuanta plata es el stop y el take profit: "
-            "decilo. Repetir el nombre reemplaza el bot anterior. Antes de crearlo confirma con la "
-            "persona los parametros; no inventes stops ni lotes."
+            "codigo, lo instala en el MetaTrader de la persona y lo compila. SOLO sabe estos tipos: "
+            "cruce_medias (cruce de medias rapida/lenta), rsi (sale de sobreventa compra, de sobrecompra "
+            "vende), ruptura (cierre fuera del rango de las ultimas N velas) y bollinger_rebote (la vela "
+            "pincha una Banda de Bollinger con la mecha y cierra adentro: compra abajo, vende arriba). "
+            "Si la persona pide otra cosa, NO la reemplaces por uno de estos tipos: decile que no sabes "
+            "generarla. regla_pedida: lo que pidio la persona, en sus palabras; si no coincide con el "
+            "tipo, no se genera. stop_puntos y tp_puntos en PUNTOS del simbolo: sacalos de la estrategia "
+            "activa (trader_cargar_estrategia) o preguntaselos a la persona; nunca los inventes. Un stop "
+            "menor a 3 veces el spread se rechaza. No opera. Devuelve la regla exacta del EA, el simbolo "
+            "del broker y cuanta plata es el stop y el take profit: decilo todo. Repetir el nombre "
+            "reemplaza el bot anterior."
         )
     )
     async def trader_generar_ea(
@@ -210,10 +222,13 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
         simbolo: str,
         temporalidad: Temporalidad,
         tipo: Tipo,
+        regla_pedida: str,
+        stop_puntos: int,
+        tp_puntos: int,
         lado: Lado = "ambos",
         lote: float = 0.01,
-        stop_puntos: int = 300,
-        tp_puntos: int = 600,
+        bollinger_periodo: int = 20,
+        bollinger_desviaciones: float = 2.0,
         media_rapida: int = 9,
         media_lenta: int = 21,
         tipo_media: TipoMedia = "ema",
@@ -227,13 +242,16 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
             stop_puntos=stop_puntos, tp_puntos=tp_puntos, media_rapida=media_rapida,
             media_lenta=media_lenta, tipo_media=tipo_media, rsi_periodo=rsi_periodo,
             rsi_sobreventa=rsi_sobreventa, rsi_sobrecompra=rsi_sobrecompra, ruptura_velas=ruptura_velas,
+            bollinger_periodo=bollinger_periodo, bollinger_desviaciones=bollinger_desviaciones,
         )
-        pedido = generar(datos)
+        pedido = generar(datos, regla_pedida)
         if pedido.pop("ok") is not True:
             return json.dumps({"ok": False, **pedido}, ensure_ascii=False)
-        return json.dumps(
-            await _rpc(participante, destino, "trader_instalar_ea", pedido), ensure_ascii=False
-        )
+        respuesta = await _rpc(participante, destino, "trader_instalar_ea", pedido)
+        if isinstance(respuesta, dict) and respuesta.get("ok"):
+            respuesta = {**respuesta, "regla_del_ea": pedido["estrategia"],
+                         "decir": "Contale a la persona la regla exacta que usa el EA."}
+        return json.dumps(respuesta, ensure_ascii=False)
 
     @llm.function_tool(
         description=(
@@ -350,6 +368,8 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
         rsi_sobreventa: float = 30.0,
         rsi_sobrecompra: float = 70.0,
         ruptura_velas: int = 20,
+        bollinger_periodo: int = 20,
+        bollinger_desviaciones: float = 2.0,
         velas: int = MAX_VELAS,
         punto: float | None = None,
         spread_puntos: float = 0.0,
@@ -359,6 +379,7 @@ def registrar(participante: Any, destino: str, avisar: Any = None) -> list[Any]:
             stop_puntos=stop_puntos, tp_puntos=tp_puntos, media_rapida=media_rapida,
             media_lenta=media_lenta, tipo_media=tipo_media, rsi_periodo=rsi_periodo,
             rsi_sobreventa=rsi_sobreventa, rsi_sobrecompra=rsi_sobrecompra, ruptura_velas=ruptura_velas,
+            bollinger_periodo=bollinger_periodo, bollinger_desviaciones=bollinger_desviaciones,
         )
         cantidad = max(3, min(int(velas), MAX_VELAS))
         estado = await _rpc(participante, destino, "trader_estado_grafico")

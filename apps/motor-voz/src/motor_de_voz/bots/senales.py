@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from motor_de_voz.analisis_tecnico.indicadores import ema, rsi, sma
+from motor_de_voz.analisis_tecnico.indicadores import bollinger, ema, rsi, sma
 from motor_de_voz.bots.especificacion import Especificacion
 
 
@@ -54,6 +54,18 @@ def calcular(especificacion: Especificacion, velas: Sequence[Vela]) -> list[int]
             if v0 < e.rsi_sobreventa <= v1:
                 salida[i] = 1
             elif v0 > e.rsi_sobrecompra >= v1:
+                salida[i] = -1
+    elif e.tipo == "bollinger_rebote":
+        # Rebote: la vela pincha la banda con la mecha y cierra adentro.
+        bandas = bollinger(cierres, e.bollinger_periodo, e.bollinger_desviaciones)
+        for i in range(n):
+            sup, inf = bandas["upper"][i], bandas["lower"][i]
+            if sup is None or inf is None:
+                continue
+            v = velas[i]
+            if v.low <= inf < v.close:
+                salida[i] = 1
+            elif v.high >= sup > v.close:
                 salida[i] = -1
     else:  # ruptura
         k = e.ruptura_velas
