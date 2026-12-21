@@ -89,6 +89,43 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Prueba en la PC de `arreglos-072` (ba3a2c4), 21/12/2026
+
+Tests: motor 386, app 459, puente 23, chequeo de herramientas 88. Puente recompilado
+(va en este commit). Instalador 0.7.2 compilado, sin publicar y **sin instalar en
+ninguna PC**: fallan casos y falta Azure. Demo FTMO, por texto, usuario sin
+estrategia activa. No se mandó ninguna orden.
+
+Anda: supervisor con su `supervisor.json` (midió bien el riesgo de una posición
+abierta y avisó); velas de 30 y de 365 días por `trader_exportar_velas`; "US30
+cash" con espacio; bot con horario generado y compilado (0 errores, 10 a 12 pasó
+a 15 a 17 del servidor); resumen sin `tipo`; filtro de noticias se prende, se
+apaga y escribe `noticias.cfg`; sobreajuste sobre un año de velas (2 a 13 s; las
+4 dan sobreajustada); `medir_herramientas.py --neon` 18/18, tabla `herramientas`
+con 99 filas; tokens por pedido 15.725 a 24.494.
+
+Falla:
+1. A "dale, con stop de 1000" contestó un error inventado, sin llamar a ninguna
+   herramienta: `[2026-07-08 18:38:49] [ERROR] El stop de 300 puntos es menos de 3
+   veces el spread actual de XAUUSD (180 puntos)...`. `afirmaciones.py` no lo
+   atrapó. Al insistir, lo hizo bien.
+2. Hora de las noticias: la herramienta da 13:30 UTC y dijo "13:30 de Nueva York"
+   (son las 8:30), y que el bot pausa de 13:00 a 14:00. Conviene que la
+   herramienta devuelva también la hora de Nueva York y la de la persona.
+3. Calendario del MCP de MT5: falla con `MT5: unknown` y texto ilegible; usa la web.
+4. La fábrica devolvió `probadas: 0` (la propuesta ya estaba registrada) con
+   `ok: true` y sin motivo; el asistente dijo que probó una y la descartó.
+5. Sin stop ni TP dichos, llamó a `trader_generar_ea` con 300 y 600 inventados. Lo
+   frenó el control de spread.
+6. Dijo que el stop "equivale a 10 de pérdida por operación": la herramienta daba
+   `perdida_por_stop: 0.1`; el 10 es la distancia en precio.
+
+Sin probar: corte por desvío en vivo (necesita un bot operando y 15 operaciones),
+pausa real por noticia, bloqueo de órdenes y EAs por el supervisor, voz.
+
+Ojo al probar: con una estrategia con límites activa, el guardián puede cerrar
+posiciones que la persona abrió a mano en la misma cuenta.
+
 ## Rama `quantumcore/arreglos-072`, 21/12/2026
 
 Sale de `quantumcore/integracion-072` (5267433). Arreglos de la prueba de la
