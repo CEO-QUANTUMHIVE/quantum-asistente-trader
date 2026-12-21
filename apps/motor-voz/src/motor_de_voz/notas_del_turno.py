@@ -41,7 +41,10 @@ DATOS = (
     "imagen: una captura puede estar vieja o mal leída. Tampoco digas que una "
     "estrategia, un bot, una cuenta o un archivo existe o no existe si en este "
     "turno no lo consultaste con una herramienta ni está en la memoria de este "
-    "turno: consultalo primero, y si no podés, decí que no lo pudiste mirar."
+    "turno: consultalo primero, y si no podés, decí que no lo pudiste mirar. "
+    "No digas que hiciste algo (generé, compilé, abrí, guardé) sin la respuesta "
+    "de la herramienta, y si te piden probar de nuevo con otro dato, llamá otra "
+    "vez la herramienta: no supongas que pasa lo mismo."
 )
 
 VOZ = (

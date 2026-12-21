@@ -54,7 +54,7 @@ from motor_de_voz import (
     superherramientas,
     vectores,
 )
-from motor_de_voz import episodios, episodios_neon, evaluar_backtest, llamada_rechazada, memoria_herramientas, sala, seleccion_herramientas
+from motor_de_voz import afirmaciones, episodios, episodios_neon, evaluar_backtest, llamada_rechazada, memoria_herramientas, sala, seleccion_herramientas
 from motor_de_voz.bots import herramientas as bots_herramientas
 from motor_de_voz.config import cargar
 from motor_de_voz.transformaciones import normalizar_para_voz
@@ -469,6 +469,30 @@ async def entrypoint(ctx: JobContext) -> None:
     from motor_de_voz import auditoria
 
     auditoria_charla = auditoria.enganchar(session)
+
+    # Filtro contra lo inventado (ver `afirmaciones.py`): si dice que hizo algo
+    # sin haber llamado a una herramienta en ese turno, se corrige enseguida.
+    if afirmaciones.activo():
+        vigia = afirmaciones.Vigia()
+
+        @session.on("function_tools_executed")
+        def _contar_herramientas(ev: Any) -> None:
+            vigia.herramientas(len(list(getattr(ev, "function_calls", None) or [])))
+
+        @session.on("conversation_item_added")
+        def _vigilar_afirmaciones(ev: Any) -> None:
+            item = getattr(ev, "item", ev)
+            rol = getattr(item, "role", None)
+            texto = getattr(item, "text_content", None) or ""
+            if rol == "user" and not str(texto).startswith(notas_del_turno.MARCA_AVISO):
+                vigia.mensaje_de_la_persona()
+            elif rol == "assistant" and texto:
+                correccion = vigia.revisar(str(texto))
+                if correccion:
+                    logger.warning("afirmo algo sin herramienta: %s", str(texto)[:160])
+                    if auditoria_charla is not None:
+                        auditoria_charla.anotar("afirmacion_sin_herramienta", texto=str(texto))
+                    session.generate_reply(instructions=notas_del_turno.como_aviso(correccion))
     if auditoria_charla is not None:
         logger.info("charla guardada en %s", auditoria_charla.ruta)
 

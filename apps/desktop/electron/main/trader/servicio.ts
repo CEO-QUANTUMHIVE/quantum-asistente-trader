@@ -1006,10 +1006,17 @@ export class ServicioTrader {
     const guardado = this.simbolosResueltos.get(clave);
     if (guardado) return guardado;
     let nombre: string | null = null;
-    try {
-      if (this.mt5Local && (await this.mt5Local.disponible())) nombre = (await this.mt5Local.simbolo(pedido)).simbolo;
-    } catch {
-      nombre = null;
+    // "US30 cash" (dictado) se prueba también como "US30.cash" y "US30cash".
+    const variantes = [...new Set([pedido, pedido.trim().replace(/\s+/g, '.'), pedido.replace(/\s+/g, '')])];
+    if (this.mt5Local && (await this.mt5Local.disponible().catch(() => false))) {
+      for (const v of variantes) {
+        try {
+          nombre = (await this.mt5Local.simbolo(v)).simbolo;
+          break;
+        } catch {
+          nombre = null;
+        }
+      }
     }
     if (!nombre && this.mt5Mcp) {
       try {

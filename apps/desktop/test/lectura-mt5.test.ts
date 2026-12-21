@@ -57,3 +57,9 @@ describe('lectura de MT5', () => {
     expect(resolverSimbolo('Volatility 10', nombres)).toBeNull();
   });
 });
+
+describe('símbolo dictado con espacio', () => {
+  it('"US30 cash" es US30.cash', () => {
+    expect(resolverSimbolo('US30 cash', ['US30.cash', 'US300.cash'])).toBe('US30.cash');
+  });
+});

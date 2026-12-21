@@ -89,6 +89,23 @@ La rama de la nube ya está unida y probada desde la ventana de la app
 El instalador 0.6.5 (19/12, sin publicar) trae todo lo de esta página. Se probó
 `win-unpacked`; la instalación con el `.exe`, no.
 
+## Rama `quantumcore/arreglos-072`, 21/12/2026
+
+Sale de `quantumcore/integracion-072` (5267433). Arreglos de la prueba de la
+0.7.2 en la PC (TRASPASO, "Prueba de la 0.7.2 en la PC"):
+1. Decir que hizo algo sin herramienta: `afirmaciones.py` mira cada respuesta;
+   si afirma en primera persona algo hecho (generé, compilé, abrí, guardé...) o
+   un resultado ("pasa lo mismo") y en ese turno no corrió ninguna herramienta,
+   el agente se corrige enseguida (una vez por turno) y lo hace con la
+   herramienta. Queda en la charla guardada como `afirmacion_sin_herramienta`.
+   `QH_FILTRO_AFIRMACIONES=0` lo apaga.
+2. "Probá con US30" sin volver a llamar: misma corrección, y la nota del turno
+   pide llamar otra vez la herramienta.
+3. "US30 cash" con espacio: la app prueba "US30.cash" y "US30cash" en el puente
+   y compara sin espacios ni puntos contra la lista de MT5.
+4. Resumen sin `tipo`: la IA recibe los valores del bloque de arriba (stop, TP,
+   lado y parámetros) y esos mandan sobre lo que arme; más tokens (2500).
+
 ## Rama `quantumcore/integracion-072`, 20/12/2026 (para probar todo junto)
 
 Junta la 0.7.2 (`arreglos-071` 0227eec) con supervisor-riesgo (6d8c9e5),

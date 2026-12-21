@@ -88,3 +88,14 @@ def test_hora_real_en_cada_turno():
 
     texto = cuando(datetime(2026, 12, 20, 15, 0, tzinfo=UTC))
     assert "domingo" in texto and "Nueva York son las 10:00" in texto
+
+
+def test_resumen_sin_tipo_usa_el_stop_y_tp_del_bloque(tmp_path):
+    from motor_de_voz.fabrica import resumenes
+
+    texto = RESUMEN.replace("tipo: ruptura\nruptura_velas: 10\n", "")
+    r = resumenes.leer(texto)
+    # La IA no repite stop ni TP: los del bloque de arriba mandan.
+    t = resumenes.interpretar_ia('{"traducible": true, "tipo": "ruptura", "ruptura_velas": 10}', r)
+    assert t.ok, t.por_que
+    assert (t.especificacion.stop_puntos, t.especificacion.tp_puntos) == (2000, 2000)

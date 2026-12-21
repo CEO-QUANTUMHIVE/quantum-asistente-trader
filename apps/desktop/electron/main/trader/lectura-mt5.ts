@@ -16,6 +16,10 @@ export function resolverSimbolo(pedido: string, nombres: readonly string[]): str
   if (!limpio) return null;
   const igual = nombres.find((n) => n.toUpperCase() === limpio.toUpperCase());
   if (igual) return igual;
+  // "US30 cash" dictado es "US30.cash": se comparan sin espacios ni puntos.
+  const compacto = (x: string) => x.toUpperCase().replace(/[\s._-]+/g, '');
+  const sinSeparadores = nombres.filter((n) => compacto(n) === compacto(limpio));
+  if (sinSeparadores.length === 1) return sinSeparadores[0]!;
   const parecidos = nombres.filter((n) => mismoActivo(limpio, n));
   return parecidos.length === 1 ? parecidos[0]! : null;
 }

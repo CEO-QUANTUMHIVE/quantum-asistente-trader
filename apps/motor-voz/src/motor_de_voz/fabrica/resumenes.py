@@ -137,6 +137,15 @@ def _base(r: Resumen) -> dict[str, Any]:
     return base
 
 
+_DADOS = ("stop_puntos", "tp_puntos", "lado", "media_rapida", "media_lenta", "tipo_media", "rsi_periodo",
+          "rsi_sobreventa", "rsi_sobrecompra", "ruptura_velas", "bollinger_periodo", "bollinger_desviaciones")
+
+
+def _dados(r: Resumen) -> dict[str, Any]:
+    """Los valores que el resumen trae en su bloque de arriba (no se le piden a la IA)."""
+    return {k: r.campos[k] for k in _DADOS if r.campos.get(k) not in (None, "")}
+
+
 def directo(r: Resumen) -> Traduccion | None:
     """Si el resumen ya trae tipo y parametros. None si no trae tipo."""
     if not r.campos.get("tipo"):
@@ -163,6 +172,9 @@ def interpretar_ia(texto: str, r: Resumen) -> Traduccion:
         return Traduccion(False, por_que=str((datos or {}).get("por_que", "no traducible"))[:500],
                           falta=list((datos or {}).get("falta") or [])[:10], via="ia")
     regla = {k: v for k, v in datos.items() if k not in ("traducible", "supuestos", "por_que", "falta")}
+    # Lo que la persona puso arriba del resumen manda sobre lo que arme la IA
+    # (prueba de la 0.7.2: decia que faltaban stop y TP que estaban en el bloque).
+    regla.update(_dados(r))
     try:
         e = validar({**regla, **_base(r)})
     except (EspecificacionInvalida, TypeError) as error:
@@ -191,11 +203,14 @@ async def traducir(r: Resumen, api_key: str | None = None, modelo: str | None = 
             model=modelo,
             messages=[
                 {"role": "system", "content": TRADUCIR},
-                {"role": "user", "content": f"Activo {r.campos['activo']} {r.campos['temporalidad']}.\n\n{r.texto[:6000]}"},
+                {"role": "user", "content": (
+                    f"Activo {r.campos['activo']} {r.campos['temporalidad']}.\n"
+                    + "".join(f"{k}: {v}\n" for k, v in _dados(r).items())
+                    + f"\n{r.texto[:6000]}")},
             ],
             response_format={"type": "json_object"},
             temperature=0,
-            max_tokens=800,
+            max_tokens=2500,
         )
     texto = respuesta.choices[0].message.content if respuesta.choices else ""
     return interpretar_ia(texto or "", r)
