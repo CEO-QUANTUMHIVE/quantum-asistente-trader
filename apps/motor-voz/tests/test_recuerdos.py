@@ -178,7 +178,7 @@ def test_fijos_son_los_mas_confirmados():
 
 def test_el_prompt_avisa_que_la_memoria_se_guarda_solo_con_aprender():
     vacio = recuerdos.bloque_para_prompt([])
-    assert "SOLO mientras el botón Aprender" in vacio and "- " not in vacio
+    assert "SOLO mientras el botón Ver y aprender" in vacio and "- " not in vacio
     assert "no preguntes si lo anotás" in vacio
     bloque = recuerdos.bloque_para_prompt([_r(1, "Opera el Dow", [1.0])])
     assert "- Opera el Dow" in bloque and "MT5" in bloque

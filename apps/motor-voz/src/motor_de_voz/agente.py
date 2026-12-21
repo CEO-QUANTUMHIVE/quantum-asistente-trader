@@ -18,6 +18,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from typing import Any
@@ -31,6 +32,7 @@ from livekit.agents import (
     JobExecutorType,
     MetricsCollectedEvent,
     NOT_GIVEN,
+    StopResponse,
     ModelSettings,
     SpeechCreatedEvent,
     UserInputTranscribedEvent,
@@ -55,6 +57,7 @@ from motor_de_voz import (
     vectores,
     vision,
     vista_grafico,
+    eco,
 )
 from motor_de_voz import afirmaciones, episodios, episodios_neon, evaluar_backtest, llamada_rechazada, memoria_herramientas, sala, seleccion_herramientas
 from motor_de_voz.bots import herramientas as bots_herramientas
@@ -106,6 +109,8 @@ class Agente(Agent):
         self._cuadro_viejo = False
         self._dibujos_previos: dict[str, dict] | None = None
         self._dibujos_turno: list[str] = []
+        self._ultimo_dicho = ""
+        self._dicho_en: float | None = None
         # El filtro contra lo inventado (ver `afirmaciones.py`), si esta prendido.
         self.vigia: afirmaciones.Vigia | None = None
         self.foto = imagen.FotoDelTurno()
@@ -265,7 +270,18 @@ class Agente(Agent):
     ) -> None:
         """El camino hablado. Solo corre cuando el turno vino del STT."""
         del turn_ctx
+        oido = getattr(new_message, "text_content", None) or ""
+        desde = None if self._dicho_en is None else time.monotonic() - self._dicho_en
+        if eco.es_eco(oido, self._ultimo_dicho, desde):
+            # Era su propia voz colada por el microfono (ver `eco.py`): no se contesta.
+            logger.warning("eco: se ignoro una transcripcion igual a lo que dijo el asistente | %s", oido[:120])
+            raise StopResponse()
         await self.mirar_si_lo_piden(new_message)
+
+    def dijo(self, texto: str) -> None:
+        """Lo ultimo que dijo el asistente, para reconocer su eco (ver `eco.py`)."""
+        self._ultimo_dicho = texto
+        self._dicho_en = time.monotonic()
 
     async def mirar_si_lo_piden(self, mensaje: llm.ChatMessage) -> None:
         """Le adjunta al mensaje el cuadro actual de la ventana compartida.
@@ -522,6 +538,10 @@ async def entrypoint(ctx: JobContext) -> None:
         "interruption": {
             "min_words": int(os.environ.get("AGENTE_PALABRAS_INTERRUPCION", "2")),
             "min_duration": float(os.environ.get("AGENTE_DURACION_INTERRUPCION", "0.6")),
+            # La pausa por "falsa interrupcion" pausaba la voz con cualquier
+            # ruido y la retomaba a los 2 s: sonaba a que se trababa (ver
+            # `eco.py`, 21/12/2026). Apagada salvo que se pida.
+            "resume_false_interruption": os.environ.get("AGENTE_REANUDAR_FALSA_INTERRUPCION", "0") == "1",
         },
         "preemptive_generation": {"enabled": False},
     }
@@ -753,6 +773,22 @@ async def entrypoint(ctx: JobContext) -> None:
     )
     agente.seleccion = seleccion
     agente.vigia = vigia
+
+    # Para reconocer su propia voz colada por el microfono (ver `eco.py`), y
+    # para medir en la PC por que la voz se corta.
+    @session.on("conversation_item_added")
+    def _recordar_lo_dicho(ev: Any) -> None:
+        item = getattr(ev, "item", ev)
+        if getattr(item, "role", None) == "assistant":
+            texto = getattr(item, "text_content", None) or ""
+            if texto:
+                agente.dijo(str(texto))
+            if getattr(item, "interrupted", False):
+                logger.info("voz cortada: el asistente fue interrumpido | dijo=%s", str(texto)[-80:])
+
+    @session.on("agent_false_interruption")
+    def _falsa_interrupcion(ev: Any) -> None:
+        logger.info("voz: falsa interrupcion (ruido tomado como habla) | retomo=%s", getattr(ev, "resumed", None))
     if banco is not None:
         agente.banco = banco
         agente.fijos = {r.id for r in banco.fijos()}

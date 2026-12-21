@@ -172,11 +172,11 @@ def bloque_para_prompt(recuerdos: list[Recuerdo]) -> str:
     bloque = (
         "\n\n## Tu memoria de este usuario\n"
         "Lo que el usuario cuenta de sí mismo (cómo opera, qué prefiere, errores "
-        "que reconoce) se guarda en tu memoria SOLO mientras el botón Aprender "
+        "que reconoce) se guarda en tu memoria SOLO mientras el botón Ver y aprender "
         "está prendido, y ahí se guarda solo: no preguntes si lo anotás. Con "
-        "Aprender apagado eso no se guarda: si te cuenta algo de sí que valga la "
-        "pena recordar, decile que prenda Aprender. De qué temas charlaron sí te "
-        "acordás siempre, con o sin Aprender (resumido, no palabra por palabra)."
+        "Ver y aprender apagado eso no se guarda: si te cuenta algo de sí que valga la "
+        "pena recordar, decile que prenda Ver y aprender. De qué temas charlaron sí te "
+        "acordás siempre, con o sin Ver y aprender (resumido, no palabra por palabra)."
     )
     if not recuerdos:
         return bloque

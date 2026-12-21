@@ -46,7 +46,15 @@ export class SesionRemota {
   constructor(
     private readonly eventos: EventosSesionRemota,
     private readonly obtenerToken: () => Promise<{ token: string; url: string }>,
-    private readonly crearSala: () => Room = () => new Room({ adaptiveStream: true, dynacast: true }),
+    private readonly crearSala: () => Room = () => new Room({
+      adaptiveStream: true,
+      dynacast: true,
+      // Sin cancelación de eco, la voz del asistente que sale por los
+      // parlantes entra al micrófono, se transcribe como si hablara la
+      // persona y corta la frase a la mitad (21/12/2026). Son los valores por
+      // defecto de livekit-client; quedan explícitos para que nadie los apague.
+      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    }),
   ) {}
 
   async conectar(): Promise<void> {

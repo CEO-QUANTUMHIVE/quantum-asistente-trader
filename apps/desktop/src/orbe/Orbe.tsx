@@ -1,6 +1,7 @@
 import type { JSX } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as EventoPuntero } from 'react';
 import { SesionRemota, type EstadoSesionRemota } from './sesion-remota.js';
+import { cambiarVerYAprender } from './ver-y-aprender.js';
 import logoQuantumHive from '../assets/quantumhive-logo.png';
 
 /**
@@ -386,62 +387,24 @@ export function Orbe(): JSX.Element {
     await qh?.frenar(!estado.frenado);
   }, [qh, estado.frenado]);
 
-  const alternarVision = useCallback(async () => {
+  // Un solo botón, "Ver y aprender" (ver `ver-y-aprender.ts`): prendido
+  // comparte la pantalla y el asistente la ve mientras le enseñás; apagado no
+  // se manda pantalla.
+  const verYAprender = estado.observando && estado.aprendiendo;
+  const alternarVerYAprender = useCallback(async () => {
     if (qh === null) return;
-    const activar = !estado.observando;
-    // Un botón, no un desplegable: siempre la pantalla entera. Elegir ventana
-    // era un paso más para el usuario y la mitad de las veces elegía la
-    // equivocada. `desktopCapturer` marca las pantallas con el prefijo
-    // `screen:`; si no hubiera ninguna, cae en la primera fuente que haya.
-    if (activar) {
-      const pantalla = fuentes.find((f) => f.source_id.startsWith('screen:')) ?? fuentes[0];
-      if (!pantalla) {
-        setAviso('Windows no devolvió ninguna pantalla para compartir.');
-        return;
-      }
-      await qh.elegirFuente(pantalla.source_id, pantalla.name);
-    }
+    const activar = !(estado.observando && estado.aprendiendo);
     try {
-      if (!activar && estado.aprendiendo) {
-        await sesionRemota.modoAprendizaje(false);
-        await qh.modoAprendizaje(false);
-      }
-      await sesionRemota.pantalla(activar);
-      await qh.vision(activar);
+      await cambiarVerYAprender(activar, fuentes, {
+        elegirFuente: (id, nombre) => qh.elegirFuente(id, nombre),
+        pantalla: (a) => sesionRemota.pantalla(a),
+        vision: (a) => qh.vision(a),
+        aprendizajeRemoto: (a) => sesionRemota.modoAprendizaje(a),
+        aprendizajeLocal: (a) => qh.modoAprendizaje(a),
+      });
       setAviso(null);
     } catch (error) {
-      await qh.vision(false);
-      setAviso(
-        `No pude compartir esa ventana: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-  }, [estado.aprendiendo, estado.observando, fuentes, qh, sesionRemota]);
-
-  const alternarAprendizaje = useCallback(async () => {
-    if (qh === null) return;
-    const activar = !estado.aprendiendo;
-    try {
-      if (activar && !estado.observando) {
-        const pantalla = fuentes.find((f) => f.source_id.startsWith('screen:')) ?? fuentes[0];
-        if (!pantalla) {
-          setAviso('Windows no devolvió ninguna pantalla para compartir.');
-          return;
-        }
-        await qh.elegirFuente(pantalla.source_id, pantalla.name);
-        await sesionRemota.pantalla(true);
-        await qh.vision(true);
-      }
-      await sesionRemota.modoAprendizaje(activar);
-      const siguiente = await qh.modoAprendizaje(activar);
-      if (siguiente.aprendiendo !== activar) {
-        throw new Error('La pantalla debe estar compartida para activar Modo Aprendizaje.');
-      }
-      setAviso(null);
-    } catch (error) {
-      await qh.modoAprendizaje(false);
-      setAviso(
-        `No pude cambiar Modo Aprendizaje: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      setAviso(`No pude prender Ver y aprender: ${error instanceof Error ? error.message : String(error)}`);
     }
   }, [estado.aprendiendo, estado.observando, fuentes, qh, sesionRemota]);
 
@@ -625,26 +588,18 @@ export function Orbe(): JSX.Element {
           <div className="orbe__pantalla qh-no-drag">
             <button
               type="button"
-              data-on={estado.observando}
-              onClick={() => void alternarVision()}
-              title="Mientras esté compartida, el asistente ve la pantalla en cada mensaje"
-            >
-              {estado.observando ? 'Dejar de ver la pantalla' : 'Compartir pantalla'}
-            </button>
-            <button
-              type="button"
               className="orbe__aprendizaje"
-              data-on={estado.aprendiendo}
-              onClick={() => void alternarAprendizaje()}
-              title="Aprende y guarda una estrategia estructurada con tu confirmación"
+              data-on={verYAprender}
+              onClick={() => void alternarVerYAprender()}
+              title="Ve tu pantalla en cada mensaje mientras le enseñás. Apagado no manda pantalla."
             >
-              Modo Aprendizaje {estado.aprendiendo ? 'ON' : 'OFF'}
+              {verYAprender ? 'Dejar de ver y aprender' : 'Ver y aprender'}
             </button>
           </div>
 
-          {estado.observando ? (
+          {verYAprender ? (
             <p className="orbe__vision-nota qh-no-drag">
-              Está viendo tu pantalla en cada mensaje.
+              Está viendo tu pantalla en cada mensaje y aprendiendo lo que le enseñás.
             </p>
           ) : null}
 
@@ -860,7 +815,7 @@ const TITULOS: Record<Visual, string> = {
   hablando: 'Hablando',
   escuchando: 'Escuchando',
   observando: 'TradingView listo · imagen actual en cada mensaje',
-  aprendiendo: 'Modo Aprendizaje · enseñando una estrategia',
+  aprendiendo: 'Ver y aprender · está viendo tu pantalla',
   lista: 'Listo',
   dormido: 'Dormido — hacé click para despertarlo',
 };

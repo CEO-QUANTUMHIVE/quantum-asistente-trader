@@ -37,7 +37,7 @@ def usa_vision(aprendiendo: bool) -> bool:
 # aprendia de cada mensaje y con el boton no. La bitacora de trading (numeros
 # de cada operacion, anotaciones y emociones) NO es memoria: se guarda siempre.
 MEMORIA_APAGADA = (
-    "La memoria esta apagada: solo se guarda con el boton Aprender prendido. "
+    "La memoria esta apagada: solo se guarda con el boton Ver y aprender prendido. "
     "Decile a la persona que lo prenda si quiere que lo recuerdes."
 )
 

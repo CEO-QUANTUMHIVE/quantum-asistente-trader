@@ -695,3 +695,22 @@ Qué cambió:
 No se puede: leer dibujos de **MT5** (el paquete MetaTrader5 de Python no tiene
 objetos; haría falta un indicador MQL5). Tests: motor 419 pasan; escritorio 4 nuevos
 pasan; `buscar-terminales-mt5` y el typecheck de `SUPERVISOR_TOPE` ya fallaban en la base.
+
+### Un solo botón "Ver y aprender" y voz que se trababa (misma rama, 21/12/2026)
+
+- Decisión de Sergio: un solo botón **Ver y aprender**. Prendido comparte la pantalla
+  entera, prende el modo enseñanza y el asistente la ve en cada mensaje; apagado no se
+  manda pantalla y la charla común no gasta tokens de imagen. Reemplaza los botones
+  "Compartir pantalla" y "Modo Aprendizaje" (`src/orbe/ver-y-aprender.ts`, probado en
+  `test/ver-y-aprender.test.ts`). La memoria sigue guardando solo con ese botón.
+- Voz que se traba o corta la frase (sin medir en la PC):
+  - livekit-agents 1.8 pausaba la voz con cualquier ruido que el detector tomaba como
+    habla y la retomaba a los 2 s ("falsa interrupción"); esa pausa no mira
+    `min_words`. Ahora apagada: `AGENTE_REANUDAR_FALSA_INTERRUPCION=0`.
+  - Eco: si la voz sale por parlantes y entra al micrófono, Whisper la transcribe y
+    corta la frase. `eco.py`: si lo "oído" son casi las mismas palabras que el
+    asistente dijo en los últimos 8 s, no se contesta y queda `eco:` en el log.
+    Cancelación de eco del micrófono explícita en `sesion-remota.ts`.
+  - Para medir en la PC: en el log del motor contar `voz cortada`, `falsa interrupcion`
+    y `eco:`. Si sigue con auriculares y sin esas líneas, probar
+    `FISH_LATENCY_MODE=balanced` (hoy `low`).

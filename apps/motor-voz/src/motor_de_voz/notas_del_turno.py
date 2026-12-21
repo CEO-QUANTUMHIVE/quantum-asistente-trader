@@ -58,7 +58,7 @@ VOZ = (
 SIN_PANTALLA = (
     "En este turno no hay pantalla compartida: no estás viendo nada de la "
     "pantalla. Si te preguntan qué ves, decí que no la estás viendo y pedí que "
-    "toquen Compartir pantalla. No describas nada de la pantalla."
+    "prendan Ver y aprender. No describas nada de la pantalla."
 )
 
 
@@ -98,7 +98,7 @@ SIN_VISION = (
     "(trader_leer_dibujos para los dibujos, trader_estructura_precio para fractales, "
     "tendencia y Fibonacci). "
     "Si te quieren mostrar o enseñar algo en el gráfico, deciles que prendan el "
-    "botón Aprender: con él ves la pantalla."
+    "botón Ver y aprender: con él ves la pantalla."
 )
 
 
