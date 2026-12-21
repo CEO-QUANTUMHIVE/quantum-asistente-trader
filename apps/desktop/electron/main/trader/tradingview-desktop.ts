@@ -4,7 +4,7 @@ import { estadoGrafico, estadoMultiTemporalidad, cambiarSimbolo, cambiarTemporal
 import { ohlcvAcotado, quoteReal, valoresEstudiosActuales } from './capacidades/datos.js';
 import { agregarIndicador, configurarIndicador, eliminarIndicador, alternarIndicador } from './capacidades/indicadores.js';
 import { leerLineasPine, leerEtiquetasPine, leerTablasPine, leerBoxesPine } from './capacidades/pine-graficos.js';
-import { dibujarNivel, dibujarTendencia, dibujarFibonacci, dibujarRectangulo, dibujarLongPosition, dibujarShortPosition, eliminarDibujo, eliminarTodosLosDibujos, dibujarLineaVertical, dibujarTexto, listarDibujos, obtenerPropiedadesDibujo } from './capacidades/dibujos.js';
+import { dibujarNivel, dibujarTendencia, dibujarFibonacci, dibujarRectangulo, dibujarLongPosition, dibujarShortPosition, eliminarDibujo, eliminarTodosLosDibujos, leerDibujosConPuntos, dibujarFibonacciPorPrecios, dibujarLineaVertical, dibujarTexto, listarDibujos, obtenerPropiedadesDibujo } from './capacidades/dibujos.js';
 import { crearAlerta, eliminarAlertas, listarAlertas, type EliminarAlertasOpciones } from './capacidades/alertas.js';
 import { compilarPine, establecerFuentePine, obtenerErroresPine, obtenerFuentePine } from './capacidades/pine.js';
 import { alternarAutoplayReplay, avanzarReplay, detenerReplay, estadoReplay, iniciarReplay } from './capacidades/replay.js';
@@ -94,6 +94,8 @@ export class TradingViewDesktop {
   dibujarShortPosition(entrada: number, sl: number, tp: number, etiqueta: string) { return dibujarShortPosition((e: string, a?: boolean) => this.evaluar(e, a), entrada, sl, tp, etiqueta); }
   dibujarLineaVertical(tiempo: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', etiqueta: string, color: string) { return dibujarLineaVertical((e: string, a?: boolean) => this.evaluar(e, a), tiempo, etiqueta, color); }
   dibujarTexto(tiempo: 'ultimo_maximo' | 'ultimo_minimo' | 'precio_actual', texto: string, color: string) { return dibujarTexto((e: string, a?: boolean) => this.evaluar(e, a), tiempo, texto, color); }
+  leerDibujosConPuntos() { return leerDibujosConPuntos((e: string, a?: boolean) => this.evaluar(e, a)); }
+  dibujarFibonacciPorPrecios(desde: number, hasta: number, etiqueta: string) { return dibujarFibonacciPorPrecios((e: string, a?: boolean) => this.evaluar(e, a), desde, hasta, etiqueta); }
   listarDibujos() { return listarDibujos((e: string, a?: boolean) => this.evaluar(e, a)); }
   obtenerPropiedadesDibujo(entityId: string) { return obtenerPropiedadesDibujo((e: string, a?: boolean) => this.evaluar(e, a), entityId); }
   eliminarDibujo(entityId: string) { return eliminarDibujo((e: string, a?: boolean) => this.evaluar(e, a), entityId); }

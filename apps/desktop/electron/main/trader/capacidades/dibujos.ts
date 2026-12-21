@@ -337,3 +337,69 @@ export async function obtenerPropiedadesDibujo(evaluar: (expr: string, awaitProm
       return {success:false, error:'No encontré el dibujo ' + ${idSeguro} + '.'};
     })()`);
 }
+
+/**
+ * Los dibujos del gráfico con sus puntos reales (precio y hora de cada punta).
+ * `listarDibujos` sólo daba id y tipo: el asistente no podía decir "dibujaste
+ * un Fibonacci de 44.120 a 44.380" (prueba de la 0.7.2, 21/12/2026).
+ */
+export async function leerDibujosConPuntos(evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>): Promise<unknown> {
+    return evaluar(`(function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var shapes=chart.getAllShapes();
+      var res=[];
+      for (var i=0; i<shapes.length && i<40; i++){
+        var s=shapes[i];
+        var puntos=[];
+        var texto='';
+        try {
+          var api=chart.getShapeById(s.id);
+          var pts=api && typeof api.getPoints==='function' ? api.getPoints() : [];
+          for (var j=0; j<pts.length && j<6; j++){
+            if (pts[j] && typeof pts[j].price==='number') puntos.push({time:pts[j].time, price:pts[j].price});
+          }
+          var props=api && typeof api.getProperties==='function' ? api.getProperties() : null;
+          if (props && props.text) texto=String(props.text).slice(0,60);
+        } catch(e) {}
+        res.push({id:s.id, type:s.name||s.type||'', text:texto, puntos:puntos});
+      }
+      return {success:true, total:shapes.length, dibujos:res};
+    })()`);
+}
+
+/**
+ * Fibonacci entre dos precios exactos (los de un swing que calculó el motor).
+ * La hora de cada punta sale de la vela más reciente cuyo máximo o mínimo es
+ * ese precio: no se inventa ninguna fecha. Antes sólo se podía tirar entre el
+ * máximo y el mínimo de las últimas 30 velas, y el 50 % salía de cualquier lado.
+ */
+export async function dibujarFibonacciPorPrecios(
+    evaluar: (expr: string, awaitPromise?: boolean) => Promise<unknown>,
+    desdePrecio: number,
+    hastaPrecio: number,
+    etiqueta: string): Promise<unknown> {
+    return evaluar(`(async function(){
+      var chart=window.TradingViewApi._activeChartWidgetWV.value();
+      var bars=chart._chartWidget.model().mainSeries().bars();
+      if(!bars || typeof bars.lastIndex!=='function') return {success:false,error:'No pude leer las velas del gráfico.'};
+      var fin=bars.lastIndex();
+      var inicio=Math.max(bars.firstIndex(), fin-499);
+      function buscar(precio){
+        var tol=Math.max(Math.abs(precio)*1e-7, 1e-9);
+        for(var i=fin;i>=inicio;i--){
+          var v=bars.valueAt(i);
+          if(!v) continue;
+          if(Math.abs(v[2]-precio)<=tol || Math.abs(v[3]-precio)<=tol) return {time:v[0],price:precio};
+        }
+        return null;
+      }
+      var a=buscar(${Number(desdePrecio)});
+      var b=buscar(${Number(hastaPrecio)});
+      if(!a||!b) return {success:false,error:'No encontré en las últimas 500 velas una con ese máximo o mínimo. Usá los precios de trader_estructura_precio sin redondear.'};
+      var before=chart.getAllShapes().map(function(s){return s.id;});
+      await chart.createMultipointShape([a,b],{shape:'fib_retracement',text:${JSON.stringify(etiqueta)}});
+      var nuevo=chart.getAllShapes().find(function(s){return before.indexOf(s.id)===-1;});
+      var ok=Boolean(nuevo);
+      return {success:ok,verified:ok,shape:'fib_retracement',desde:a,hasta:b,cincuenta:(a.price+b.price)/2,entity_id:nuevo?nuevo.id:null,error:ok?null:'La forma no se llegó a crear en el gráfico.'};
+    })()`, true);
+}

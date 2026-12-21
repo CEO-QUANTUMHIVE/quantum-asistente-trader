@@ -62,9 +62,41 @@ SIN_PANTALLA = (
 )
 
 
+MODELO_SIN_VISION = (
+    "El modelo de este turno no puede ver imágenes, así que no te llegó ninguna "
+    "captura: no digas que ves la pantalla ni describas nada de ella. Lo dibujado "
+    "lo leés con trader_leer_dibujos; fractales, swings, tendencia y Fibonacci con "
+    "trader_estructura_precio."
+)
+CUADRO_VIEJO = (
+    "La pantalla está compartida pero no llegó una imagen reciente, así que en "
+    "este turno no la estás viendo. No describas la pantalla: decí que no te "
+    "llega imagen nueva, y para lo dibujado usá trader_leer_dibujos."
+)
+
+
+def con_imagen(edad_s: float | None) -> str:
+    cuando = f"de hace {round(edad_s)} s" if edad_s is not None else "de recién"
+    return (
+        f"Te llegó una captura de la pantalla {cuando}. Describí solo lo que se ve "
+        "y decí \"veo\" solo de lo que está en esa imagen. Los números (precios, "
+        "niveles, fractales, el 50 % de un Fibonacci) no los leas de la imagen: "
+        "sacalos de trader_estructura_precio y trader_leer_dibujos."
+    )
+
+
+def dibujos_nuevos(frases: list[str]) -> str:
+    return (
+        "Dibujos en TradingView desde el mensaje anterior (leídos de los datos, son "
+        "ciertos; podés decir \"vi que dibujaste...\"): " + " ".join(frases)
+    )
+
+
 SIN_VISION = (
     "Modo normal: no ves la pantalla. Precios, velas, indicadores, posiciones y "
-    "lo dibujado en el gráfico los leés con las herramientas de MT5 y TradingView. "
+    "lo dibujado en el gráfico los leés con las herramientas de MT5 y TradingView "
+    "(trader_leer_dibujos para los dibujos, trader_estructura_precio para fractales, "
+    "tendencia y Fibonacci). "
     "Si te quieren mostrar o enseñar algo en el gráfico, deciles que prendan el "
     "botón Aprender: con él ves la pantalla."
 )
@@ -78,6 +110,10 @@ def armar(
     vision: bool = True,
     recuerdos: list[str] | None = None,
     temas: list[str] | None = None,
+    modelo_ve: bool = True,
+    edad_imagen: float | None = None,
+    cuadro_viejo: bool = False,
+    dibujos: list[str] | None = None,
 ) -> str:
     """La nota de este turno.
 
@@ -99,8 +135,16 @@ def armar(
         partes.append(VOZ)
     if pantalla_posible and not vision:
         partes.append(SIN_VISION)
-    elif pantalla_posible and not hay_imagen:
+    elif pantalla_posible and not modelo_ve:
+        partes.append(MODELO_SIN_VISION)
+    elif pantalla_posible and hay_imagen:
+        partes.append(con_imagen(edad_imagen))
+    elif pantalla_posible and cuadro_viejo:
+        partes.append(CUADRO_VIEJO)
+    elif pantalla_posible:
         partes.append(SIN_PANTALLA)
+    if dibujos:
+        partes.append(dibujos_nuevos(dibujos))
     if recuerdos:
         partes.append(
             "Recuerdos de este usuario que tienen que ver con este mensaje: "
@@ -142,6 +186,10 @@ def pegar_en(
     vision: bool = True,
     recuerdos: list[str] | None = None,
     temas: list[str] | None = None,
+    modelo_ve: bool = True,
+    edad_imagen: float | None = None,
+    cuadro_viejo: bool = False,
+    dibujos: list[str] | None = None,
 ) -> Any:
     """Devuelve una copia del contexto con la nota en el ultimo mensaje del usuario.
 
@@ -164,6 +212,10 @@ def pegar_en(
         vision=vision,
         recuerdos=recuerdos,
         temas=temas,
+        modelo_ve=modelo_ve,
+        edad_imagen=edad_imagen,
+        cuadro_viejo=cuadro_viejo,
+        dibujos=dibujos,
     )
     copia.items[i] = item.model_copy(update={"content": [*item.content, nota]})
     return copia

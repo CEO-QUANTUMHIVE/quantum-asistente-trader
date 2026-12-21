@@ -1147,19 +1147,24 @@ def para(
         )
 
     @llm.function_tool(
-        description="Traza un retroceso de Fibonacci real (dos puntos) entre el ultimo maximo, el ultimo minimo o el precio actual de las ultimas 30 velas. Nunca inventa fechas: lee los puntos reales del grafico."
+        description=(
+            "Traza un retroceso de Fibonacci real en TradingView. Lo correcto: pasar desde_precio y hasta_precio "
+            "con los precios EXACTOS del swing que dio trader_estructura_precio (inicio y final del tramo); la "
+            "hora de cada punta sale de la vela que tiene ese maximo o minimo. Sin precios, va entre el maximo, "
+            "el minimo o el precio actual de las ultimas 30 velas. Nunca inventa fechas."
+        )
     )
     async def trader_dibujar_fibonacci(
-        desde: Literal["ultimo_maximo", "ultimo_minimo", "precio_actual"],
-        hasta: Literal["ultimo_maximo", "ultimo_minimo", "precio_actual"],
+        desde: Literal["ultimo_maximo", "ultimo_minimo", "precio_actual"] = "ultimo_minimo",
+        hasta: Literal["ultimo_maximo", "ultimo_minimo", "precio_actual"] = "ultimo_maximo",
         etiqueta: str = "Fibonacci",
+        desde_precio: float = 0.0,
+        hasta_precio: float = 0.0,
     ) -> str:
-        return await _ejecutar(
-            participante,
-            destino,
-            "trader_dibujar_fibonacci",
-            {"desde": desde, "hasta": hasta, "etiqueta": etiqueta},
-        )
+        args: dict = {"desde": desde, "hasta": hasta, "etiqueta": etiqueta}
+        if desde_precio > 0 and hasta_precio > 0:
+            args.update(desde_precio=desde_precio, hasta_precio=hasta_precio)
+        return await _ejecutar(participante, destino, "trader_dibujar_fibonacci", args)
 
     @llm.function_tool(
         description="Dibuja un rectangulo real (dos puntos opuestos) entre el ultimo maximo, el ultimo minimo o el precio actual de las ultimas 30 velas. Para marcar una zona o rango de precios, no una linea. Nunca inventa fechas: lee los puntos reales del grafico."

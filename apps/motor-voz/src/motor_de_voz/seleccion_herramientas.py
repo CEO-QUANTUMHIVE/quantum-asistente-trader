@@ -48,7 +48,7 @@ GRUPOS: dict[str, frozenset[str]] = {
         "trader_watchlist_quitar", "trader_eliminar_dibujo", "trader_eliminar_todos_dibujos",
         "trader_dibujar_long_position", "trader_dibujar_short_position", "trader_analizar_grafico",
         "trader_analizar_tecnico", "trader_morning_brief", "trader_escanear_watchlist", "trader_preparar_workspace",
-        "trader_preparar_operacion_completa",
+        "trader_preparar_operacion_completa", "trader_estructura_precio", "trader_leer_dibujos", "trader_fibonacci",
     }),
     "pine": frozenset({"trader_pine_leer", "trader_pine_establecer", "trader_pine_errores", "trader_pine_compilar"}),
     "replay": frozenset({
@@ -75,7 +75,8 @@ _PALABRAS: dict[str, tuple[str, ...]] = {
                 "temporalidad", "pestan", "layout", "watchlist", "lista de seguimiento", "alerta", "panel",
                 "soporte", "resistencia", "tendencia", "analiz", "analisis", "long", "short", "brief",
                 "escane", "media movil", "rsi", "macd", "bollinger", "estocastico", "vela", "cambia a",
-                "pone el", "mostra", "oculta"),
+                "pone el", "mostra", "oculta", "fractal", "swing", "estructura", "maximo", "minimo",
+                "retroceso", "50", "ves", "vez", "mira", "fijate"),
     "pine": ("pine", "script"),
     "replay": ("replay", "repeticion", "rebobin", "strategy tester"),
     "bots": ("bot", "ea", "eas", "expert", "robot", "backtest", "probador", "tester", "compil", "mql",

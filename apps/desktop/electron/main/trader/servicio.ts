@@ -509,7 +509,32 @@ export class ServicioTrader {
     );
   }
 
+  /** Los dibujos de TradingView con sus puntos (precio y hora). Sólo lectura. */
+  async leerDibujos(): Promise<unknown> {
+    const tv = this.tradingViewDesktop;
+    if (!tv || !(await tv.disponible())) {
+      throw new ErrorTradingView('Leer los dibujos necesita TradingView Desktop conectado.');
+    }
+    return como(tv.leerDibujosConPuntos(), ErrorTradingView);
+  }
+
   async dibujarFibonacci(args: Record<string, unknown>): Promise<unknown> {
+    // Con los dos precios de un swing (de trader_estructura_precio) se tira
+    // entre esos puntos exactos; si no, como siempre, max/min de 30 velas.
+    const desdePrecio = Number(args['desde_precio']);
+    const hastaPrecio = Number(args['hasta_precio']);
+    if (args['desde_precio'] !== undefined || args['hasta_precio'] !== undefined) {
+      if (!Number.isFinite(desdePrecio) || !Number.isFinite(hastaPrecio) || desdePrecio <= 0 || hastaPrecio <= 0) {
+        throw new ErrorValidacion('desde_precio y hasta_precio tienen que ser dos precios positivos.');
+      }
+      if (desdePrecio === hastaPrecio) throw new ErrorValidacion('desde_precio y hasta_precio no pueden ser iguales.');
+      const tvPrecios = this.tradingViewDesktop;
+      if (!tvPrecios || !(await tvPrecios.disponible())) {
+        throw new ErrorTradingView('Dibujar un Fibonacci necesita TradingView Desktop conectado.');
+      }
+      const etiquetaPrecios = String(args['etiqueta'] ?? 'Fibonacci').trim().slice(0, 120);
+      return como(tvPrecios.dibujarFibonacciPorPrecios(desdePrecio, hastaPrecio, etiquetaPrecios), ErrorTradingView);
+    }
     const puntos = ServicioTrader.PUNTOS_TENDENCIA;
     const desde = args['desde'];
     const hasta = args['hasta'];

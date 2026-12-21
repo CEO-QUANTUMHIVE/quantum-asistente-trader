@@ -576,6 +576,8 @@ export const HERRAMIENTAS_LIVE = [
             desde: { type: 'STRING', enum: ['ultimo_maximo', 'ultimo_minimo', 'precio_actual'], description: 'Punto de inicio del retroceso.' },
             hasta: { type: 'STRING', enum: ['ultimo_maximo', 'ultimo_minimo', 'precio_actual'], description: 'Punto final del retroceso.' },
             etiqueta: { type: 'STRING', description: 'Nombre visible del retroceso.' },
+            desde_precio: { type: 'NUMBER', description: 'Opcional: precio exacto del inicio del tramo (de trader_estructura_precio). Con los dos precios se ignoran desde y hasta.' },
+            hasta_precio: { type: 'NUMBER', description: 'Opcional: precio exacto del final del tramo.' },
           },
           required: ['desde', 'hasta'],
         },

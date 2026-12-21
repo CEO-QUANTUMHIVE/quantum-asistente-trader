@@ -21,6 +21,8 @@ const RUTA_PYTHON = resolve(raiz, 'apps/motor-voz/src/motor_de_voz/herramientas_
 const RUTA_BOTS = resolve(raiz, 'apps/motor-voz/src/motor_de_voz/bots/herramientas.py');
 // La fábrica también pide a la app por _rpc (trader_exportar_velas, trader_mt5).
 const RUTA_FABRICA = resolve(raiz, 'apps/motor-voz/src/motor_de_voz/fabrica/herramientas.py');
+// Lo que hay en el gráfico (dibujos, velas para fractales y Fibonacci).
+const RUTA_VISTA = resolve(raiz, 'apps/motor-voz/src/motor_de_voz/vista_grafico.py');
 const RUTA_TS = resolve(raiz, 'apps/desktop/electron/main/herramientas.ts');
 const RUTA_DIAGNOSTICO = resolve(
   fileURLToPath(new URL('..', import.meta.url)),
@@ -59,7 +61,7 @@ function herramientasPedidasPorBots(texto) {
 
 export function verificarHerramientasMotorVoz() {
   const python = herramientasDeclaradasEnPython(readFileSync(RUTA_PYTHON, 'utf8'));
-  for (const ruta of [RUTA_BOTS, RUTA_FABRICA]) {
+  for (const ruta of [RUTA_BOTS, RUTA_FABRICA, RUTA_VISTA]) {
     for (const nombre of herramientasPedidasPorBots(readFileSync(ruta, 'utf8'))) python.add(nombre);
   }
   const ts = herramientasImplementadasEnTs(readFileSync(RUTA_TS, 'utf8'));

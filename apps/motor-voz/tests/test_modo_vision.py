@@ -29,9 +29,14 @@ def _config(**extra):
 # --- Que modelo usa el modo ensenanza -----------------------------------------
 
 
-def test_sin_configurar_la_vision_usa_el_mismo_llm():
-    assert motores.modelo_de_vision(_config()) is None
-    assert motores.llm_de_vision(_config()) is None
+def test_sin_configurar_la_vision_y_texto_sin_vision_usa_el_de_vision_de_groq():
+    # 21/12/2026: antes iba el mismo LLM de texto, que no ve imagenes.
+    assert motores.modelo_de_vision(_config()) == ("groq", "qwen/qwen3.8-27b")
+
+
+def test_si_el_de_texto_ya_ve_imagenes_usa_el_mismo_llm():
+    assert motores.modelo_de_vision(_config(GROQ_LLM_MODEL="qwen/qwen3.8-27b")) is None
+    assert motores.llm_de_vision(_config(GROQ_LLM_MODEL="qwen/qwen3.8-27b")) is None
 
 
 def test_un_modelo_de_vision_del_mismo_proveedor():

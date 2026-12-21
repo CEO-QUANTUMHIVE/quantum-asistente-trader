@@ -53,6 +53,8 @@ from motor_de_voz import (
     recuerdos,
     superherramientas,
     vectores,
+    vision,
+    vista_grafico,
 )
 from motor_de_voz import afirmaciones, episodios, episodios_neon, evaluar_backtest, llamada_rechazada, memoria_herramientas, sala, seleccion_herramientas
 from motor_de_voz.bots import herramientas as bots_herramientas
@@ -79,6 +81,10 @@ class Agente(Agent):
         modo_aprendizaje: aprendizaje.ModoAprendizaje | None = None,
         chat_ctx: llm.ChatContext | None = None,
         llm_vision: llm.LLM | None = None,
+        vision_lista: bool = True,
+        edad_cuadro: Callable[[], float | None] | None = None,
+        pantalla_compartida: Callable[[], bool] | None = None,
+        leer_dibujos: Callable[[], Awaitable[list | None]] | None = None,
     ) -> None:
         kwargs: dict = {"instructions": instructions, "tools": tools or []}
         if chat_ctx is not None:
@@ -90,6 +96,18 @@ class Agente(Agent):
         # El modelo del modo ensenanza (ver `motores.llm_de_vision`). None =
         # el mismo LLM de la sesion, con o sin vision.
         self._llm_vision = llm_vision
+        # Si ese modelo puede ver la captura (ver `vision.py`). Si no, no se le
+        # manda y la nota del turno se lo dice: antes describia sin ver.
+        self._vision_lista = vision_lista
+        self._edad_cuadro = edad_cuadro
+        self._pantalla_compartida = pantalla_compartida
+        self._leer_dibujos = leer_dibujos
+        self._edad_imagen: float | None = None
+        self._cuadro_viejo = False
+        self._dibujos_previos: dict[str, dict] | None = None
+        self._dibujos_turno: list[str] = []
+        # El filtro contra lo inventado (ver `afirmaciones.py`), si esta prendido.
+        self.vigia: afirmaciones.Vigia | None = None
         self.foto = imagen.FotoDelTurno()
         # La memoria filtrada (ver `recuerdos.py`). `fijos` ya van en el
         # prompt; por turno se suman los que se parecen al mensaje.
@@ -147,6 +165,10 @@ class Agente(Agent):
             vision=self._con_vision(),
             recuerdos=self._relacionados,
             temas=self._temas_turno,
+            modelo_ve=self._vision_lista,
+            edad_imagen=self._edad_imagen,
+            cuadro_viejo=self._cuadro_viejo,
+            dibujos=self._dibujos_turno,
         )
         tools = self._herramientas_del_turno(chat_ctx, tools)
         if self._llm_vision is not None and self._con_vision():
@@ -283,15 +305,33 @@ class Agente(Agent):
         comun-- se encontraba con "no hay ventana compartida" a pesar de
         tenerla prendida. Queja repetida de usuarios reales el 2026-08-24.
         """
+        self._edad_imagen = None
+        self._cuadro_viejo = False
+        try:
+            await self._mirar(mensaje)
+        finally:
+            if self.vigia is not None:
+                self.vigia.respaldo_visual(
+                    imagen=any(getattr(p, "type", None) == imagen.TIPO_IMAGEN for p in mensaje.content),
+                    dibujos=bool(self._dibujos_turno),
+                )
+
+    async def _mirar(self, mensaje: llm.ChatMessage) -> None:
         await self.buscar_recuerdos(mensaje)
+        await self.mirar_dibujos()
         if self._modo_aprendizaje is not None:
             self._modo_aprendizaje.inyectar_en(mensaje)
         # Sin modo ensenanza no se manda la pantalla: todo sale de los datos.
         if self._imagen_actual is None or not self._con_vision():
             return
+        # Un modelo que no ve imagenes no recibe la captura (ver `vision.py`).
+        if not self._vision_lista:
+            return
         cuadro = await self._imagen_actual()
         if cuadro is None:
+            self._cuadro_viejo = bool(self._pantalla_compartida and self._pantalla_compartida())
             return
+        self._edad_imagen = self._edad_cuadro() if self._edad_cuadro else None
         mensaje.content.append(
             llm.ImageContent(
                 image=cuadro,
@@ -301,6 +341,30 @@ class Agente(Agent):
             )
         )
         self.foto.pegada_en(mensaje)
+
+    async def mirar_dibujos(self) -> None:
+        """Lo que la persona dibujo en TradingView desde el turno anterior.
+
+        Pedido de Sergio (21/12/2026): "yo le tengo que hacer un dibujo y me
+        tiene que decir, ahi vi que dibujaste tal cosa". Una foto no alcanza
+        para eso (el modelo marcaba mal el 50 %), los puntos del dibujo si:
+        mientras se comparte pantalla o esta Aprender, en cada turno se leen los
+        dibujos y lo nuevo va en la nota. Sin TradingView no pasa nada.
+        """
+        self._dibujos_turno = []
+        if self._leer_dibujos is None:
+            return
+        mirando = self._con_vision() or bool(self._pantalla_compartida and self._pantalla_compartida())
+        if not mirando:
+            return
+        try:
+            actuales = await asyncio.wait_for(self._leer_dibujos(), timeout=1.5)
+        except Exception:  # noqa: BLE001 - lento o sin TradingView: el turno sigue sin la nota
+            return
+        if actuales is None:
+            return
+        self._dibujos_turno = vista_grafico.cambios(self._dibujos_previos, actuales)
+        self._dibujos_previos = {d["id"]: d for d in actuales}
 
     async def preparar_escrito(self, texto: str) -> llm.ChatMessage:
         """Arma el mensaje del camino escrito, con foto si la piden.
@@ -472,12 +536,14 @@ async def entrypoint(ctx: JobContext) -> None:
 
     # Filtro contra lo inventado (ver `afirmaciones.py`): si dice que hizo algo
     # sin haber llamado a una herramienta en ese turno, se corrige enseguida.
+    vigia: afirmaciones.Vigia | None = None
     if afirmaciones.activo():
         vigia = afirmaciones.Vigia()
 
         @session.on("function_tools_executed")
         def _contar_herramientas(ev: Any) -> None:
-            vigia.herramientas(len(list(getattr(ev, "function_calls", None) or [])))
+            llamadas = list(getattr(ev, "function_calls", None) or [])
+            vigia.herramientas(len(llamadas), [str(getattr(c, "name", "")) for c in llamadas])
 
         @session.on("conversation_item_added")
         def _vigilar_afirmaciones(ev: Any) -> None:
@@ -513,6 +579,9 @@ async def entrypoint(ctx: JobContext) -> None:
     ctx.add_shutdown_callback(registrar_uso)
 
     ultimo_cuadro: rtc.VideoFrame | None = None
+    # El ultimo cuadro con la hora en que llego: al dejar de compartir se
+    # borra, y uno viejo no se manda (ver `vision.py`).
+    cuadro_vivo = vision.CuadroVivo()
     tareas_video: set[asyncio.Task[None]] = set()
     tracks_video_activos = 0
     llego_un_cuadro = asyncio.Event()
@@ -531,6 +600,7 @@ async def entrypoint(ctx: JobContext) -> None:
         try:
             async for evento in stream:
                 ultimo_cuadro = evento.frame
+                cuadro_vivo.nuevo(evento.frame)
                 llego_un_cuadro.set()
         finally:
             await stream.aclose()
@@ -547,9 +617,12 @@ async def entrypoint(ctx: JobContext) -> None:
         tracks_video_activos += 1
 
         def al_terminar(_t: asyncio.Task[None]) -> None:
-            nonlocal tracks_video_activos
+            nonlocal tracks_video_activos, ultimo_cuadro
             tracks_video_activos -= 1
             tareas_video.discard(_t)
+            if tracks_video_activos <= 0:
+                ultimo_cuadro = None
+                cuadro_vivo.limpiar()
 
         tarea = asyncio.create_task(consumir_video(track))
         tareas_video.add(tarea)
@@ -567,16 +640,17 @@ async def entrypoint(ctx: JobContext) -> None:
         de decir "no veo nada" -- la persona SI esta compartiendo, el cuadro
         esta en camino.
         """
-        if ultimo_cuadro is not None:
-            return ultimo_cuadro
         if tracks_video_activos == 0:
             return None
+        max_s = vision.cuadro_max_s()
+        if ultimo_cuadro is not None:
+            return cuadro_vivo.fresco(max_s)
         llego_un_cuadro.clear()
         try:
             await asyncio.wait_for(llego_un_cuadro.wait(), timeout=ESPERA_PRIMER_CUADRO_S)
         except TimeoutError:
             return None
-        return ultimo_cuadro
+        return cuadro_vivo.fresco(max_s)
 
     async def cerrar_video() -> None:
         for tarea in list(tareas_video):
@@ -619,6 +693,8 @@ async def entrypoint(ctx: JobContext) -> None:
             from motor_de_voz.fabrica import herramientas as fabrica_herramientas
 
             tools.extend(fabrica_herramientas.registrar(ctx.room.local_participant, participante.identity))
+            # Fractales, swings, tendencia, Fibonacci y dibujos: de los datos, no de una foto.
+            tools.extend(vista_grafico.registrar(ctx.room.local_participant, participante.identity))
 
     seleccion = seleccion_herramientas.Seleccion()
     if tools and not seleccion.todas:
@@ -666,8 +742,17 @@ async def entrypoint(ctx: JobContext) -> None:
         imagen_actual=obtener_cuadro if config.herramientas_trader else None,
         modo_aprendizaje=modo_aprendizaje,
         llm_vision=motores.llm_de_vision(config),
+        vision_lista=motores.vision_disponible(config),
+        edad_cuadro=cuadro_vivo.edad_s,
+        pantalla_compartida=lambda: tracks_video_activos > 0,
+        leer_dibujos=(
+            (lambda: vista_grafico.leer_dibujos_crudo(ctx.room.local_participant, participante.identity))
+            if config.herramientas_trader and participante is not None
+            else None
+        ),
     )
     agente.seleccion = seleccion
+    agente.vigia = vigia
     if banco is not None:
         agente.banco = banco
         agente.fijos = {r.id for r in banco.fijos()}

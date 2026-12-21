@@ -38,6 +38,7 @@ from livekit.plugins import google, silero
 from livekit.plugins.openai import realtime as openai_realtime
 from openai.types.realtime.realtime_audio_input_turn_detection import ServerVad
 
+from motor_de_voz import vision
 from motor_de_voz.config import Config
 from motor_de_voz.providers import llm as proveedor_llm
 from motor_de_voz.providers import llm_bedrock as proveedor_llm_bedrock
@@ -162,6 +163,11 @@ def modelo_de_vision(config: Config) -> tuple[str, str] | None:
     proveedor = config.vision_proveedor or config.llm_proveedor
     texto = getattr(config, _CAMPO_MODELO.get(config.llm_proveedor, "llm_model"))
     modelo = config.vision_modelo or (texto if proveedor == config.llm_proveedor else "")
+    # Sin VISION_LLM_MODEL y con un modelo de texto que no ve imagenes (gpt-oss,
+    # qwen3.6), en Groq va el de vision por defecto. Antes iba el de texto, que
+    # recibia la captura sin poder mirarla y describia igual (21/12/2026).
+    if not config.vision_modelo and proveedor == "groq" and not vision.acepta_imagenes("groq", modelo):
+        modelo = vision.VISION_GROQ_POR_DEFECTO
     if not modelo:
         raise MotorNoDisponible(
             f"VISION_LLM_PROVEEDOR '{proveedor}' necesita VISION_LLM_MODEL: no se usa el modelo de texto de otro proveedor."
@@ -173,6 +179,17 @@ def modelo_de_vision(config: Config) -> tuple[str, str] | None:
             f"VISION_LLM_PROVEEDOR '{proveedor}' desconocido. Validos: {', '.join(_LLM_PIPELINE)}."
         )
     return proveedor, modelo
+
+
+def vision_disponible(config: Config) -> bool:
+    """Si el modelo que recibe la captura en modo ensenanza puede verla."""
+    if config.motor != "pipeline":
+        return True  # gemini y openai voz a voz: el video lo maneja el modelo de voz
+    elegido = modelo_de_vision(config)
+    if elegido is None:
+        proveedor = config.llm_proveedor
+        elegido = (proveedor, getattr(config, _CAMPO_MODELO.get(proveedor, "llm_model")))
+    return vision.acepta_imagenes(*elegido)
 
 
 def llm_de_vision(config: Config) -> Any | None:

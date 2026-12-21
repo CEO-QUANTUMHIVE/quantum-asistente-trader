@@ -663,3 +663,35 @@ veredicto en `referencia["sobreajuste"]`:
 - Límites: varía de a un parámetro (no ve picos en diagonal) y es sobre velas.
   Ojo con las velas sintéticas de los tests: con mechas de ruido independiente,
   TP > stop "gana" en una caminata al azar; es un artefacto de esas velas.
+
+## Visión real y lectura del gráfico con datos (rama `quantumcore/vision-criterio-trader`, 21/12/2026)
+
+Sobre `quantumcore/arreglos-072` (que ya trae la integración 0.7.2). Sin probar en la PC.
+
+Qué estaba mal (prueba de la 0.7.2): con Aprender prendido la captura se le pegaba
+al modelo de **texto** (gpt-oss-20b / qwen3.6-27b), que no ve imágenes en Groq;
+el modelo recibía "te llegó la pantalla" y describía igual. Además el último cuadro
+quedaba guardado al dejar de compartir, y `trader_dibujar_fibonacci` sólo tiraba
+entre el máximo y el mínimo de las últimas 30 velas (de ahí el 50 % mal puesto).
+
+Qué cambió:
+- `vision.py`: lista de modelos con imágenes (Groq: `qwen/qwen3.8-27b`,
+  `meta-models/muse-spark-open`). Sin `VISION_LLM_MODEL` y con texto ciego, Aprender
+  usa `qwen/qwen3.8-27b`. Un modelo ciego nunca recibe captura y la nota se lo dice.
+  Captura más vieja que `AGENTE_CUADRO_MAX_S` (120 s) no se manda; al dejar de
+  compartir se borra.
+- `analisis_tecnico/estructura.py` + `vista_grafico.py`: herramientas
+  `trader_estructura_precio` (fractales Bill Williams/MT5, swings, tendencia,
+  Fibonacci del último tramo; TradingView abierto o MT5 con símbolo+temporalidad),
+  `trader_leer_dibujos` (dibujos de TradingView con precio y hora; un Fibonacci trae
+  niveles y 50 %) y `trader_fibonacci`.
+- Mientras se comparte pantalla o está Aprender, cada turno lee los dibujos y la nota
+  dice "la persona dibujó..." (de ahí el "vi que dibujaste").
+- `afirmaciones.py`: si dice que ve algo sin captura fresca, sin nota de dibujos y sin
+  una herramienta que lea el gráfico, se corrige en el acto.
+- `trader_dibujar_fibonacci` acepta `desde_precio`/`hasta_precio` exactos.
+- App: `trader_leer_dibujos` y `dibujarFibonacciPorPrecios` en `capacidades/dibujos.ts`.
+
+No se puede: leer dibujos de **MT5** (el paquete MetaTrader5 de Python no tiene
+objetos; haría falta un indicador MQL5). Tests: motor 419 pasan; escritorio 4 nuevos
+pasan; `buscar-terminales-mt5` y el typecheck de `SUPERVISOR_TOPE` ya fallaban en la base.
